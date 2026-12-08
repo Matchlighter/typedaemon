@@ -155,8 +155,8 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         this.stopEntityTypes = syncEntityTypes(this, this.config.entity_types || {});
     }
 
-    async request(type: string, parameters: any) {
-        return await this._ha_api.sendMessagePromise({
+    async request<T = {}>(type: string, parameters: any): Promise<T> {
+        return await this._ha_api.sendMessagePromise<T>({
             type,
             ...parameters,
         })
