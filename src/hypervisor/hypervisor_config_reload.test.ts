@@ -66,3 +66,43 @@ describe('Hypervisor config introspection', () => {
         expect(h.rawAppConfig('a')).toEqual({ source: 'apps/a.ts', config: { x: 1 } });
     });
 });
+
+describe('Hypervisor config watching', () => {
+    async function waitFor(cond: () => boolean, timeout = 5000) {
+        const start = Date.now();
+        while (!cond()) {
+            if (Date.now() - start > timeout) throw new Error('Timed out');
+            await new Promise(r => setTimeout(r, 50));
+        }
+    }
+
+    it('reloads when a file the config imports changes, including one newly imported by a failed load', async () => {
+        const wd = fs.mkdtempSync(path.join(os.tmpdir(), 'td-watch-'));
+        const file = path.join(wd, 'typedaemon_config.ts');
+        fs.writeFileSync(file, `import { apps } from "./apps"; export default { apps };`);
+        fs.writeFileSync(path.join(wd, 'apps.ts'), `export const apps = {};`);
+        const h = new Hypervisor({ working_directory: wd }) as any;
+        h.appInstances = { clearOverrides: jest.fn(() => []), sync: jest.fn() };
+        const logMessage = jest.spyOn(h, 'logMessage');
+        try {
+            await h.readAndWatchConfig(file);
+            const timezone = () => h.currentConfig.location?.timezone;
+
+            fs.writeFileSync(path.join(wd, 'apps.ts'), `export const apps = {}; export const tz = "UTC";`);
+            fs.writeFileSync(file, `import { apps, tz } from "./apps"; export default { apps, location: { timezone: tz } };`);
+            await waitFor(() => timezone() == "UTC");
+
+            fs.writeFileSync(path.join(wd, 'apps.ts'), `export const apps = {}; export const tz = "EST";`);
+            await waitFor(() => timezone() == "EST");
+
+            // Import a new, broken file; fixing it alone must reload
+            fs.writeFileSync(path.join(wd, 'zone.ts'), `export const tz = `);
+            fs.writeFileSync(file, `import { tz } from "./zone"; export default { apps: {}, location: { timezone: tz } };`);
+            await waitFor(() => logMessage.mock.calls.some(([level]) => level == "error"));
+            fs.writeFileSync(path.join(wd, 'zone.ts'), `export const tz = "PST";`);
+            await waitFor(() => timezone() == "PST");
+        } finally {
+            await h.cleanupTasks.cleanup();
+        }
+    });
+});

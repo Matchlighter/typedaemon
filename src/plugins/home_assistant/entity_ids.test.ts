@@ -1,5 +1,5 @@
-// Load modules in the order the real app does (via config -> `@td` index), avoiding a pre-existing circular import
-import "../../hypervisor/config";
+// Load modules in the order the real app does (via the `@td` index), avoiding a pre-existing circular import
+import "../../index";
 import { collectEntities, generateEntityTypes } from "./entity_ids";
 
 const area = { name: "Living Room" };

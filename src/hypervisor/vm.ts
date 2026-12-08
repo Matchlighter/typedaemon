@@ -356,11 +356,3 @@ export async function createApplicationVM(app: ApplicationInstance) {
 
     return vm;
 }
-
-export function requireFromString(src: string, filename: string) {
-    const Module = module.constructor;
-    // @ts-ignore
-    const m = new Module();
-    m._compile(src, filename);
-    return m.exports;
-}

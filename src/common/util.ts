@@ -38,7 +38,7 @@ export type DeepReadonlyObject<T> = {
 
 export type TupleToUnion<T extends Readonly<any[]>> = T[number];
 
-export const convertTypescript = async (source: string, filename: string) => {
+export const convertTypescript = (source: string, filename: string) => {
     const BABEL_CONFIG: babel.TransformOptions = {
         targets: {
             esmodules: true,
@@ -49,7 +49,7 @@ export const convertTypescript = async (source: string, filename: string) => {
             ['@babel/preset-typescript'],
         ],
     }
-    const result = await babel.transformAsync(source, {
+    const result = babel.transformSync(source, {
         filename,
         ...BABEL_CONFIG,
     });
