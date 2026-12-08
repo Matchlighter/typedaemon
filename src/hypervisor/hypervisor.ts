@@ -23,7 +23,7 @@ import { Plugin } from "../plugins/base";
 import { Application } from "../runtime/application";
 import { internal_sleep } from "../util";
 import { AppLifecycle, ApplicationInstance } from "./application_instance";
-import { ConfigMerger, Configuration, NormalizedConfiguration, defaultConfig, readConfigFile } from "./config";
+import { ConfigLoadError, ConfigMerger, Configuration, NormalizedConfiguration, defaultConfig, readConfigFile } from "./config";
 import { AppConfigMerger, AppConfiguration, AppEntryConfiguration, defaultAppConfig } from "./config_app";
 import { PluginConfigMerger, PluginConfiguration, defaultPluginConfig } from "./config_plugin";
 import { ControlServer } from "./control_server";
@@ -88,6 +88,8 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
     private _configFile: string | undefined;
     /** Path of the loaded config file; undefined before it is loaded */
     get configFile() { return this._configFile }
+    /** The config file and every file it imports, as of the last successful load */
+    private configFiles: string[] = [];
 
     private configLoader: (() => Promise<void>) | undefined;
     /** Re-read and apply the config file now (what the file watcher does). Rejects if it fails to load, keeping the previous config */
@@ -533,12 +535,14 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         const no_watching = this.options.no_watching;
 
         const _loadConfig = async () => {
-            let parsed = await readConfigFile(file);
+            const { config: parsed, files } = await readConfigFile(file);
             this._configFile = file;
+            this.configFiles = files;
             // The merges below reuse (and replace entries of) the parsed objects
             this._rawConfig = cloneTree(parsed);
 
-            const cfg = ConfigMerger.mergeConfigs(defaultConfig, parsed);
+            // Clone: the steps below edit `cfg` in place, which must not reach `defaultConfig` objects the merge reuses
+            const cfg = ConfigMerger.mergeConfigs(cloneTree(defaultConfig), parsed);
 
             cfg.logging.plugins_file ||= path.join(this.operations_directory, "logs", "plugins", "{plugin}", "%DATE%.log");
             cfg.logging.plugins_file = path.resolve(this.working_directory, cfg.logging.plugins_file);
@@ -616,17 +620,35 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         this.configLoader = _loadConfig;
 
         if (this.currentConfig.daemon.watch.config) {
-            this.logMessage("debug", `Watching config file ${chalk.green(file)}`)
-            const watcher = watchFile(file, async () => {
-                this.logMessage("info", `Reloading Typedaemon Config`)
-                try {
-                    await _loadConfig();
-                } catch (ex) {
-                    this.logMessage("error", `Failed to reload Typedaemon Config (keeping previous): ${ex?.message ?? ex}`);
-                    throw ex;
+            const watchers = new Map<string, { close(): void }>();
+            /** Watch `files`; with `exclusive`, stop watching any others */
+            const syncWatchers = (files: string[], exclusive: boolean) => {
+                if (exclusive) {
+                    for (const [f, w] of watchers) {
+                        if (files.includes(f)) continue;
+                        w.close();
+                        watchers.delete(f);
+                    }
                 }
-            });
-            this.cleanupTasks.append(() => watcher.close());
+                for (const f of files) {
+                    if (watchers.has(f)) continue;
+                    this.logMessage("debug", `Watching config file ${chalk.green(f)}`)
+                    watchers.set(f, watchFile(f, async () => {
+                        this.logMessage("info", `Reloading Typedaemon Config (${f} changed)`)
+                        try {
+                            await _loadConfig();
+                            syncWatchers(this.configFiles, true);
+                        } catch (ex) {
+                            this.logMessage("error", `Failed to reload Typedaemon Config (keeping previous): ${ex?.message ?? ex}`);
+                            // Also watch files the failed load reached (eg a newly imported, broken one), so fixing them reloads
+                            if (ex instanceof ConfigLoadError) syncWatchers(ex.files, false);
+                            throw ex;
+                        }
+                    }));
+                }
+            };
+            syncWatchers(this.configFiles, true);
+            this.cleanupTasks.append(() => { for (const w of watchers.values()) w.close() });
         }
     }
 }

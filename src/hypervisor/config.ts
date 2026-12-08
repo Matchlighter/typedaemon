@@ -1,6 +1,8 @@
 
 import * as fs from "fs";
 import * as json5 from 'json5';
+import { Module, createRequire } from "module";
+import * as path from "path";
 import { TsConfigJson } from "type-fest";
 
 import { merger } from "@matchlighter/common_library/data/config"
@@ -8,7 +10,6 @@ import { merger } from "@matchlighter/common_library/data/config"
 import { AppConfiguration, AppEntryConfiguration } from "./config_app";
 import { convertTypescript } from "../common/util";
 import { parseYaml } from "../common/ha_yaml";
-import { requireFromString } from "./vm";
 import { PluginConfiguration } from "./config_plugin";
 import { LogLevel } from "./logging";
 
@@ -116,31 +117,74 @@ export const ConfigMerger = merger<NormalizedConfiguration>({
     dashboard: merger(),
 })
 
-export const readConfigFile = async (file: string) => {
-    let csrc = (await fs.promises.readFile(file)).toString();
+/** Extensions a config file (or a file it imports) may have, in resolution order */
+const CONFIG_MODULE_EXTENSIONS = [".ts", ".js", ".json", ".yaml", ".yml"];
 
-    if (file.match(/\.ts$/)) {
-        csrc = await convertTypescript(csrc, file);
+/**
+ * Read a config file. JS/TS config files may import other config files by relative path (`.ts`, `.js`, `.json`, `.yaml`/`.yml`),
+ * eg to keep related app entries in their own file. Every read loads all of them afresh.
+ * @returns the config, and every config file it was built from (the given one first)
+ */
+export const readConfigFile = async (file: string): Promise<{ config: Configuration, files: string[] }> => {
+    const loaded = new Map<string, { exports: any }>();
+    try {
+        const exported = loadConfigModule(path.resolve(file), loaded);
+        const data = file.match(/\.[jt]s$/) ? (exported?.default ?? exported) : exported;
+        const config = typeof data == 'function' ? await data() : data;
+        return { config, files: [...loaded.keys()] };
+    } catch (ex) {
+        throw new ConfigLoadError(ex, [...new Set([path.resolve(file), ...loaded.keys()])]);
+    }
+}
+
+/** A config read failed; `files` are the config files it got to (so they can be watched for a fix) */
+export class ConfigLoadError extends Error {
+    constructor(readonly cause: any, readonly files: string[]) {
+        super(cause?.message ?? String(cause), { cause });
+    }
+}
+
+function loadConfigModule(file: string, loaded: Map<string, { exports: any }>) {
+    const cached = loaded.get(file);
+    if (cached) return cached.exports;
+    // Recorded before anything can fail, so a failed read still names this file
+    loaded.set(file, { exports: undefined });
+
+    const src = fs.readFileSync(file).toString();
+    const ext = path.extname(file);
+
+    if (ext == ".json") {
+        loaded.set(file, { exports: json5.parse(src) });
+    } else if (ext == ".yaml" || ext == ".yml") {
+        loaded.set(file, { exports: parseYaml(src, { filename: file }) });
+    } else if (ext == ".ts" || ext == ".js") {
+        const code = ext == ".ts" ? convertTypescript(src, file) : src;
+        const mod = new Module(file) as any;
+        mod.filename = file;
+        mod.paths = (Module as any)._nodeModulePaths(path.dirname(file));
+        // Registered before running, so import cycles see the partial exports (as with Node's own require)
+        loaded.set(file, mod);
+        const nodeRequire = createRequire(file);
+        mod.require = (request: string) => {
+            if (!request.match(/^\.{0,2}\//)) return nodeRequire(request);
+            return loadConfigModule(resolveConfigModule(request, file), loaded);
+        };
+        mod._compile(code, file);
+    } else {
+        throw new Error(`Unknown config file type: ${file}`);
     }
 
-    if (file.match(/\.[jt]s$/)) {
-        const loadedModule = requireFromString(csrc, file);
-        const data = loadedModule.default || loadedModule;
+    return loaded.get(file).exports;
+}
 
-        if (typeof data == 'function') {
-            return await data();
-        } else {
-            return data;
-        }
-    }
-
-    if (file.match(/\.json$/)) {
-        return json5.parse(csrc);
-    }
-
-    if (file.match(/\.ya?ml$/)) {
-        return parseYaml(csrc, { filename: file });
-    }
-
-    throw new Error("Unkown config file type");
+function resolveConfigModule(request: string, fromFile: string) {
+    const base = path.resolve(path.dirname(fromFile), request);
+    const candidates = [
+        base,
+        ...CONFIG_MODULE_EXTENSIONS.map(e => base + e),
+        ...CONFIG_MODULE_EXTENSIONS.map(e => path.join(base, "index" + e)),
+    ];
+    const found = candidates.find(c => fs.statSync(c, { throwIfNoEntry: false })?.isFile());
+    if (!found) throw new Error(`Cannot find config file '${request}' imported from ${fromFile}`);
+    return found;
 }
