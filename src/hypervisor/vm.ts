@@ -186,6 +186,48 @@ const STD_APPEND = `
 module.exports._eval_in_module = ${_eval_in_module.toString()};
 `;
 
+/**
+ * Timer globals for an app sandbox that track every live timer so they can all be cleared when the app shuts down.
+ * Node's Timeout handles are interchangeable between clearTimeout/clearInterval, so one set tracks both kinds.
+ */
+export function createSandboxTimers() {
+    const live = new Set<NodeJS.Timeout>();
+
+    const clear = (id: NodeJS.Timeout) => {
+        clearTimeout(id);
+        live.delete(id);
+    }
+
+    const globals = {
+        setTimeout: (callback: (...args: any[]) => void, delay?: number, ...args: any[]) => {
+            const timer = setTimeout(() => {
+                // One-shot: no longer live once fired
+                live.delete(timer);
+                callback(...args);
+            }, delay);
+            live.add(timer);
+            return timer;
+        },
+        setInterval: (callback: (...args: any[]) => void, delay?: number, ...args: any[]) => {
+            // Stays live until explicitly cleared (or app shutdown)
+            const timer = setInterval(callback, delay, ...args);
+            live.add(timer);
+            return timer;
+        },
+        clearTimeout: clear,
+        clearInterval: clear,
+    };
+
+    return {
+        globals,
+        clearAll() {
+            for (let t of live) clearTimeout(t);
+            live.clear();
+        },
+        get size() { return live.size },
+    };
+}
+
 export async function createApplicationVM(app: ApplicationInstance) {
     const consoleMethods: Console = {} as any;
     for (let m of CONSOLE_METHODS) {
@@ -206,45 +248,14 @@ export async function createApplicationVM(app: ApplicationInstance) {
         configModules: path.join(app.hypervisor.working_directory, "node_modules"),
     };
 
-    const nativeTimers = new Set<any>();
-    const nativeIntervals = new Set<any>();
-    app.cleanups.append(() => {
-        for (let t of nativeTimers) {
-            clearTimeout(t);
-        }
-        for (let t of nativeIntervals) {
-            clearInterval(t);
-        }
-    })
+    const sandboxTimers = createSandboxTimers();
+    app.cleanups.append(() => sandboxTimers.clearAll());
 
     const vm = new VM.NodeVM({
         sourceExtensions: EXTENSIONS,
 
         sandbox: {
-            setTimeout: (...args) => {
-                const timer = setTimeout((...rargs) => {
-                    nativeTimers.delete(timer);
-                    args[0](...rargs);
-                }, args[1])
-                nativeTimers.add(timer);
-                return timer;
-            },
-            clearTimeout: (id) => {
-                clearTimeout(id);
-                nativeTimers.delete(id);
-            },
-            setInterval: (...args) => {
-                const timer = setInterval((...rargs) => {
-                    nativeIntervals.delete(timer);
-                    args[0](...rargs);
-                }, args[1])
-                nativeIntervals.add(timer);
-                return timer;
-            },
-            clearInterval: (id) => {
-                clearInterval(id);
-                nativeIntervals.delete(id);
-            },
+            ...sandboxTimers.globals,
             console: consoleMethods,
             Symbol: Symbol,
             IS_TYPEDAEMON_VM: true,
