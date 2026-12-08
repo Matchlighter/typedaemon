@@ -134,10 +134,12 @@ class InputEntity<T> extends TDEntity<T> {
     protected async ensureExists(pl: HomeAssistantPlugin) {
         const entity_id = this.uuid;
         const domain = this.domain;
-        const currentState = pl.state[entity_id];
+        const helper_id = entity_id.split('.')[1];
 
-        // {"id":57,"type":"result","success":true,"result":{"area_id":null,"config_entry_id":null,"device_id":null,"disabled_by":null,"entity_category":null,"entity_id":"input_text.test2","has_entity_name":false,"hidden_by":null,"icon":null,"id":"8bef30db208442ea9ae0c5c3041a7bd7","name":null,"original_name":"test2","platform":"input_text","translation_key":null,"unique_id":"test2","aliases":[],"capabilities":null,"device_class":null,"options":{},"original_device_class":null,"original_icon":null}}
-        // const existing = await pl.request("config/entity_registry/get", { entity_id });
+        // Ask the helper collection, not the state machine: HA keeps a `restored` state for a deleted helper, and the
+        // state may not be loaded yet (eg mid-reconnect) for one that exists
+        const helpers = await pl.request<{ id: string }[]>(`${domain}/list`, {});
+        const exists = helpers.some(h => h.id == helper_id);
 
         const { existing: assertExisting, id: _id, domain: _domain, optimistic, ...pass } = this.options;
 
@@ -147,23 +149,23 @@ class InputEntity<T> extends TDEntity<T> {
         }
 
         if (this.options.existing) {
-            if (!currentState) {
+            if (!exists) {
                 this.application.logMessage("warn", `Expected entity ${entity_id} to exist in HA but it didn't`)
             }
         } else {
-            if (!currentState) {
+            if (!exists) {
                 // HA Doesn't allow creation by both id and name, so we create it using the id as the name, then update it with the name
 
                 // Create: {"type":"input_text/create","name":"test3","icon":"mdi:account","min":"5","max":"102","pattern":"\\d+","id":38}
                 await pl.request(`${domain}/create`, {
                     ...pass,
-                    name: entity_id.split('.')[1],
+                    name: helper_id,
                 })
             }
 
             // Update: {"type":"input_text/update","input_text_id":"test2","name":"test2","mode":"text","max":100,"min":0,"id":59}
             await pl.request(`${domain}/update`, {
-                [`${domain}_id`]: entity_id.split('.')[1],
+                [`${domain}_id`]: helper_id,
                 ...pass,
             })
         }
