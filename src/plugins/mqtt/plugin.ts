@@ -7,6 +7,7 @@ import { Plugin } from "../base";
 import { SUPERVISOR_API } from "../supervisor";
 import { mqttApi } from "./api";
 import { HA_DISCOVERY_PREFIX } from "./constants";
+import { mqttConnectionOptions } from "./connection_options";
 import { aggregateMqttState } from "./connection_state";
 import './mqtt_patches';
 
@@ -17,6 +18,8 @@ export interface MQTTPluginConfig {
     system_topic?: string | false;
     url?: string;
     host?: string;
+    /** Broker port (with `host`, or overriding the port in `url`) */
+    port?: number;
     username?: string;
     password?: string;
 }
@@ -37,7 +40,9 @@ export class MqttPlugin extends Plugin<MQTTPluginConfig> {
     }
 
     get connectionTarget() {
-        return this.config.url || this.resolveConnectionConfig().host;
+        if (this.config.url) return this.config.url;
+        const { host, port } = this.resolveConnectionConfig();
+        return host && port !== undefined ? `${host}:${port}` : host;
     }
 
     private _ownConnection: ExtMqttClient;
@@ -121,12 +126,7 @@ export class MqttPlugin extends Plugin<MQTTPluginConfig> {
     private supervisorServiceConfig: any;
 
     private resolveConnectionConfig(cfg = this.config) {
-        return {
-            host: cfg.host || this.supervisorServiceConfig?.host,
-            // port: this.supervisorServiceConfig?.port,
-            username: cfg.username || this.supervisorServiceConfig?.username,
-            password: cfg.password || this.supervisorServiceConfig?.password,
-        }
+        return mqttConnectionOptions(cfg, this.supervisorServiceConfig);
     }
 
     protected createConnection(name: string, status_topic?: string): ExtMqttClient {
