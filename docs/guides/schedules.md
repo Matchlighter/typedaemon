@@ -1,3 +1,122 @@
 # Schedules & timers
 
-Coming soon.
+The [`schedule`](/api/modules/schedule) module runs code at set times. [`sleep`](/api/functions/sleep) and [`wait`](/api/functions/wait) pause inside async code, and [`nowIsBetween`](/api/functions/schedule.nowIsBetween) checks time windows.
+
+```ts
+import { Application, ha, lifecycle, schedule, nowIsBetween, parseTimeOfDay } from "@td";
+
+export default class Routines extends Application {
+    @schedule.schedule("6:45 AM")
+    wakeup() { }
+
+    @schedule.schedule("MON-FRI 7:30 AM")
+    open_blinds() {
+        ha.callService("cover.open_cover", {}, { area_id: "bedroom" });
+    }
+
+    @schedule.schedule("sunset-0:30")
+    porch_light_on() {
+        ha.callService("light.turn_on", {}, { entity_id: "light.porch" });
+    }
+
+    // Cron syntax works too
+    @schedule.schedule("*/15 * * * *")
+    every_quarter_hour() { }
+}
+```
+
+## Schedule formats
+
+[`schedule.schedule`](/api/variables/schedule.schedule) accepts a time-of-day format, a cron expression or a `Date` (which runs once). Some time-of-day examples:
+
+| Schedule | Runs |
+| --- | --- |
+| `4:30 PM` or `16:30` | Every day at 16:30 |
+| `MON-FRI 7:00 AM`, `SAT,SUN 9:00 AM` | On those weekdays |
+| `2026/12/24 6:00 PM` | Once, on that date |
+| `*/*/1 9:00 AM` | On the 1st of every month (`year/month/day`; `*` matches anything) |
+| `{*}/{6-8}/{1,15} 7:00 AM` | Cron-like patterns in braces: the 1st and 15th of June to August |
+| `sunrise`, `sunset+1:00`, `sunrise-0:45:30` | Relative to the sun |
+| `7:00 AM America/Denver`, `7:00 AM -07:00` | In a specific timezone |
+
+The JSDoc on `schedule.schedule` has the full list. Cron expressions are limited to numbers, `*` and `*/n` in each field. For ranges and lists, use the brace syntax above.
+
+Duration strings like `"5m"` are rejected because they are ambiguous here. Use `run_in` or `run_every` instead.
+
+### Timezone and location
+
+`schedule.schedule` uses Home Assistant's timezone and location by default. The other helpers on this page (`run_at`, `wait`, `nowIsBetween`, `parseTimeOfDay`) use `location` from the TypeDaemon config unless you pass options. Set `location.timezone`, `latitude` and `longitude` in the config so both agree. Most of these functions take `{ timezone, sun }` options to override this per call. If no timezone can be found, TypeDaemon guesses one and logs a warning.
+
+## One-off and repeating timers
+
+```ts
+@lifecycle.on_started
+started() {
+    // Imperative forms return a function that cancels the timer
+    const cancel = schedule.schedule("11:00 PM")(() => console.log("Bedtime"));
+
+    schedule.run_in("10m")(() => console.log("Ten minutes later"));
+    schedule.run_every("1h")(() => console.log("Hourly"));
+    schedule.run_at("sunrise+1:00")(() => console.log("An hour after sunrise"));
+}
+```
+
+- [`run_in(duration)`](/api/functions/schedule.run_in) runs once after a duration such as `"90s"`, `"10m"` or `"1h30m"`.
+- [`run_at(time)`](/api/functions/schedule.run_at) runs once at the next occurrence of a time.
+- [`run_every(duration)`](/api/functions/schedule.run_every) repeats. The next run is scheduled when the previous one finishes, so runs drift by however long the callback takes.
+
+Timers and schedules belong to the app. They are cancelled when it stops, and they show up on the app's **Schedules** tab in the [dashboard](./dashboard) with their next run time.
+
+### Timers that survive a restart
+
+Plain timers are lost when the app restarts. `run_in(...).persisted(method)` and `run_at(...).persisted(method)` save the timer instead, and call the named method on your app when it fires, even if the app was restarted in between:
+
+```ts
+// Calls this.porch_light_on() in two hours, across restarts
+const cancel = schedule.run_in("2h").persisted("porch_light_on");
+```
+
+For anything longer than one call, write a [`@resumable`](./resumable) method that uses `sleep`.
+
+## Sleeping and waiting
+
+In async code, [`sleep(ms)`](/api/functions/sleep) and [`sleep_until(date)`](/api/functions/sleep_until) pause for a while. [`wait`](/api/functions/wait) is more flexible. It takes:
+
+- seconds: `wait(30)`
+- a duration: `wait("5m")`
+- a time of day: `wait("10:00 PM")`, `wait("sunset")`
+- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: 600 })`. This resolves once the condition is true. With `timeout` (seconds), it rejects if the condition doesn't come true in time.
+
+```ts
+import { Application, ha, resumable, sleep, wait } from "@td";
+
+export default class Doorbell extends Application {
+    @resumable
+    async flash_porch() {
+        for (let i = 0; i < 3; i++) {
+            await ha.callService("light.toggle", {}, { entity_id: "light.porch" });
+            await sleep(1000);
+        }
+        await wait("5m");
+        await wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: 600 });
+    }
+}
+```
+
+All of these return resumable promises. Inside a `@resumable` method they are saved at shutdown and continue after a restart. See [@resumable & persistence](./resumable).
+
+## Time windows
+
+[`nowIsBetween(start, end)`](/api/functions/schedule.nowIsBetween) checks whether the current time falls within a window. The bounds use the same time-of-day format, including sun times. If `end` is earlier than `start`, the window wraps past midnight.
+
+It is MobX-aware: inside a derivation it triggers a re-run when the window opens or closes. That makes it work in entity getters and [`when`](./home-assistant#when) conditions:
+
+```ts
+// Turns on at 22:00 and off at 06:00
+@ha.entity.binary_sensor({ id: "quiet_hours", name: "Quiet hours" })
+get quiet_hours() {
+    return nowIsBetween("10:00 PM", "6:00 AM");
+}
+```
+
+[`parseTimeOfDay("sunset")`](/api/functions/schedule.parseTimeOfDay) returns when a time of day falls today.
