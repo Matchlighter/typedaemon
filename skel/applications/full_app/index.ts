@@ -106,7 +106,7 @@ export default class MyApp extends Application<{ some_option: string }> {
     // Perform logic when the application shutsdown
     shutdown() { }
     // or
-    @lifecycle.on_started
+    @lifecycle.on_shutdown
     more_shutdown_logic() { }
 
     // Advanced: Perform custom logic when the configuration changes instead of the automatically restarting the app

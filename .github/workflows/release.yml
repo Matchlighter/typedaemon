@@ -261,7 +261,7 @@ jobs:
         with:
           github-token: ${{ secrets.DEPLOY_HA_ADDON_REPO_TOKEN }}
           script: |
-            let content = ${{ toJSON(github.event.release.body) }} || ${{ toJSON(needs.create-releaseoutputs.body) }};
+            let content = ${{ toJSON(github.event.release.body) }} || ${{ toJSON(needs.create-release.outputs.body) }};
 
             if (!content) {
               const release_resp = await github.rest.repos.getRelease({
