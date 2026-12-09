@@ -1,4 +1,13 @@
-import { Change, groupChanges, parseMergeSubject, renderNotes, sectionForBranch } from "../script/release_notes";
+import {
+  assertNotesPresent,
+  Change,
+  composeNotes,
+  groupChanges,
+  parseMergeSubject,
+  renderNotes,
+  requiresHandWrittenNotes,
+  sectionForBranch,
+} from "../script/release_notes";
 
 const merge = (subject: string, ...children: string[]): Change => ({ subject, isMerge: true, children });
 const direct = (subject: string): Change => ({ subject, isMerge: false, children: [] });
@@ -60,5 +69,34 @@ describe("groupChanges / renderNotes", () => {
 
   it("renders empty input as empty string", () => {
     expect(renderNotes(groupChanges([]))).toBe("");
+  });
+});
+
+describe("requiresHandWrittenNotes", () => {
+  it("is true only for majors", () => {
+    for (const v of ["1.0.0", "2.0", "10.0.0"]) expect(requiresHandWrittenNotes(v)).toBe(true);
+    for (const v of ["0.8.0", "1.1.0", "1.0.1", "1.0.0b1", "feat-x-abc-20260101"]) expect(requiresHandWrittenNotes(v)).toBe(false);
+  });
+});
+
+describe("assertNotesPresent", () => {
+  it("throws for a major without notes", () => {
+    expect(() => assertNotesPresent("1.0.0", undefined)).toThrow(/docs\/releases\/1\.0\.0\.md/);
+    expect(() => assertNotesPresent("1.0.0", "  \n")).toThrow();
+  });
+  it("passes for a major with notes, and for non-majors without", () => {
+    expect(() => assertNotesPresent("1.0.0", "# 1.0")).not.toThrow();
+    expect(() => assertNotesPresent("0.8.0", undefined)).not.toThrow();
+    expect(() => assertNotesPresent("1.0.1", undefined)).not.toThrow();
+  });
+});
+
+describe("composeNotes", () => {
+  it("prepends hand-written notes above the generated list", () => {
+    expect(composeNotes("# 0.8\n\nHi\n", "### Fixes\n\n- x")).toBe("# 0.8\n\nHi\n\n### Fixes\n\n- x");
+  });
+  it("returns only the generated list without hand-written notes", () => {
+    expect(composeNotes(undefined, "### Fixes\n\n- x")).toBe("### Fixes\n\n- x");
+    expect(composeNotes("", "### Fixes\n\n- x")).toBe("### Fixes\n\n- x");
   });
 });

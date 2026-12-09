@@ -2,13 +2,17 @@
 /**
  * Generates release notes (Markdown) from git history, grouped by merge branch.
  *
- *   ts-node --transpile-only script/release_notes.ts [--from <ref>] [--to <ref>]
+ *   ts-node --transpile-only script/release_notes.ts [--from <ref>] [--to <ref>] [--version <x.y.z>] [--check]
  *
  * With no `--from`, the whole history up to `--to` (default HEAD) is used.
- * The pure logic (`parseMergeSubject`, `groupChanges`, `renderNotes`) is exported for tests;
- * `generateReleaseNotes` glues it to git so callers (e.g. a future docs/releases prepender) can reuse it.
+ * With `--version`, the hand-written `docs/releases/<version>.md` (if present) is prepended above the generated list.
+ * With `--check` (needs `--version`), prints nothing and exits 1 when a major (X.0.0) release has no such file.
+ * The pure logic (`parseMergeSubject`, `groupChanges`, `renderNotes`, `composeNotes`, `requiresHandWrittenNotes`)
+ * is exported for tests; `generateReleaseNotes` glues it to git.
  */
 import { execFileSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
 
 export interface Change {
   /** Subject of the first-parent commit (a merge commit, or a direct commit). */
@@ -116,18 +120,57 @@ export function readChanges(from: string | undefined, to = "HEAD"): Change[] {
   });
 }
 
+export const RELEASES_DIR = path.join(__dirname, "..", "docs", "releases");
+
+/** Majors (X.0 / X.0.0) must ship hand-written notes; minors may; patches never need them. */
+export function requiresHandWrittenNotes(version: string): boolean {
+  return /^\d+\.0(\.0)?$/.test(version);
+}
+
+/** Hand-written notes (trimmed) above the generated list; either may be absent. */
+export function composeNotes(handWritten: string | undefined, generated: string): string {
+  return [handWritten?.trim(), generated.trim()].filter(Boolean).join("\n\n");
+}
+
+export function readHandWrittenNotes(version: string, dir = RELEASES_DIR): string | undefined {
+  const file = path.join(dir, `${version}.md`);
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : undefined;
+}
+
+/** Throws when `version` requires hand-written notes and `handWritten` is missing/blank. */
+export function assertNotesPresent(version: string, handWritten: string | undefined) {
+  if (requiresHandWrittenNotes(version) && !handWritten?.trim()) {
+    throw new Error(`Release ${version} is a major: add docs/releases/${version}.md before releasing`);
+  }
+}
+
 export function generateReleaseNotes(opts: { from?: string; to?: string } = {}): string {
   return renderNotes(groupChanges(readChanges(opts.from, opts.to)));
 }
 
 function main(argv: string[]) {
   const opts: { from?: string; to?: string } = {};
+  let version: string | undefined;
+  let check = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--from") opts.from = argv[++i] || undefined;
     else if (argv[i] === "--to") opts.to = argv[++i];
+    else if (argv[i] === "--version") version = argv[++i] || undefined;
+    else if (argv[i] === "--check") check = true;
     else throw new Error(`Unknown argument: ${argv[i]}`);
   }
-  process.stdout.write(generateReleaseNotes(opts) + "\n");
+  if (check && !version) throw new Error("--check requires --version");
+
+  const handWritten = version ? readHandWrittenNotes(version) : undefined;
+  if (check) return assertNotesPresent(version, handWritten);
+  process.stdout.write(composeNotes(handWritten, generateReleaseNotes(opts)) + "\n");
 }
 
-if (require.main === module) main(process.argv.slice(2));
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
+}

@@ -59,15 +59,33 @@ jobs:
       tags: ${{ steps.tags.outputs.tags }}
       tags_json: ${{ steps.tags.outputs.tags_json }}
 
+  # Majors (X.0.0) must have docs/releases/<version>.md. Fail here, before any image is pushed.
+  check-release-notes:
+    name: Check release notes
+    needs:
+      - determine-version
+    if: github.repository == 'matchlighter/typedaemon' && needs.determine-version.outputs.channel == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn -s ts-node --transpile-only script/release_notes.ts --version "${{ needs.determine-version.outputs.version }}" --check
+
   build-docker:
     name: Build and publish Typedaemon # ${{ matrix.image.title}}
-    if: github.repository == 'matchlighter/typedaemon'
+    # !failure() lets the check be skipped (non-release channels) without skipping the build
+    if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' }}
     permissions:
       contents: read
       packages: write
     runs-on: ubuntu-latest
     needs:
       - determine-version
+      - check-release-notes
     # continue-on-error: ${{ matrix.image.title == 'lint' }}
     strategy:
       fail-fast: false
@@ -210,7 +228,7 @@ jobs:
         env:
           LAST_RELEASE_REF: ${{ steps.last.outputs.ref }}
         run: |
-          body="$(yarn -s ts-node --transpile-only script/release_notes.ts --from "$LAST_RELEASE_REF")"
+          body="$(yarn -s ts-node --transpile-only script/release_notes.ts --from "$LAST_RELEASE_REF" --version "${{ needs.determine-version.outputs.version }}")"
           {
             echo "body<<RELEASE_NOTES_EOF"
             echo "$body"
