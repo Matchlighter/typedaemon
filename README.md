@@ -10,14 +10,14 @@ Docs: <https://matchlighter.github.io/typedaemon/> ([guides](https://matchlighte
 
 ## What's in it
 
-- **Typed Home Assistant API.** Read states, call services and subscribe to changes, with entity IDs typed from your own instance. See [Home Assistant](https://matchlighter.github.io/typedaemon/guides/home-assistant).
-- **Entities over MQTT.** Expose sensors, switches, buttons, cameras and more as decorated class members. Autocleaned when an app stops declaring them. See [Entities](https://matchlighter.github.io/typedaemon/guides/entities) and [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
-- **Schedules.** Cron, time-of-day, sunrise/sunset and interval schedules. See [Schedules](https://matchlighter.github.io/typedaemon/guides/schedules).
-- **Resumable scripts.** `@resumable` methods keep their state across restarts. See [Resumable](https://matchlighter.github.io/typedaemon/guides/resumable).
-- **HTTP.** Register webhooks and HTTP handlers from apps. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http#http).
-- **Config imports.** Split config across files and import one from another. See [Apps and config](https://matchlighter.github.io/typedaemon/guides/apps-and-config).
-- **Admin dashboard.** Live view of apps, entities, plugins, storage and logs, with restart and cleanup actions. See [Admin dashboard](https://matchlighter.github.io/typedaemon/guides/dashboard).
-- **CLI.** `./td` runs commands in the container from your config directory. See [CLI and SSH](https://matchlighter.github.io/typedaemon/guides/cli).
+- Typed Home Assistant API: read states, call services and subscribe to changes, with entity IDs typed from your own instance. See [Home Assistant](https://matchlighter.github.io/typedaemon/guides/home-assistant).
+- Entities over MQTT: expose sensors, switches, buttons, cameras and more as decorated class members. TypeDaemon removes them when an app stops declaring them. See [Entities](https://matchlighter.github.io/typedaemon/guides/entities) and [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
+- Schedules: time-of-day, sunrise/sunset, interval and limited cron schedules. See [Schedules](https://matchlighter.github.io/typedaemon/guides/schedules).
+- Resumable scripts: `@resumable` methods keep their state across restarts. See [Resumable](https://matchlighter.github.io/typedaemon/guides/resumable).
+- HTTP: register webhooks and HTTP handlers from apps. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http#http).
+- Config imports: split config across files and import one from another. See [Apps and config](https://matchlighter.github.io/typedaemon/guides/apps-and-config).
+- Admin dashboard: live view of apps, entities, plugins, storage and logs, with restart and cleanup actions. See [Admin dashboard](https://matchlighter.github.io/typedaemon/guides/dashboard).
+- CLI: `./td` runs commands in the container from your config directory. See [CLI and SSH](https://matchlighter.github.io/typedaemon/guides/cli).
 
 ![Apps page](docs/guides/dashboard/apps.png)
 
