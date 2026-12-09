@@ -92,7 +92,13 @@ export class ResumableStore extends TypedEmitter<{
 
         logPluginClientMessage("Resumable", "info", "Found stored Resumables; resuming them")
         const restore_json = await fs.promises.readFile(this.store_file);
-        const restore_list = JSON.parse(restore_json.toString());
+        let restore_list: any;
+        try {
+            restore_list = JSON.parse(restore_json.toString());
+        } catch (e) {
+            // Intentionally fatal, and the file is left in place for the user to inspect
+            throw new Error(`Could not parse stored resumables in ${this.store_file}: ${e.message}`, { cause: e });
+        }
         if (!Array.isArray(restore_list)) {
             // Written by the old script manager; not ours to interpret, but don't destroy it
             const legacy = this.store_file + ".legacy";
