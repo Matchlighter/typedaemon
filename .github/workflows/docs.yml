@@ -1,0 +1,75 @@
+---
+name: Docs
+
+# yamllint disable-line rule:truthy
+on:
+  # NOT pull_request_target: PR code (including forks) runs here, so it must never get secrets or a write token.
+  pull_request:
+  push:
+    branches:
+      - master
+  # Publishing follows releases so the site documents the released API, not unreleased master
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# Read-only by default; only the deploy job gets Pages permissions.
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: |
+            yarn.lock
+            docs/yarn.lock
+
+      # TypeDoc type-checks src/, which needs the runtime package's dependencies (and its patch-package patches)
+      - run: yarn install --frozen-lockfile
+
+      - run: yarn install --frozen-lockfile
+        working-directory: docs
+
+      # Generates the API reference, then builds the site. VitePress fails the build on dead links.
+      - run: yarn build
+        working-directory: docs
+
+      - if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.repository == 'matchlighter/typedaemon' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    # Never cancel a deploy midway; queue them instead
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

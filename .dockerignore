@@ -6,3 +6,5 @@ dist/
 .github/
 .gitignore
 Dockerfile
+# Docs site has its own deps and is built in CI, not part of the image
+docs/

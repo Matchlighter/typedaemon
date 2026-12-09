@@ -1,0 +1,19 @@
+{
+  "name": "typedaemon-docs",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "api": "typedoc",
+    "dev": "yarn api && vitepress dev",
+    "build": "yarn api && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typedoc-vitepress-theme": "^1.1.4",
+    "typescript": "~5.6.2",
+    "vitepress": "^1.6.4"
+  }
+}

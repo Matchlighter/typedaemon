@@ -1,0 +1,59 @@
+import fs from "node:fs";
+import path from "node:path";
+import { defineConfig, type DefaultTheme } from "vitepress";
+
+import { guides } from "./guides";
+import { listReleases } from "./releases";
+
+const REPO = "https://github.com/Matchlighter/typedaemon";
+
+// Written by typedoc-vitepress-theme (`yarn api`). Missing if typedoc hasn't run yet.
+function apiSidebar(): DefaultTheme.SidebarItem[] {
+    const file = path.resolve(__dirname, "..", "api", "typedoc-sidebar.json");
+    if (!fs.existsSync(file)) return [];
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+
+export default defineConfig({
+    title: "TypeDaemon",
+    description: "Home Assistant automations in TypeScript",
+    base: "/typedaemon/",
+    lastUpdated: true,
+    // Design briefs are internal working docs, not user documentation
+    srcExclude: ["design/**"],
+
+    themeConfig: {
+        nav: [
+            { text: "Guides", link: "/guides/getting-started", activeMatch: "^/guides/" },
+            { text: "API", link: "/api/", activeMatch: "^/api/" },
+            { text: "Releases", link: "/releases/", activeMatch: "^/releases/" },
+        ],
+
+        sidebar: {
+            "/guides/": [
+                { text: "Guides", items: guides.map((g) => ({ text: g.text, link: `/guides/${g.slug}` })) },
+            ],
+            "/api/": [
+                { text: "API Reference", link: "/api/", items: apiSidebar() },
+            ],
+            "/releases/": [
+                {
+                    text: "Releases",
+                    link: "/releases/",
+                    items: listReleases().map((r) => ({ text: r.version, link: r.link })),
+                },
+            ],
+        },
+
+        search: { provider: "local" },
+        outline: "deep",
+        socialLinks: [{ icon: "github", link: REPO }],
+        editLink: {
+            // API pages are generated from JSDoc: send edits to the source instead.
+            // Serialized to the client, so it can't reference module-level constants.
+            pattern: ({ filePath }) => filePath.startsWith("api/")
+                ? "https://github.com/Matchlighter/typedaemon/tree/master/src"
+                : `https://github.com/Matchlighter/typedaemon/edit/master/docs/${filePath}`,
+        },
+    },
+});
