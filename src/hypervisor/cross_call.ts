@@ -99,19 +99,25 @@ export class CrossCallStore {
         if (_isComputingDerivation()) {
             // Get/create Atom that listens to App state
             if (!this.app_state_atoms[destApp.uuid]) {
-                let dispose;
+                let dispose: (() => void) | undefined;
                 let hot = false;
                 const atom = this.app_state_atoms[destApp.uuid] = createAtom(`AppState-${destApp.uuid}`, () => {
-                    dispose = this.hypervisor.on("app_lifecycle", (app, levent) => {
+                    hot = this.hypervisor.getApplication(destApp.uuid)?.state == "started";
+                    // Only the destination's own lifecycle matters (`on` returns the emitter, not a disposer)
+                    const listener = (app: ApplicationInstance, levent: string) => {
+                        if (app.uuid != destApp.uuid) return;
                         const nhot = levent == "started";
                         if (nhot != hot) {
                             hot = nhot;
                             atom.reportChanged();
                         }
-                    })
+                    };
+                    this.hypervisor.on("app_lifecycle", listener);
+                    dispose = () => this.hypervisor.off("app_lifecycle", listener);
                 }, () => {
                     delete this.app_state_atoms[destApp.uuid];
                     dispose?.();
+                    dispose = undefined;
                 })
             }
             const atom = this.app_state_atoms[destApp.uuid];
