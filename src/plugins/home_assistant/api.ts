@@ -212,7 +212,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
     });
 
     /**
-     * Create a Home Assistant Webhook with the given ID. Will be available at http(s)://<Your HA URL>/api/webhook/<ID>.
+     * Create a Home Assistant Webhook with the given ID. Will be available at `http(s)://<Your HA URL>/api/webhook/<ID>`.
      * 
      * HA considers Webhooks to be "owned" by the conection that creates them. This means you won't be able to receive the same Webhook in multiple places at once.
      * TypeDaemon caches subscriptions, so you currently can use the same Webhook in multiple apps in the same TD instance, but such may not be advised.
