@@ -89,12 +89,12 @@ class StateWaiter extends ResumablePromise<void> {
             } else {
                 let tmr: any;
 
-                const reaction = appmobx.reaction(() => this.evaluate_expression(strexec_context), (value, reaction) => {
+                const reaction = appmobx.reaction(() => this.evaluate_expression(strexec_context), (value) => {
                     if (value) {
                         tmr ??= setTimeout(() => {
-                            reaction.dispose();
+                            reaction();
                             this._resolve();
-                        });
+                        }, this.options.for * 1000);
                     } else {
                         tmr && clearTimeout(tmr);
                         tmr = null;

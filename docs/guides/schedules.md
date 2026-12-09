@@ -85,7 +85,7 @@ In async code, [`sleep(ms)`](/api/functions/sleep) and [`sleep_until(date)`](/ap
 - seconds: `wait(30)`
 - a duration: `wait("5m")`
 - a time of day: `wait("10:00 PM")`, `wait("sunset")`
-- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: 600 })`. This resolves once the condition is true. With `timeout` (seconds), it rejects if the condition doesn't come true in time.
+- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: 600 })`. This resolves once the condition is true. With `timeout` (seconds), it rejects if the condition doesn't come true in time. With `for` (seconds), the condition must stay true for that long before it resolves; if it turns false in the meantime, the hold starts over. `timeout` still applies to the whole wait.
 
 ```ts
 import { Application, ha, resumable, sleep, wait } from "@td";
