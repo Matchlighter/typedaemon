@@ -260,7 +260,8 @@ export class CrossCallStore {
                 value = "Cross-App Call returns must be JSON serializable";
             }
         } else {
-            if (value instanceof Error) {
+            // Errors thrown inside an app's sandbox are of another realm, so `instanceof` alone misses them
+            if (value instanceof Error || Object.prototype.toString.call(value) == "[object Error]") {
                 logMessage("error", `CrossAppCall ${call.source_app}->${call.target_app}.${call.method}() threw:`, value);
                 value = String(value);
                 call.result = "reject_error";
@@ -320,7 +321,7 @@ export class CrossCallStore {
             try {
                 const mthd = dest.instance[call.method] as Function;
                 if (!mthd) {
-                    throw `No method '${call.method}'`;
+                    throw new Error(`No method '${call.method}'`);
                 }
                 const iret = mthd.call(dest.instance, ...call.parameters);
                 if (iret.then) {

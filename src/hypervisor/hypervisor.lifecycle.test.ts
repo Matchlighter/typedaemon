@@ -1,119 +1,90 @@
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-
-jest.mock('./logging', () => ({ ...jest.requireActual('./logging'), createDomainLogger: () => ({ logMessage() { }, close() { } }), setFallbackLogger: jest.fn() }));
-jest.mock('./sentry', () => ({ captureExceptionWithSourceMaps: jest.fn(), configureSentry: jest.fn() }));
-jest.mock('./packages', () => ({ installDependencies: jest.fn(async () => { }), installConfigDependencies: jest.fn(async () => { }) }));
-jest.mock('../dashboard/server', () => ({ startDashboardListener: jest.fn(async () => ({ port: 0, dispose: async () => { } })) }));
-
-import { ApplicationInstance } from './application_instance';
-import { Hypervisor } from './hypervisor';
+import { useRealHypervisor } from '../../test/helpers/real_hypervisor';
 
 describe('Hypervisor with real apps', () => {
-    let wd: string;
-    let h: Hypervisor;
-    const writeConfig = (apps: Record<string, any>) =>
-        fs.writeFileSync(path.join(wd, 'typedaemon_config.json'), JSON.stringify({ apps, plugins: { http: { type: 'http', port: 0 } } }));
+    const t = useRealHypervisor();
 
-    /** Resolves once app `id` has a live instance in one of `states` */
-    const inState = (id: string, ...states: string[]) => new Promise<ApplicationInstance>(resolve => {
-        const check = () => {
-            const inst = h.getApplication(id);
-            if (inst && states.includes(inst.state)) { h.off('app_lifecycle', check); resolve(inst); return true }
-        };
-        if (!check()) h.on('app_lifecycle', check);
-    });
     const gone = (id: string) => new Promise<void>(resolve => {
-        const check = () => { if (!h.getApplication(id)) { h.off('app_lifecycle', check); resolve() } };
+        const check = () => { if (!t.hv.getApplication(id)) { t.hv.off('app_lifecycle', check); resolve() } };
         check();
-        h.on('app_lifecycle', check);
+        t.hv.on('app_lifecycle', check);
     });
 
-    beforeEach(async () => {
-        jest.spyOn(process, 'on').mockImplementation((() => process) as any);
-        wd = fs.mkdtempSync(path.join(os.tmpdir(), 'td-hv-'));
-        for (const n of ['a', 'b']) fs.writeFileSync(path.join(wd, `${n}.ts`), `export default class ${n.toUpperCase()} { }`);
-        writeConfig({ a: { source: 'a.ts' } });
-        h = new Hypervisor({ working_directory: wd, no_watching: true });
-    });
-
-    afterEach(async () => {
-        await h.shutdown();
-        fs.rmSync(wd, { recursive: true, force: true });
+    beforeEach(() => {
+        for (const n of ['a', 'b']) t.writeApp(n, `export default class ${n.toUpperCase()} { }`);
+        t.writeConfig({ a: { source: 'a.ts' } });
     });
 
     it('start() resolves only once boot is done (apps registered)', async () => {
-        await h.start();
-        expect(h.getApplication('a')).toBeDefined();
-        await inState('a', 'started');
+        await t.hv.start();
+        expect(t.hv.getApplication('a')).toBeDefined();
+        await t.inState('a', 'started');
     });
 
     it('start() rejects when boot fails', async () => {
-        fs.writeFileSync(path.join(wd, 'typedaemon_config.json'), '{ not json');
-        await expect(h.start()).rejects.toThrow();
-        h.shutdown = async () => { }; // a Hypervisor that never booted cannot be shut down
+        require('fs').writeFileSync(require('path').join(t.wd, 'typedaemon_config.json'), '{ not json');
+        await expect(t.hv.start()).rejects.toThrow();
+        t.hv.shutdown = async () => { }; // a Hypervisor that never booted cannot be shut down
     });
 
     it('a config reload starts added apps and shuts down removed ones', async () => {
-        await h.start();
-        const a = await inState('a', 'started');
+        await t.hv.start();
+        const a = await t.inState('a', 'started');
 
-        writeConfig({ b: { source: 'b.ts' } });
-        await h.reloadConfig();
+        t.writeConfig({ b: { source: 'b.ts' } });
+        await t.hv.reloadConfig();
 
-        await inState('b', 'started');
+        await t.inState('b', 'started');
         await gone('a');
         if (a.state !== 'stopped') await new Promise(r => a.on('lifecycle' as any, s => s === 'stopped' && r(null)));
-        expect(h.listApplications().map(x => x.id)).toEqual(['b']);
+        expect(t.hv.listApplications().map(x => x.id)).toEqual(['b']);
     });
 
     it('stop marks the app stopped, start brings it back, restart replaces the instance', async () => {
-        await h.start();
-        const first = await inState('a', 'started');
+        await t.hv.start();
+        const first = await t.inState('a', 'started');
 
-        await h.stopApplication('a');
-        expect(h.isApplicationStopped('a')).toBe(true);
-        expect(h.getApplication('a')).toBeUndefined();
+        await t.hv.stopApplication('a');
+        expect(t.hv.isApplicationStopped('a')).toBe(true);
+        expect(t.hv.getApplication('a')).toBeUndefined();
         expect(first.state).toBe('stopped');
 
-        await h.startApplication('a');
-        expect(h.isApplicationStopped('a')).toBe(false);
-        const second = await inState('a', 'started');
+        await t.hv.startApplication('a');
+        expect(t.hv.isApplicationStopped('a')).toBe(false);
+        const second = await t.inState('a', 'started');
         expect(second).not.toBe(first);
 
-        await h.restartApplication('a');
-        const third = await inState('a', 'started');
+        await t.hv.restartApplication('a');
+        const third = await t.inState('a', 'started');
         expect(third).not.toBe(second);
         expect(third.startCause).toBe('manual');
         expect(second.state).toBe('stopped');
     });
 
     it('starts an app that is not in the config from an explicit config, and rejects configured ids', async () => {
-        await h.start();
-        await h.startApplication('extra', { source: 'b.ts' });
-        await inState('extra', 'started');
-        await expect(h.startApplication('a', { source: 'b.ts' })).rejects.toThrow(/already configured/);
-        await expect(h.startApplication('x', {} as any)).rejects.toThrow(/needs a 'source'/);
+        await t.hv.start();
+        await t.hv.startApplication('extra', { source: 'b.ts' });
+        await t.inState('extra', 'started');
+        await expect(t.hv.startApplication('a', { source: 'b.ts' })).rejects.toThrow(/already configured/);
+        await expect(t.hv.startApplication('x', {} as any)).rejects.toThrow(/needs a 'source'/);
     });
 
     it('a dead app (broken source) stays registered as dead, and a restart with fixed source revives it', async () => {
-        fs.writeFileSync(path.join(wd, 'a.ts'), `throw new Error("bad")`);
-        await h.start();
-        const dead = await inState('a', 'dead');
+        t.writeApp('a', `throw new Error("bad")`);
+        await t.hv.start();
+        const dead = await t.inState('a', 'dead');
         expect(dead.lastError?.message).toBe('bad');
 
-        fs.writeFileSync(path.join(wd, 'a.ts'), `export default class A { }`);
+        t.writeApp('a', `export default class A { }`);
         // no_watching: nothing restarts it on its own, so restart explicitly
-        await h.restartApplication('a');
-        const revived = await inState('a', 'started');
+        await t.hv.restartApplication('a');
+        const revived = await t.inState('a', 'started');
         expect(revived).not.toBe(dead);
     });
 
     it('shutdown stops every app', async () => {
-        await h.start();
-        const a = await inState('a', 'started');
-        await h.shutdown();
+        await t.hv.start();
+        const a = await t.inState('a', 'started');
+        await t.hv.shutdown();
         expect(a.state).toBe('stopped');
     });
 });
