@@ -14,6 +14,7 @@ export interface EventOptions extends EntityOptionsCommon {
 }
 
 export class TDEvent extends EntityClass<boolean, {}, EventOptions> {
+    /** The HA domain */
     static domain = "event"; // TODO Not sure if Events work via Discovery
 
     static { this._defaultAutocleaner(); }
@@ -29,6 +30,7 @@ export class TDEvent extends EntityClass<boolean, {}, EventOptions> {
         return dd;
     }
 
+    /** Fire an event of type `event` in HA */
     @action fire(event: string) {
         this.mqttConn.publish(this.mqtt_state_topic, event);
     }

@@ -28,32 +28,58 @@ import { TDVacuum } from "./vacuum";
 import { TDWaterHeater } from "./water_heater";
 
 export const domain_entities = {
+    /** The `alarm_control_panel` entity class: `new ha.entity.alarm_control_panel(id, options)`, then `ha.registerEntity()` */
     alarm_control_panel: TDAlarmControlPanel,
+    /** The `binary_sensor` entity class: `new ha.entity.binary_sensor(id, options)`, then `ha.registerEntity()` */
     binary_sensor: TDBinarySensor,
+    /** The `button` entity class: `new ha.entity.button(id, options)`, then `ha.registerEntity()` */
     button: TDButton,
+    /** The `camera` entity class: `new ha.entity.camera(id, options)`, then `ha.registerEntity()` */
     camera: TDCamera,
+    /** The `climate` entity class: `new ha.entity.climate(id, options)`, then `ha.registerEntity()` */
     climate: TDClimate,
+    /** The `cover` entity class: `new ha.entity.cover(id, options)`, then `ha.registerEntity()` */
     cover: TDCover,
+    /** The `custom` entity class: `new ha.entity.custom(id, options)`, then `ha.registerEntity()` */
     custom: TDCustomEntity,
+    /** The `device_tracker` entity class: `new ha.entity.device_tracker(id, options)`, then `ha.registerEntity()` */
     device_tracker: TDDeviceTracker,
+    /** The `device_trigger` entity class: `new ha.entity.device_trigger(id, options)`, then `ha.registerEntity()` */
     device_trigger: TDDeviceTrigger,
+    /** The `event` entity class: `new ha.entity.event(id, options)`, then `ha.registerEntity()` */
     event: TDEvent,
+    /** The `fan` entity class: `new ha.entity.fan(id, options)`, then `ha.registerEntity()` */
     fan: TDFan,
+    /** The `humidifier` entity class: `new ha.entity.humidifier(id, options)`, then `ha.registerEntity()` */
     humidifier: TDHumidifier,
+    /** The `image` entity class: `new ha.entity.image(id, options)`, then `ha.registerEntity()` */
     image: TDImage,
+    /** The `light` entity class: `new ha.entity.light(id, options)`, then `ha.registerEntity()` */
     light: TDLight,
+    /** The `lock` entity class: `new ha.entity.lock(id, options)`, then `ha.registerEntity()` */
     lock: TDLock,
+    /** The `number` entity class: `new ha.entity.number(id, options)`, then `ha.registerEntity()` */
     number: TDNumber,
+    /** The `scene` entity class: `new ha.entity.scene(id, options)`, then `ha.registerEntity()` */
     scene: TDScene,
+    /** The `select` entity class: `new ha.entity.select(id, options)`, then `ha.registerEntity()` */
     select: TDSelect,
+    /** The `siren` entity class: `new ha.entity.siren(id, options)`, then `ha.registerEntity()` */
     siren: TDSiren,
+    /** The `sensor` entity class: `new ha.entity.sensor(id, options)`, then `ha.registerEntity()` */
     sensor: TDSensor,
     /** HA `camera` with a live stream, via the companion integration (not MQTT). Separate key: `camera` is the MQTT snapshot camera */
     stream_camera: TDStreamCamera,
+    /** The `switch` entity class: `new ha.entity.switch(id, options)`, then `ha.registerEntity()` */
     switch: TDSwitch,
+    /** The `tag` entity class: `new ha.entity.tag(id, options)`, then `ha.registerEntity()` */
     tag: TDTag,
+    /** The `text` entity class: `new ha.entity.text(id, options)`, then `ha.registerEntity()` */
     text: TDText,
+    /** The `update` entity class: `new ha.entity.update(id, options)`, then `ha.registerEntity()` */
     update: TDUpdate,
+    /** The `vacuum` entity class: `new ha.entity.vacuum(id, options)`, then `ha.registerEntity()` */
     vacuum: TDVacuum,
+    /** The `water_heater` entity class: `new ha.entity.water_heater(id, options)`, then `ha.registerEntity()` */
     water_heater: TDWaterHeater,
 }

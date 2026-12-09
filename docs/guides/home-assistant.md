@@ -75,7 +75,7 @@ remote_on(event: HassEvent) {
 
 ### `when`
 
-[`when`](/api/functions/when) runs a function when an expression becomes true. With `for`, the expression has to stay true that long first (milliseconds or a [duration string](./schedules#durations)). With `repeat`, the function keeps being called while it stays true. With `resume`, a pending `for`/`repeat` timer survives a restart.
+[`when`](/api/functions/when) runs a function when an expression becomes true. If it is already true when the app starts, the function doesn't run until it has been false and becomes true again. With `for`, the expression has to stay true that long first (milliseconds or a [duration string](./schedules#durations)). With `repeat`, the function keeps being called while it stays true. With `resume`, a pending `for`/`repeat` timer survives a restart.
 
 ```ts
 @when<House>(self => !self.anyone_home && ha.states["light.living_room"]?.state == "on", { for: "10m" })

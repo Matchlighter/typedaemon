@@ -11,8 +11,10 @@ import { callbackName } from '../../common/util';
 import { int_callback_or_decorator } from '../util';
 import { assert_application_context, bind_callback_env, getOrCreateLocalData, handle_client_error, makeApiExport } from "../base";
 
+/** An Express request handler */
 export type RequestHandler = express.RequestHandler;
 
+/** @internal */
 export class AppHttpStore {
     constructor(readonly plugin: HttpPlugin, readonly app: ApplicationInstance) {
         app.cleanups.append(() => this.cleanup());
@@ -82,6 +84,7 @@ export function httpApi(plugin_instace: HttpPlugin) {
         return (path: string) => _request(method, path);
     }
 
+    /** Serve the files in `data_path` (relative to the app's source directory) under `prefix` */
     const serve_static = (prefix: string, data_path: string) => {
         data_path = path.resolve(current.application.source_directory, data_path);
         const store = _store();
@@ -90,13 +93,20 @@ export function httpApi(plugin_instace: HttpPlugin) {
     }
 
     const server_methods = {
+        /** Handle `GET path` */
         get: _method('GET'),
+        /** Handle `POST path` */
         post: _method('POST'),
+        /** Handle `PUT path` */
         put: _method('PUT'),
+        /** Handle `HEAD path` */
         head: _method('HEAD'),
+        /** Handle `DELETE path` */
         delete: _method('DELETE'),
+        /** Handle `OPTIONS path` */
         options: _method('OPTIONS'),
 
+        /** Handle `path` for every method */
         all: _method('all'),
     }
 
@@ -104,20 +114,33 @@ export function httpApi(plugin_instace: HttpPlugin) {
     Object.assign(request_api, server_methods);
 
     return {
+        /** @internal */
         _getPlugin: _plugin,
+        /** @internal */
         get _plugin() { return _plugin() },
 
         // As Client
+        /** The standard `fetch` */
         fetch,
         // TODO Re-export axios?
 
         // As Server
+        /**
+         * Register a route handler: `http.handle.get("/path")(handler)`, `@http.handle.post("/path")`, or
+         * `http.handle("GET", "/path")`. Paths are Express paths, relative to the app's base `/app/<app uuid>`.
+         * JSON request bodies are parsed.
+         */
         handle: request_api,
         serve_static,
     }
 }
 httpApi.defaultPluginId = "http"
 
+/** The type of `http`, and of `get_plugin()` for an `http` plugin */
 export type HttpApi = ReturnType<typeof httpApi>;
 
+/**
+ * An HTTP server for apps, and `fetch`. Uses the plugin with id `http` (port 9000 by default).
+ * Each app's routes are served under `/app/<app uuid>/`.
+ */
 export const api = makeApiExport(httpApi)

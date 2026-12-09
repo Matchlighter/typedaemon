@@ -22,6 +22,17 @@ export default defineConfig({
     // Design briefs are internal working docs, not user documentation
     srcExclude: ["design/**"],
 
+    markdown: {
+        config(md) {
+            // API pages come from JSDoc, which may hold HA templates (`{{ ... }}`): keep Vue from interpolating them
+            const render = md.render.bind(md);
+            md.render = (src, env) => {
+                const html = render(src, env);
+                return env?.relativePath?.startsWith("api/") ? `<div v-pre>${html}</div>` : html;
+            };
+        },
+    },
+
     themeConfig: {
         nav: [
             { text: "Guides", link: "/guides/getting-started", activeMatch: "^/guides/" },

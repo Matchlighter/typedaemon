@@ -4,17 +4,30 @@ import { TDAbstractEntity, TDAbstractEntityOptions } from "../general";
 
 export const KEEP_ATTRS = Symbol("Keep Attrs")
 
+/**
+ * An entity whose state TypeDaemon holds: set `state` (and `state_attrs`) and HA follows. `T` is the state type,
+ * `S` the commands HA can send (handled by `on_<command>` handlers), `O` the domain's options.
+ */
 export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDAbstractEntity<T> {
+    /**
+     * @param id The entity's id; defaults to the property name when created with a decorator
+     * @param options The domain's options
+     */
     constructor(id: string, options?: TDAbstractEntityOptions & O) {
         super(id, options);
     }
 
+    /** The options the entity was created with */
     declare readonly options: Readonly<TDAbstractEntityOptions & O>;
 
+    /** The state published to HA. Observable; assigning it updates HA */
     @observable accessor state: T;
+    /** Extra attributes published to HA. Observable */
     @observable.struct accessor state_attrs: any = {};
 
+    /** @internal */
     getState(): T { return this.state }
+    /** @internal */
     getExtraAttributes() {
         return this.state_attrs;
     }
@@ -23,6 +36,10 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
 
     // }
 
+    /**
+     * Called with each command payload HA sends. Domains with `on_<command>` handlers route commands to them instead.
+     * Assign your own to handle commands (the default logs the payload)
+     */
     handle_command(payload: any) {
         // TODO
         console.log(payload)
@@ -53,6 +70,7 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         optimistic?.();
     }
 
+    /** Set `state` and `state_attrs` together. Pass `KEEP_ATTRS` (internal) to keep the attributes */
     @action
     setState(state: T, state_attrs?: any) {
         this.state = state;
@@ -62,11 +80,14 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     }
 }
 
+/** A constructor of an {@link EntityClass} */
 export type EntityClassConstructor<E extends EntityClass<any, any, any>> = {
     new(id: string, options?: EntityClassOptions<E>): E
 }
 
+/** The state type of an {@link EntityClass} */
 export type EntityClassType<T extends EntityClass<any, any>> = T extends EntityClass<infer S, any, any> ? S : never;
+/** The options of an {@link EntityClass} */
 export type EntityClassOptions<T extends EntityClass<any, any>> = T extends EntityClass<any, any, infer O> ? O & TDAbstractEntityOptions : never;
 
 /** Copy the given (defined) options into discovery data verbatim */
@@ -82,6 +103,7 @@ export function discoveryPassOptions<O extends {}>(options: O | undefined, keys:
  * `on_<service>` handler properties for a domain's Services map. Merge into the entity class so handler names always
  * match the services: `export interface TDFan extends CommandHandlers<FanServices> { }`
  */
+/** `on_<command>` handlers for the commands `S` */
 export type CommandHandlers<S extends Record<string, any[]>> = {
     [K in keyof S & string as `on_${K}`]?: (...args: S[K]) => void;
 }
@@ -136,8 +158,10 @@ export function typedEntityClass<T, const S extends Record<string, any[]>>(domai
 }
 
 type HAIcon = string;
+/** A Home Assistant template string */
 export type HATemplate = `{{${string}}}`;
 
+/** MQTT discovery options common to most domains */
 export interface EntityOptionsCommon {
     /** Flag which defines if the entity should be enabled when first added. */
     enabled_by_default?: boolean;
@@ -164,6 +188,7 @@ export interface EntityOptionsCommon {
     // object_id?: string;
 }
 
+/** MQTT discovery options common to domains that accept commands */
 export interface EntityOptionsCommonW {
     /**
      * Flag that defines if the light works in optimistic mode.

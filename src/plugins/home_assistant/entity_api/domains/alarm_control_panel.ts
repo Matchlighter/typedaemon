@@ -1,10 +1,12 @@
 import { action } from "mobx";
 import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseJsonOrRaw } from "./base";
 
+/** State of an `alarm_control_panel` */
 export type AlarmState =
     | "disarmed" | "armed_home" | "armed_away" | "armed_night" | "armed_vacation" | "armed_custom_bypass"
     | "pending" | "triggered" | "arming" | "disarming";
 
+/** An arming mode/feature an `alarm_control_panel` supports */
 export type AlarmFeature = "arm_home" | "arm_away" | "arm_night" | "arm_vacation" | "arm_custom_bypass" | "trigger";
 
 export interface AlarmControlPanelOptions extends EntityOptionsCommon, EntityOptionsCommonW {
@@ -47,6 +49,7 @@ const ACTIONS = {
  * resulting state is applied optimistically. Transitional states (`arming`, `pending`, ...) are set by the app via `state`.
  */
 export class TDAlarmControlPanel extends EntityClass<AlarmState, AlarmServices, AlarmControlPanelOptions> {
+    /** The HA domain */
     static domain = "alarm_control_panel";
 
     static { this._defaultAutocleaner(); }

@@ -3,7 +3,12 @@ import { current } from "../hypervisor/current";
 import { ResumablePromise } from "./resumable";
 import { CancellableResumablePromise, SerializeContext, type ResumableWait } from "./resumable/resumable_promise";
 
-class SleeperPromise extends CancellableResumablePromise<number>{
+/**
+ * Returned by {@link sleep} and {@link sleep_until}. Resolves with how late it fired, in ms
+ * (large if the app was down when it was due). Can be cancelled.
+ */
+export class SleeperPromise extends CancellableResumablePromise<number>{
+    /** @param sleep_until epoch ms to resolve at */
     constructor(readonly sleep_until: number) {
         super();
         this.do_unsuspend();
@@ -58,12 +63,18 @@ class SleeperPromise extends CancellableResumablePromise<number>{
     }
 }
 
+/**
+ * Wait `time_ms` milliseconds. Resumable: inside a `@resumable` method it is saved at shutdown and, after a restart,
+ * finishes at the original time (straight away if that has passed).
+ */
 export function sleep(time_ms: number) {
     return new SleeperPromise(Date.now() + time_ms);
 }
 
+/** Wait until `u`. Resumable, like {@link sleep} */
 export function sleep_until(u: Date) {
     return new SleeperPromise(u.getTime());
 }
 
+/** Same as {@link sleep_until} */
 sleep.until = sleep_until;

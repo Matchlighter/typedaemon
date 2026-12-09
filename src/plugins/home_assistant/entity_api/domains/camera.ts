@@ -14,6 +14,7 @@ export type CameraImage = Buffer | Uint8Array | string;
  * State attributes are published as JSON on the regular state topic.
  */
 export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOptions> {
+    /** The HA domain */
     static domain = "camera";
 
     static { this._defaultAutocleaner(); }

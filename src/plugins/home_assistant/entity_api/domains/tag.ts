@@ -9,6 +9,7 @@ export interface TagOptions extends EntityOptionsCommon {
 
 /** MQTT Tag Scanner. Fire scans via `scan(tagId)`. Discovery-only; has no state, commands or availability. */
 export class TDTag extends EntityClass<string, {}, TagOptions> {
+    /** The HA domain */
     static domain = "tag";
 
     static { this._defaultAutocleaner(); }
@@ -27,6 +28,7 @@ export class TDTag extends EntityClass<string, {}, TagOptions> {
         };
     }
 
+    /** Report a scan of `tag_id` to HA */
     @action scan(tag_id: string) {
         this.mqttConn.publish(this.mqtt_state_topic, tag_id);
     }

@@ -35,10 +35,12 @@ export const HyperWrapper = Symbol("Hypervisor Application");
 export const CurrentInstanceStack = new AsyncLocalStorage<BaseInstance<any, any, any>[]>()
 
 export class BaseInstanceClient<I extends BaseInstance<C>, C = any> {
+    /** @internal TypeDaemon constructs apps; don't call this yourself */
     constructor(hyper_wrapper: I) {
         this[HyperWrapper] = hyper_wrapper;
     }
 
+    /** Runs when the app starts. May be async: it must finish within 60 seconds or startup fails */
     initialize() { }
 
     /**
@@ -54,6 +56,7 @@ export class BaseInstanceClient<I extends BaseInstance<C>, C = any> {
      * Access the underlying Instance object in the Hypervisor.
      * 
      * IF YOU ARE DEVELOPING AN APPLICATION, YOU SHOULD PROBABLY AVOID THIS
+     * @internal
      */
     [HyperWrapper]: I;
 }

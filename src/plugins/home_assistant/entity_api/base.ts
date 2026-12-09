@@ -3,31 +3,33 @@ import { LifecycleHelper } from "../../../common/lifecycle_helper";
 import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { EntityStore } from "./store";
 
+/** A Home Assistant device that entities can belong to (MQTT discovery `device`) */
 export class TDDevice {
-    // A link to the webpage that can manage the configuration of this device. Can be either an HTTP or HTTPS link.
+    /** A link to the webpage that can manage the configuration of this device. Can be either an HTTP or HTTPS link. */
     configuration_url?: string;
 
-    // A list of connections of the device to the outside world as a list of tuples [connection_type, connection_identifier]. For example the MAC address of a network interface: "connections": [["mac", "02:5b:26:a8:dc:12"]].
+    /** A list of connections of the device to the outside world as a list of tuples [connection_type, connection_identifier]. For example the MAC address of a network interface: "connections": [["mac", "02:5b:26:a8:dc:12"]]. */
     connections?: [string, string][];
 
-    // A list of IDs that uniquely identify the device. For example a serial number.
+    /** A list of IDs that uniquely identify the device. For example a serial number. */
     identifiers?: string | string[];
 
-    // The manufacturer of the device.
+    /** The manufacturer of the device. */
     manufacturer?: string;
 
-    // The model of the device.
+    /** The model of the device. */
     model?: string;
 
-    // The name of the device.
+    /** The name of the device. */
     name?: string;
 
-    // The firmware version of the device.
+    /** The firmware version of the device. */
     sw_version?: string;
 }
 
 // uuid should be required when creating an Entity.
 
+/** Base class of every entity TypeDaemon manages. Register one with `ha.registerEntity()` */
 abstract class TDEntity<T> {
     protected _bound_store: EntityStore;
     protected get application() {
@@ -38,6 +40,7 @@ abstract class TDEntity<T> {
     protected abstract _unlink(); // Unbind data/events, mark unavailable, remove from store
     protected abstract _destroy(); // _unlink() and remove from HA - the opposite of _link()
 
+    /** Unique id of the entity */
     abstract get uuid(): string;
 
     /**
@@ -73,8 +76,11 @@ abstract class TDEntity<T> {
     protected abstract _register_in_ha(): any
 }
 
+/** Options common to every entity */
 export interface EntityOptions {
+    /** Defaults to the decorated property's name */
     id?: string;
+    /** Display name in HA */
     name?: string;
 
     [key: string]: any;

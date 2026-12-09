@@ -3,20 +3,30 @@ import { merger } from "@matchlighter/common_library/data/config"
 import type { Application } from "../runtime/application";
 import { LogLevel } from "./logging";
 
+/** One entry of `Configuration.apps` */
 export interface AppConfiguration {
+    /** The app's entry file, relative to the config directory. The extension may be left off */
     source: string;
 
     /** @internal The `source` as written in the config; `source` is replaced by the resolved path during normalization */
     declared_source?: string;
 
+    /** Display name for the dashboard and the app's Home Assistant device. Default: the app id */
     human_name?: string;
 
     /** Only needed if using named, non-default export */
     export?: string;
 
-    /** A unique id for the app. Defaults to the app name */
+    /**
+     * A stable id for the app, used in its MQTT application topic and HTTP routes (`/app/<uuid>/...`).
+     * Defaults to the app id (its key in `apps`).
+     */
     uuid?: string;
 
+    /**
+     * Where the app keeps its persisted state, logs and resumable state, relative to the config directory.
+     * Default: `.typedaemon/app_environments/<app id>`
+     */
     operating_directory?: string;
 
     /**
@@ -25,20 +35,32 @@ export interface AppConfiguration {
      */
     allow_sync?: boolean;
 
+    /** Defaults come from `daemon.watch` in the TypeDaemon config */
     watch?: {
+        /** Restart the app when its config entry changes (unless it handles the change in `configuration_updated`) */
         config?: boolean;
+        /** Restart the app when its source files change */
         source?: boolean;
         // debounce?: number;
     }
 
+    /** A string is shorthand for `{ file }`. Defaults come from `logging` in the TypeDaemon config */
     logging?: {
+        /** Log file, relative to the config directory. Rotated daily: `%DATE%` marks where the date goes (appended if absent) */
         file?: string;
+        /** Level for the app's own `console` output */
         level?: LogLevel;
+        /** Level for TypeDaemon's messages about the app */
         system_level?: LogLevel;
     }
 
+    /**
+     * npm packages to install for the app, in `package.json["dependencies"]` format.
+     * Merged over (and overriding) the dependency annotations in the app's source.
+     */
     dependencies?: any;
 
+    /** Passed to the app as `this.config` */
     config?: any;
 }
 

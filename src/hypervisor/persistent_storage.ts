@@ -7,6 +7,11 @@ import { toMs, type Duration } from "../common/duration";
 import { fileExists, read_lines, split_once } from "../common/util";
 import { logMessage } from "./logging";
 
+/**
+ * When a change is written to disk. Changes are batched: a write happens at least `min_time_to_disk` and at most
+ * `max_time_to_disk` after the change. Values are visible to `get` immediately.
+ * For the `persistence` API the defaults are 1000 and 3000 (1 and 3 seconds).
+ */
 export interface PersistentEntryOptions {
     // expiration?: string;
     // disposer?: {

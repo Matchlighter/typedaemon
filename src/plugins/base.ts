@@ -16,6 +16,7 @@ function isDecContext(thing): thing is DecoratorContext {
     return typeof thing == "object" && typeof thing.kind == 'string' && thing.addInitializer
 }
 
+/** An app instance, as passed to decorator hooks */
 export type Annotable = Application;
 
 const PluginAnnotationsSymbol = Symbol("PluginAnnotations")
