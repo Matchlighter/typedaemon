@@ -4,6 +4,7 @@ import type { Hypervisor } from "../hypervisor/hypervisor";
 import { followAppInstance } from "./follow_app";
 import type { AppEntitiesSource } from "./app_entities_topic";
 import type { EntityDetail, EntityRow } from "./protocol";
+import { sharedListener } from "../common/shared_listener";
 
 export type EntityStateInfo = Pick<EntityDetail, 'attributes' | 'lastChanged' | 'lastUpdated'>;
 
@@ -72,17 +73,16 @@ export function hypervisorAppEntitiesSource(host: AppEntitiesHost): AppEntitiesS
  * Providers are re-resolved on plugin lifecycle (a restarted plugin is a new instance whose events the old one never emits).
  */
 export function observeEntityEvents(host: Pick<Hypervisor, 'listPlugins' | 'on' | 'off'>, cb: (app: ApplicationInstance) => void): () => void {
-    let providers: AppEntityProvider[] = [];
+    let offs: (() => void)[] = [];
+    const unbind = () => { offs.forEach(off => off()); offs = [] };
     const bind = () => {
-        providers.forEach(p => p.entityEvents.off('change', cb));
-        providers = entityProviders(host).map(p => p.provider);
-        providers.forEach(p => p.entityEvents.on('change', cb));
+        unbind();
+        offs = entityProviders(host).map(p => sharedListener(p.provider.entityEvents, 'change', cb));
     };
-    host.on('plugin_lifecycle', bind);
+    const offLifecycle = sharedListener(host, 'plugin_lifecycle', bind);
     bind();
     return () => {
-        host.off('plugin_lifecycle', bind);
-        providers.forEach(p => p.entityEvents.off('change', cb));
-        providers = [];
+        offLifecycle();
+        unbind();
     };
 }

@@ -12,6 +12,7 @@ import { current } from "./current";
 import { Hypervisor } from "./hypervisor";
 import { logMessage } from "./logging";
 import { PersistentStorage } from "./persistent_storage";
+import { sharedListener } from "../common/shared_listener";
 
 export interface CrossAppCall {
     uuid: string;
@@ -66,8 +67,7 @@ export class CrossCallStore {
 
     /** `cb` fires whenever a call is created, changes status or is dropped; returns a disposer */
     onChange(cb: () => void): () => void {
-        this.storage.on('change', cb);
-        return () => { this.storage.off('change', cb) };
+        return sharedListener(this.storage, 'change', cb);
     }
 
     private _appData = new WeakMap<ApplicationInstance, AppScopedStore>();

@@ -8,6 +8,7 @@ import { entityProviders } from "./hypervisor_app_entities_source";
 import { storageRows } from "./hypervisor_app_storage_source";
 import type { EntityRow, OrphanDestroyerRow, OrphanLeftovers, OrphanSnapshot, OrphanSummary } from "./protocol";
 import { onAppLifecycle } from "./follow_app";
+import { sharedListener } from "../common/shared_listener";
 
 /** What the dashboard needs from the hypervisor (public API only) */
 export type OrphanSourceHost = Pick<Hypervisor, 'working_directory' | 'operations_directory' | 'defaultAppOperatingDirectory' | 'defaultAppPersistenceFile' | 'currentConfig' | 'listApplications' | 'listPlugins' | 'destroyApplication' | 'watchConfigEntry' | 'on' | 'off'>;
@@ -85,11 +86,11 @@ export function hypervisorOrphanSource(host: OrphanSourceHost): OrphanSource {
 
         onChange(id, cb) {
             const offLifecycle = onAppLifecycle(host, id, cb);
-            host.on('orphans_changed', cb);
+            const offOrphans = sharedListener(host, 'orphans_changed', cb);
             const offConfig = host.watchConfigEntry('apps', cb);
             return () => {
                 offLifecycle();
-                host.off('orphans_changed', cb);
+                offOrphans();
                 offConfig();
             };
         },

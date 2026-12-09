@@ -3,6 +3,8 @@ import type { PluginInstance } from "../hypervisor/plugin_instance";
 import type { PluginRow } from "./protocol";
 import type { PluginsSource } from "./plugins_topic";
 import { redactConfig } from "./redact_config";
+import { sharedListener } from "../common/shared_listener";
+import { onAppLifecycle } from "./follow_app";
 
 /** What the dashboard needs from the hypervisor (public API only) */
 export type PluginsHost = Pick<Hypervisor, 'currentConfig' | 'listPlugins' | 'listApplications' | 'watchConfigEntry' | 'on' | 'off'>;
@@ -57,9 +59,9 @@ export function hypervisorPluginsSource(host: PluginsHost): PluginsSource {
         const offConnections = observePluginConnections(host, cb);
         const offConfig = host.watchConfigEntry('plugins', cb);
         // `usedBy` follows which apps are up and what they have asked for so far
-        host.on('app_lifecycle', cb);
+        const offLifecycle = onAppLifecycle(host, undefined, cb);
         return () => {
-            host.off('app_lifecycle', cb);
+            offLifecycle();
             offConnections();
             offConfig();
         };
@@ -81,17 +83,16 @@ export function observePluginConnections(host: Pick<Hypervisor, 'listPlugins' | 
             if (!events) continue;
             current.add(events);
             if (!attached.has(events)) {
-                events.on('change', cb);
-                attached.set(events, () => events.off('change', cb));
+                attached.set(events, sharedListener(events, 'change', cb));
             }
         }
         for (const [events, off] of attached) if (!current.has(events)) { off(); attached.delete(events) }
     };
     const onLifecycle = () => { sync(); cb() };
     sync();
-    host.on('plugin_lifecycle', onLifecycle);
+    const offLifecycle = sharedListener(host, 'plugin_lifecycle', onLifecycle);
     return () => {
-        host.off('plugin_lifecycle', onLifecycle);
+        offLifecycle();
         attached.forEach(off => off());
         attached.clear();
     };

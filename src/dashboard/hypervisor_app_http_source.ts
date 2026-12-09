@@ -4,6 +4,7 @@ import type { HttpRouteInfo, HttpRouteRegistry } from "../plugins/http/routes";
 import type { AppHttpSource } from "./app_http_topic";
 import { followAppInstance, type FollowAppHost } from "./follow_app";
 import type { HttpRouteRow } from "./protocol";
+import { sharedListener } from "../common/shared_listener";
 
 /** What the dashboard needs from the hypervisor (public API only) */
 export type AppHttpHost = FollowAppHost & Pick<Hypervisor, 'working_directory' | 'currentConfig' | 'listPlugins'>;
@@ -34,8 +35,7 @@ export function observeAppHttp(host: FollowAppHost & Pick<Hypervisor, 'listPlugi
     return followAppInstance(host, appId, () => {
         const uuid = appUuid(host, appId);
         const onChange = (changed: string) => { if (changed === uuid) cb() };
-        provider.routes.on('change', onChange);
-        return () => { provider.routes.off('change', onChange) };
+        return sharedListener(provider.routes, 'change', onChange);
     }, cb);
 }
 

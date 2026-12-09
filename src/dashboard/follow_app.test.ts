@@ -93,3 +93,25 @@ describe('onDistinct', () => {
         expect(cb).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('fan-out onto the host (td-7w4.21)', () => {
+    it('many subscribers share one app_lifecycle listener on the host, removed with the last', () => {
+        const { host, events } = setup({ id: 'a' });
+        const offs = ['a', 'b', 'c', undefined, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => onAppLifecycle(host, id, () => { }));
+        offs.push(followAppInstance(host, 'a', () => { }, () => { }));
+        expect(events.listenerCount('app_lifecycle')).toBe(1);
+        for (let i = 0; i < 30; i++) onAppLifecycle(host, 'a', () => { })();
+        expect(events.listenerCount('app_lifecycle')).toBe(1);
+        offs.forEach(off => off());
+        expect(events.listenerCount('app_lifecycle')).toBe(0);
+    });
+
+    it('many followers of an app share one change listener on each of its emitters', () => {
+        const store = new EventEmitter();
+        const { host } = setup({ id: 'a', store });
+        const offs = Array.from({ length: 12 }, () => followAppEmitter(host, 'a', () => { }, app => [app?.store]));
+        expect(store.listenerCount('change')).toBe(1);
+        offs.forEach(off => off());
+        expect(store.listenerCount('change')).toBe(0);
+    });
+});

@@ -10,6 +10,7 @@ import type { AppDetail } from "./protocol";
 import { readCodeFrame } from "./code_frame";
 import { parseStackFrames } from "./stack_frames";
 import * as path from "path";
+import { sharedListener } from "../common/shared_listener";
 
 export function hypervisorAppDetailSource(host: AppsHost): AppDetailSource {
     const get = (id: string): AppDetail | undefined => {
@@ -64,7 +65,7 @@ export function hypervisorAppDetailSource(host: AppsHost): AppDetailSource {
         const onLifecycle = (app: { id: string }) => { if (app.id === id) rowChanged() };
         const onOverride = (changed: string) => { if (changed === id) rowChanged() };
         const offLifecycle = onAppLifecycle(host, id, rowChanged);
-        host.on('app_override_changed', onOverride);
+        const offOverride = sharedListener(host, 'app_override_changed', onOverride);
         const offConfig = host.watchConfigEntry('apps', onDistinct(() => host.currentConfig.apps?.[id], cb));
         const offEntities = observeEntityEvents(host, onLifecycle);
 
@@ -76,7 +77,7 @@ export function hypervisorAppDetailSource(host: AppsHost): AppDetailSource {
         const offHttp = observeAppHttp(host, id, onDistinct(() => appHttpCounts(host, id)?.http, cb));
         return () => {
             offLifecycle();
-            host.off('app_override_changed', onOverride);
+            offOverride();
             offConfig(); offEntities(); offStorage(); offResumables(); offSchedules(); offHttp();
         };
     };

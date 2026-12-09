@@ -7,6 +7,7 @@ import { appEntityCounts, observeEntityEvents } from "./hypervisor_app_entities_
 import { orphanSummary } from "./hypervisor_orphan_source";
 import type { AppRow, OrphanRow } from "./protocol";
 import { onAppLifecycle } from "./follow_app";
+import { sharedListener } from "../common/shared_listener";
 
 /** What the dashboard needs from the hypervisor (public API only) */
 export type AppsHost = Pick<Hypervisor, 'working_directory' | 'operations_directory' | 'defaultAppOperatingDirectory' | 'defaultAppPersistenceFile' | 'currentConfig' | 'listApplications' | 'getApplication' | 'isApplicationStopped' | 'listPlugins' | 'watchConfigEntry' | 'on' | 'off'>;
@@ -90,7 +91,7 @@ export function hypervisorAppsSource(host: AppsHost): AppsSource {
             const row = hypervisorAppRow(host, id);
             if (row) cb({ type: 'app', row });
         };
-        host.on('app_override_changed', onOverride);
+        const offOverride = sharedListener(host, 'app_override_changed', onOverride);
 
         const offConfig = host.watchConfigEntry('apps', () => {
             const current = new Set(Object.keys(configured()));
@@ -104,7 +105,7 @@ export function hypervisorAppsSource(host: AppsHost): AppsSource {
         });
 
         const onOrphansChanged = () => cb({ type: 'orphans' });
-        host.on('orphans_changed', onOrphansChanged);
+        const offOrphans = sharedListener(host, 'orphans_changed', onOrphansChanged);
 
         // Entities register/unregister independently of lifecycle events
         const onEntities = (app: ApplicationInstance) => cb({ type: 'app', row: instanceRow(app, host) });
@@ -113,8 +114,8 @@ export function hypervisorAppsSource(host: AppsHost): AppsSource {
         return () => {
             offEntities();
             offLifecycle();
-            host.off('app_override_changed', onOverride);
-            host.off('orphans_changed', onOrphansChanged);
+            offOverride();
+            offOrphans();
             offConfig();
         };
     };

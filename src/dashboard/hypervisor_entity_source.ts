@@ -1,6 +1,7 @@
 import type { EntitiesSource } from "./entities_topic";
 import type { EntitySource } from "./entity_topic";
 import { entityProviders, type AppEntitiesHost } from "./hypervisor_app_entities_source";
+import { sharedListener } from "../common/shared_listener";
 
 export type EntityHost = Pick<AppEntitiesHost, 'listPlugins' | 'on' | 'off'>;
 
@@ -40,14 +41,14 @@ export function hypervisorEntitySource(host: EntityHost, entities: EntitiesSourc
                 bound = { entityId, off: () => offs.forEach(f => f()) };
             };
             const onPlugin = () => { bind(true); cb() };
-            host.on('plugin_lifecycle', onPlugin);
+            const offPlugins = sharedListener(host, 'plugin_lifecycle', onPlugin);
             const offRows = entities.onChange(() => { bind(false); cb() });
             bind(true);
             return () => {
                 disposed = true;
                 unbind();
                 offRows();
-                host.off('plugin_lifecycle', onPlugin);
+                offPlugins();
             };
         },
     };

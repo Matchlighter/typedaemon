@@ -24,6 +24,7 @@ import type { ApplicationInstance } from '../../hypervisor/application_instance'
 import type { PersistentStorage } from '../../hypervisor/persistent_storage';
 import { logPluginClientMessage } from '../../hypervisor/logging';
 import { HyperWrapper } from '../../hypervisor/managed_apps';
+import { sharedListener } from '../../common/shared_listener';
 import { ResumablePromise } from "../../runtime/resumable";
 import { CancellableResumablePromise, SerializeContext } from '../../runtime/resumable/resumable_promise';
 import { startHeartbeat } from './heartbeat';
@@ -199,22 +200,23 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         });
     }
 
-    /** Call `cb` whenever `appEntities(app)` may have changed (tracking, registry, HA state). Returns a disposer. */
+    /**
+     * Call `cb` whenever `appEntities(app)` may have changed (tracking, registry, HA state). Returns a disposer.
+     * Called per observer × app (eg dashboard clients), so it shares one listener per emitter.
+     */
     observeAppEntities(app: ApplicationInstance, cb: () => void): () => void {
-        const onEntities = (a: ApplicationInstance) => { if (a === app) cb() };
-        this.entityEvents.on('change', onEntities);
+        const offEntities = sharedListener(this.entityEvents, 'change', (a: ApplicationInstance) => { if (a === app) cb() });
 
         const registryKey = autoCleanEntitiesKey(this);
-        const onStorage = (c: { key: string }) => { if (c.key === registryKey || c.key.startsWith(ENTITY_STATE_KEY_PREFIX)) cb() };
         const storage = app.persistedStorage;
-        storage?.on('change', onStorage);
+        const offStorage = storage && sharedListener(storage, 'change', (c: { key: string }) => { if (c.key === registryKey || c.key.startsWith(ENTITY_STATE_KEY_PREFIX)) cb() });
 
         // HA-side changes (state, entity_id assignment) arrive through the synced MobX store
         const offReaction = reaction(() => this.appEntities(app), () => cb(), { equals: comparer.structural });
 
         return () => {
-            this.entityEvents.off('change', onEntities);
-            storage?.off('change', onStorage);
+            offEntities();
+            offStorage?.();
             offReaction();
         };
     }
