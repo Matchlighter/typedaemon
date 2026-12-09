@@ -69,7 +69,8 @@ export function mqttApi(plugin_instace: MqttPlugin) {
         const conn = _connection();
         conn.subscribe(topic, options as mqtt.IClientSubscribeOptions);
 
-        handler = bind_callback_env(handler);
+        // Run (and report errors) as the subscribing app, so a throwing handler lands in the app's log
+        const safeHandler = bind_callback_env((...args: Parameters<MqttMessageHandler>) => client_call_safe(handler, ...args));
 
         const wrappedHandler = (rtopic, payload, packet) => {
             if (mqtt_match(topic, rtopic)) {
@@ -83,7 +84,7 @@ export function mqttApi(plugin_instace: MqttPlugin) {
                     } catch (ex) { }
                 }
 
-                client_call_safe(handler, rtopic, spayload);
+                safeHandler(rtopic, spayload);
             }
         }
         const handlers = connectionHandlerSet(conn);
