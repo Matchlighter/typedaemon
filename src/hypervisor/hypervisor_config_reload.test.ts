@@ -106,3 +106,24 @@ describe('Hypervisor config watching', () => {
         }
     });
 });
+
+describe('Hypervisor dashboard config', () => {
+    it('applies a changed dashboard token without a restart', async () => {
+        const { h, file } = setup([]);
+        fs.writeFileSync(file, JSON.stringify({ apps: {}, dashboard: { port: 0, token: 'old' } }));
+        await h.readAndWatchConfig(file);
+        await h.startDashboard();
+        const status = async (token: string) => (await fetch(`http://127.0.0.1:${h.dashboardListener.port}/`, { headers: { authorization: `Bearer ${token}` } })).status;
+        try {
+            expect(await status('old')).not.toBe(403);
+
+            fs.writeFileSync(file, JSON.stringify({ apps: {}, dashboard: { port: 0, token: 'new' } }));
+            await h.reloadConfig();
+            await h.dashboardRestart;
+            expect(await status('new')).not.toBe(403);
+            expect(await status('old')).toBe(403);
+        } finally {
+            await h.dashboardListener?.dispose();
+        }
+    });
+});
