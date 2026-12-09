@@ -97,7 +97,7 @@ export default class Sprinklers extends Application {
 }
 ```
 
-Commands from HA go to the entity's handlers. Richer domains (fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch. `light` can be published but doesn't handle commands from HA yet.
+Commands from HA go to the entity's handlers. Richer domains (fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, light, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch. `light` uses HA's JSON schema: `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds), `effect`, `transition`, `flash` and `white`, and unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Not modelled yet: `color_temp_kelvin`.
 
 ## Registration options
 
