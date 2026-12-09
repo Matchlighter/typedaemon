@@ -29,7 +29,9 @@ export interface SubscribeOptions extends Partial<mqtt.IClientSubscribeOptions> 
 export interface PublishOptions {
     /** Default 0 */
     qos?: mqtt.QoS;
+    /** Ask the broker to keep the message for new subscribers */
     retain?: boolean;
+    /** MQTT duplicate flag */
     dup?: boolean;
 }
 
@@ -183,6 +185,7 @@ export function mqttApi(plugin_instace: MqttPlugin) {
 }
 mqttApi.defaultPluginId = "mqtt"
 
+/** The type of `mqtt`, and of `get_plugin()` for an `mqtt` plugin */
 export type MqttApi = ReturnType<typeof mqttApi>;
 
 /**

@@ -19,6 +19,7 @@ export interface TextOptions extends EntityOptionsCommon, EntityOptionsCommonW {
 }
 
 export class TDText extends EntityClass<string, {}, TextOptions> {
+    /** The HA domain */
     static domain = "text";
 
     static { this._defaultAutocleaner(); }

@@ -18,6 +18,7 @@ type ExtMqttClient = mqtt.MqttClient & { shutdown: () => Promise<any> };
  * the Supervisor's MQTT service (the Mosquitto add-on).
  */
 export interface MQTTPluginConfig {
+    /** Selects the MQTT plugin */
     type: "mqtt";
     /**
      * Base topic for TypeDaemon's status and app topics. Default `td`. `false` publishes nothing automatically.
@@ -31,7 +32,9 @@ export interface MQTTPluginConfig {
     host?: string;
     /** Broker port (with `host`, or overriding the port in `url`) */
     port?: number;
+    /** Broker username */
     username?: string;
+    /** Broker password */
     password?: string;
 }
 

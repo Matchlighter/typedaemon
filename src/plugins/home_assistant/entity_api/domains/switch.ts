@@ -4,7 +4,7 @@ import { BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATempla
 type SwitchDeviceClass = string;
 
 export interface SwitchOptions extends EntityOptionsCommon, EntityOptionsCommonW {
-    /* The type/class of the switch to set the icon in the frontend. The device_class can be null. */
+    /** The type/class of the switch to set the icon in the frontend. The device_class can be null. */
     device_class?: SwitchDeviceClass;
 
     // /* The payload that represents off state. If specified, will be used for both comparing to the value in the state_topic (see value_template and state_off for details) and sending as off command to the command_topic. */
@@ -35,6 +35,7 @@ type SwitchServices = {
 }
 
 export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> {
+    /** The HA domain */
     static domain = "switch";
 
     static { this._defaultAutocleaner(); }

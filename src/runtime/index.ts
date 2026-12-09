@@ -4,7 +4,7 @@ import { NoSuchPluginError, Plugin, PluginNotStartedError, get_plugin as _get_pl
 import { ApplicationReference } from "./application";
 
 export { Application } from './application';
-export type { ApplicationReference } from './application';
+export type { ApplicationReference, AppProxy } from './application';
 
 export { app_current as current } from './app_current';
 export * as lifecycle from "./lifescycle";
@@ -15,6 +15,13 @@ export { parseTimeOfDay, nowIsBetween } from './schedule';
 export { sleep, sleep_until } from "./sleep";
 export { script } from "./script";
 export { when } from "./when";
+export type { WhenOptions, RepeatConfig, ResumeConfig, WhenDecorator } from "./when";
+export type { WaitOptions } from "./wait";
+export type { SleeperPromise } from "./sleep";
+export type { ScriptOptions } from "./script/store";
+export type { ResumablePromise, ICancellablePromise, CancellableResumablePromise, PromiseCancelled } from "./resumable/resumable_promise";
+export type { CrosscallConfig, CrossqueryConfig } from "../hypervisor/cross_call";
+export type { PersistentEntryOptions } from "../hypervisor/persistent_storage";
 export { wait } from "./wait";
 export type { Duration } from "../common/duration";
 

@@ -32,6 +32,7 @@ import type { TDStreamCamera } from "./entity_api/domains/stream_camera";
 import type { TDSwitch } from "./entity_api/domains/switch";
 import type { TDText } from "./entity_api/domains/text";
 
+/** Options of `ha.registerEntity`, also accepted by the entity decorators */
 export interface EntityRegistrationOptions {
     /** If `true`, entity will be added to the auto-clean registry - if it's not registered again on the next app start up, it will be removed from HA */
     auto_clean?: boolean,
@@ -62,7 +63,10 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
     }
 
     // ========= Shared Entity Helpers ========= //
-    /** Register the entity */
+    /**
+     * Register an entity created with `new` (eg `new ha.entity.switch(...)`) in HA. It is marked unavailable when the
+     * app stops. Decorators register their entities themselves, with `auto_clean` on by default.
+     */
     async function registerEntity<T extends EntityClass<any, any>>(entity: T, options?: EntityRegistrationOptions): Promise<T>
     async function registerEntity<T extends TDEntity<any>>(entity: T, options?: Omit<EntityRegistrationOptions, 'persist_state'>): Promise<T>
     async function registerEntity(entity: TDEntity<any>, options?: EntityRegistrationOptions) {
@@ -380,7 +384,9 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         //  Basically the same as the inputs, but state is kept in TD instead of HA
         //  Can be used as an accessor decorator, or as a constructor to register an X with custom service callbacks and state management
 
+        /** Create a `button` entity and call the decorated method when it is pressed. Or `new ha.entity.button(id, options)` */
         button: funcOrNew(_buttonDecorator, domain_entities.button),
+        /** Create a `scene` entity and call the decorated method when it is activated. Or `new ha.entity.scene(id, options)` */
         scene: funcOrNew(_sceneDecorator, domain_entities.scene),
     }
 
@@ -406,6 +412,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
             InputSelect,
         ),
 
+        /** Create an `input_button` helper and call the decorated method when it is pressed */
         button: funcOrNew(_inputButtonDecorator, InputButton),
     }
 

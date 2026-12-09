@@ -7,15 +7,30 @@ import { toMs, type Duration } from "../common/duration";
 import { _parseTDFormatInternal } from "./schedule";
 import { sleep, sleep_until } from "./sleep";
 
-interface WaitOptions {
-    /** Milliseconds (or a duration string, eg `"10m"`) after which `await wait(condition)` rejects */
+/** Options for `wait(condition)` */
+export interface WaitOptions {
+    /** Milliseconds or a duration string (eg `"10m"`) to wait before rejecting with an error. Default: no limit */
     timeout?: Duration;
-    /** Milliseconds (or a duration string, eg `"30s"`) the condition must stay true before resolving */
+    /** Milliseconds or a duration string (eg `"30s"`) the condition must stay true before resolving */
     for?: Duration;
 }
 
+/**
+ * Wait for a time. Resumable: inside a `@resumable` method it is saved at shutdown and continues after a restart.
+ *
+ * @param time A duration (`"5m"`, `"1h 30m"`; see `schedule.parseDuration`), or a time in the `schedule.schedule`
+ *   format (any string with `:`, `/`, `AM`/`PM` or `sun`, eg `"7:00 AM"`, `"sunset+0:30"`), which waits until its next occurrence
+ */
 export function wait(time: string): ResumablePromise<any>;
+/** Wait `ms` milliseconds. Resumable */
 export function wait(ms: number): ResumablePromise<any>;
+/**
+ * Wait until `expr` returns true. `expr` is tracked with MobX, so it re-runs when the observables it reads change
+ * (eg `ha.states`). Resolves at once if it is already true.
+ *
+ * Resumable: inside a `@resumable` method, `expr` is saved as its source text and evaluated again after a restart.
+ * It may use `this`, the method's parameters and module-level imports, but not other local variables.
+ */
 export function wait(expr: (() => boolean), options?: WaitOptions): ResumablePromise<any>;
 export function wait(a, b?) {
     if (typeof a == 'function') {

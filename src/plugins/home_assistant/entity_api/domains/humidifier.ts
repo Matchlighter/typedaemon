@@ -2,7 +2,9 @@ import { action, observable } from "mobx";
 import { useStateValueTemplate } from "../general";
 import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
 
+/** Kind of `humidifier` */
 export type HumidifierDeviceClass = "humidifier" | "dehumidifier";
+/** What a `humidifier` is doing right now */
 export type HumidifierAction = "off" | "humidifying" | "drying" | "idle";
 
 /** HA's default `min_humidity` / `max_humidity` for humidifiers */
@@ -37,6 +39,7 @@ type HumidifierServices = {
  * `target_humidity`, `mode`, `current_humidity` and `action` are published as fields of the JSON state payload.
  */
 export class TDHumidifier extends BooleanEntityClass<HumidifierServices, HumidifierOptions> {
+    /** The HA domain */
     static domain = "humidifier";
 
     static { this._defaultAutocleaner(); }

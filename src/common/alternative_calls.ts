@@ -1,6 +1,7 @@
 
 import { Constructor } from "type-fest";
 
+/** Called as a function (usually to make a decorator) or with `new` (to construct an entity of class `N`) */
 export interface FuncOrNew<F extends (...params: any) => any, N extends Constructor<any>> {
     new(...params: ConstructorParameters<N>): InstanceType<N>
     (...params: Parameters<F>): ReturnType<F>

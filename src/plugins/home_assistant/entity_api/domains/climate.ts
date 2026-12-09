@@ -2,7 +2,9 @@ import { action, observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
 import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
 
+/** An HVAC mode of a `climate` entity */
 export type ClimateMode = "auto" | "off" | "cool" | "heat" | "dry" | "fan_only" | "heat_cool";
+/** What a `climate` entity is doing right now */
 export type ClimateAction = "off" | "heating" | "cooling" | "drying" | "idle" | "fan";
 
 const DEFAULT_MODES: string[] = ["auto", "off", "cool", "heat", "dry", "fan_only"];
@@ -69,6 +71,7 @@ type ClimateServices = {
  * Dual-setpoint commands call `on_set_target_temperature_range({ high })` / `({ low })` with the one changed bound.
  */
 export class TDClimate extends EntityClass<string | undefined, ClimateServices, ClimateOptions> {
+    /** The HA domain */
     static domain = "climate";
 
     static { this._defaultAutocleaner(); }

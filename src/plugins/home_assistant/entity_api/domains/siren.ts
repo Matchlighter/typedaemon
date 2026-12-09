@@ -26,6 +26,7 @@ type SirenServices = {
  * (plain `ON`/`OFF` also accepted). Turn-on parameters are exposed as attributes.
  */
 export class TDSiren extends BooleanEntityClass<SirenServices, SirenOptions> {
+    /** The HA domain */
     static domain = "siren";
 
     static { this._defaultAutocleaner(); }

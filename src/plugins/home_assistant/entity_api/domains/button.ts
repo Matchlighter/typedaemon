@@ -4,15 +4,17 @@ import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, dis
 type ButtonDeviceClass = string;
 
 export interface ButtonOptions extends EntityOptionsCommon, EntityOptionsCommonW {
-    /* The type/class of the button to set the icon in the frontend. The device_class can be null. */
+    /** The type/class of the button to set the icon in the frontend. The device_class can be null. */
     device_class?: ButtonDeviceClass;
 }
 
 export class TDButton extends EntityClass<boolean, {}, ButtonOptions> {
+    /** The HA domain */
     static domain = "button";
 
     static { this._defaultAutocleaner(); }
 
+    /** Called when the button is pressed in HA */
     on_pressed: () => void;
 
     protected discovery_data() {

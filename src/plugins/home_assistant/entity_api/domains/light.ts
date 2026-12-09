@@ -38,6 +38,7 @@ export interface LightOptions extends EntityOptionsCommon, EntityOptionsCommonW 
     white_scale?: number;
 }
 
+/** A color mode of a `light` */
 export type LightColorMode = NonNullable<LightOptions["supported_color_modes"]>[number];
 
 /** Color object as used by HA's JSON schema; the keys present determine the color mode */
@@ -106,6 +107,7 @@ function parseColor(color: unknown): { color: LightColor, mode: LightColorMode }
  * Setting `color` or `color_temp` yourself doesn't update `color_mode`: set that too.
  */
 export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
+    /** The HA domain */
     static domain = "light";
 
     static { this._defaultAutocleaner(); }

@@ -2,6 +2,7 @@ import { action, observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
 import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseJsonOrRaw } from "./base";
 
+/** State of a `vacuum` */
 export type VacuumState = "cleaning" | "docked" | "paused" | "idle" | "returning" | "error";
 /** Values HA's MQTT vacuum accepts in `supported_features` */
 export type VacuumFeature = "start" | "stop" | "pause" | "return_home" | "status" | "locate" | "clean_spot" | "fan_speed" | "send_command";
@@ -41,6 +42,7 @@ type VacuumServices = {
  * commands are applied optimistically when no handler is set.
  */
 export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOptions> {
+    /** The HA domain */
     static domain = "vacuum";
 
     static { this._defaultAutocleaner(); }

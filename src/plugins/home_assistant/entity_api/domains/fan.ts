@@ -2,6 +2,7 @@ import { action, observable } from "mobx";
 import { useStateValueTemplate } from "../general";
 import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
 
+/** Direction of a `fan` */
 export type FanDirection = "forward" | "reverse";
 
 export interface FanOptions extends EntityOptionsCommon, EntityOptionsCommonW {
@@ -40,6 +41,7 @@ const OSCILLATION = { oscillate_on: true, oscillate_off: false } as const;
  * `percentage`, `preset_mode`, `oscillating` and `direction` are published as fields of the JSON state payload.
  */
 export class TDFan extends BooleanEntityClass<FanServices, FanOptions> {
+    /** The HA domain */
     static domain = "fan";
 
     static { this._defaultAutocleaner(); }

@@ -16,7 +16,9 @@ import { HyperWrapper } from "./managed_apps";
 import { PluginInstance } from "./plugin_instance";
 
 export const CONSOLE_METHODS = ['debug', 'info', 'warn', 'error', 'dir'] as const;
+/** A `console` method that logs at a level */
 export type ConsoleMethod = TupleToUnion<typeof CONSOLE_METHODS>
+/** A log level: `debug`, `info`, `warn`, `error`, `dir` (the `console` methods), or `lifecycle` */
 export type LogLevel = ConsoleMethod | 'lifecycle'
 
 const NUMERIC_LOG_LEVELS = {

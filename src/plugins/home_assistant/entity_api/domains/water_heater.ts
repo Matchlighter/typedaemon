@@ -2,6 +2,7 @@ import { action, observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
 import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
 
+/** Operation mode of a `water_heater` */
 export type WaterHeaterMode = "off" | "eco" | "electric" | "gas" | "heat_pump" | "high_demand" | "performance";
 
 const DEFAULT_MODES: WaterHeaterMode[] = ["off", "eco", "electric", "gas", "heat_pump", "high_demand", "performance"];
@@ -39,6 +40,7 @@ type WaterHeaterServices = {
  * Commands call the matching `on_*` handler; mode/temperature are applied optimistically when no handler is set.
  */
 export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterServices, WaterHeaterOptions> {
+    /** The HA domain */
     static domain = "water_heater";
 
     static { this._defaultAutocleaner(); }

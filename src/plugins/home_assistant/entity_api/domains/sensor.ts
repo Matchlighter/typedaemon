@@ -35,6 +35,7 @@ export interface SensorOptions extends EntityOptionsCommon {
 
 /** `timestamp`/`date` sensors take a `Date` (or ISO string); `null` = unknown */
 export class TDSensor extends EntityClass<number | string | Date | null, {}, SensorOptions> {
+    /** The HA domain */
     static domain = "sensor";
 
     static { this._defaultAutocleaner(); }
@@ -61,6 +62,7 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
         return dd;
     }
 
+    /** Not implemented yet: does nothing */
     updateWithReset(value: number) {
         // TODO
     }

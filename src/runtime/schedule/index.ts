@@ -27,31 +27,54 @@ function isCronValid(freq) {
     return cronregex.test(freq);
 }
 
-export type Schedule = {
+/** What {@link schedule} accepts: a schedule string, or a `Date` to run once at */
+export type Schedule = string | Date;
 
-}
-
+/** A scheduled callback */
 export interface SchedulerHandler {
     (): void;
 }
 
-type SunConfig = {
+/** A location for sun-relative times */
+export type SunConfig = {
+    /** Degrees */
     lat,
+    /** Degrees */
     long,
+    /** Meters */
     elev?,
 }
 
-type SunOptions = "td" | `ha:${string}` | SunConfig
+/**
+ * Where a location comes from:
+ * - `"ha:default"`: Home Assistant (the `home_assistant` plugin); `"ha:<plugin id>"` for another HA plugin instance
+ * - `"td"`: `location` in the TypeDaemon config
+ * - a {@link SunConfig}
+ *
+ * An `ha:` source that gives nothing (no such plugin configured) falls back to `"td"`.
+ */
+export type SunOptions = "td" | `ha:${string}` | SunConfig
 
-interface ScheduleOpts {
+/** Timezone and location options of the schedule helpers */
+export interface ScheduleOpts {
+    /** Location for sun-relative times. Default `"ha:default"`; see {@link SunOptions} */
     sun?: SunOptions;
+    /**
+     * Timezone of the times. An IANA name (`"America/Denver"`), `"td"` for `location.timezone` in the TypeDaemon config,
+     * or `"ha:default"`/`"ha:<plugin id>"` for Home Assistant's. Default `"ha:default"` (falling back to `"td"` when there
+     * is no HA plugin). A timezone written in the schedule string wins. If none is found, one is guessed and a warning logged.
+     */
     timezone?: string;
 }
 
 /**
- * Helper to schedule future tasks.
- * 
- * Accepts a Cron-format string, or a string in one of the following formats:
+ * Run a callback on a recurring schedule, or once at a `Date`.
+ *
+ * Use as a method decorator (`@schedule.schedule("7:00 AM")`) or call it: `schedule.schedule("7:00 AM")(fn)`
+ * returns a function that cancels the schedule. Schedules end when the app stops; they are not saved.
+ *
+ * Accepts a 5-field cron string (`minute hour day month weekday`) where each field is a number, `*` or `*` + `/n`
+ * (no ranges, lists or names; use the format below for those), or a string in one of the following formats:
  * - `2023/05/30 4:23:00 PM`
  * - `2023/05/30 16:23:00`
  * - `4:23:00 PM`
@@ -72,6 +95,9 @@ interface ScheduleOpts {
  * - `2023/05/30 sunset+1:00`
  * - `2023/05/30 sunrise-1:00:30`
  * - `sunrise-1:00:30`
+ *
+ * Durations such as `"5m"` are rejected: use {@link run_every} or {@link run_in}.
+ * Times use Home Assistant's timezone and location by default; see {@link ScheduleOpts}.
  */
 export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: Schedule, options?: ScheduleOpts) => {
     options = {
@@ -184,6 +210,13 @@ function resolveSunConfig(sun_options: SunOptions): SunConfig {
     return sun_options;
 }
 
+/**
+ * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-0:30"`) falls at today, as a moment.
+ *
+ * "Today" is taken in `options.timezone` if given, else in `location.timezone` from the TypeDaemon config, while the
+ * time itself is read in the timezone described in {@link ScheduleOpts} (Home Assistant's by default). When those two
+ * timezones differ, the result may be on a different day than expected: set them to the same zone.
+ */
 export const parseTimeOfDay = (sched: string, options?: ScheduleOpts) => {
     // 16:23:00
     // 4:23:00 PM
@@ -196,7 +229,7 @@ export const parseTimeOfDay = (sched: string, options?: ScheduleOpts) => {
 
 /**
  * True if the current time-of-day is within [start, end). Bounds use `parseTimeOfDay` syntax
- * (incl. sun-relative and tz). If end <= start, the range wraps past midnight.
+ * (incl. sun-relative and tz), and the same timezone rules. If end <= start, the range wraps past midnight.
  *
  * Observable: inside a MobX derivation (computed/autorun/reaction), dependents re-evaluate at the next start/end boundary.
  */
@@ -221,15 +254,18 @@ export const nowIsBetween = (start: string, end: string, options?: ScheduleOpts)
     return now >= s && now < e;
 }
 
+/** Milliseconds in a duration string such as `"5m"` or `"1h 30m"` (the `parse-duration` package) */
 export const parseDuration = (dur: string) => {
     return parse_duration(dur);
 }
 
+/** @internal */
 export const _parseTDFormat = (sched: string, options?: ScheduleOpts) => {
     const parsed = _parseTDFormatInternal(sched, options);
     return Object.assign(() => parsed.nextAfter(Date.now()), { sunRelative: parsed.sunRelative });
 }
 
+/** @internal */
 export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) => {
     // 2023/05/30 4:23:00 PM
     // 16:23:00
@@ -502,13 +538,17 @@ function scheduleRecurring(computeNext: () => Date, callback: () => any, def: Sc
 }
 
 /**
- * Run the given function once after the given amount of time has passed
+ * Run a function once after `period` (a duration, eg `"10m"`): `run_in("10m")(fn)`. Returns a function that cancels it.
+ *
+ * `run_in(period).persisted("method_name")` instead saves the timer, so it survives restarts, and then calls that
+ * method of the app. It returns a function that cancels it.
  */
 export function run_in(period: string) {
     const parsed = parse_duration(period);
 
     const func = (cb) => scheduleOnce(new Date(Date.now() + parsed), cb, { expression: `run_in('${period}')`, kind: 'at', method: callbackName(cb) })
 
+    /** Save the timer so it survives restarts, and call the app's method named `action` when it fires. Returns a function that cancels it */
     func.persisted = (action: string) => {
         const sleep_prom = sleep(parsed);
         new ResumableCallbackPromise(sleep_prom, action);
@@ -519,7 +559,11 @@ export function run_in(period: string) {
 }
 
 /**
- * Run the given function once at the given time
+ * Run a function once at the next occurrence of `time` (the {@link schedule} format, eg `"7:00 AM"`):
+ * `run_at("7:00 AM")(fn)`. Returns a function that cancels it.
+ *
+ * `run_at(time).persisted("method_name")` instead saves the timer, so it survives restarts, and then calls that
+ * method of the app. It returns a function that cancels it.
  */
 export function run_at(time: string, options?: ScheduleOpts) {
     const parsed = _parseTDFormat(time, options);
@@ -527,6 +571,7 @@ export function run_at(time: string, options?: ScheduleOpts) {
     const run_time: Date = parsed().toDate();
     const func = (cb) => scheduleOnce(run_time, cb, { expression: time, kind: parsed.sunRelative ? 'sun' : 'at', method: callbackName(cb) });
 
+    /** Save the timer so it survives restarts, and call the app's method named `action` when it fires. Returns a function that cancels it */
     func.persisted = (action: string) => {
         const sleep_prom = sleep_until(run_time);
         new ResumableCallbackPromise(sleep_prom, action);
@@ -537,7 +582,7 @@ export function run_at(time: string, options?: ScheduleOpts) {
 }
 
 /**
- * Run the given function whenever `period` time has passed
+ * Run a function every `period` (a duration, eg `"10m"`): `run_every("10m")(fn)`. Returns a function that cancels it.
  * 
  * Note that runs will not be exactly `period` apart - the logic waits for the function to complete before scheduling the next run.
  */

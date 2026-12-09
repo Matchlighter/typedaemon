@@ -13,7 +13,9 @@ import { HttpRouteRegistry } from "./routes";
 /** The port the plugin listens on unless `HttpPluginConfig.port` says otherwise */
 export const DEFAULT_HTTP_PORT = 9000;
 
+/** Config of an `http` plugin */
 export interface HttpPluginConfig {
+    /** Selects the HTTP plugin */
     type: "http";
     /** Port to listen on (default 9000) */
     port?: number;

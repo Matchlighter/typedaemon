@@ -20,6 +20,7 @@ export interface ImageOptions extends EntityOptionsCommon {
 }
 
 export class TDImage extends EntityClass<string, {}, ImageOptions> {
+    /** The HA domain */
     static domain = "image";
 
     static { this._defaultAutocleaner(); }

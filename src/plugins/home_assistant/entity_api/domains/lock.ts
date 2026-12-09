@@ -39,16 +39,20 @@ export interface LockOptions extends EntityOptionsCommon, EntityOptionsCommonW {
     // state_unlocking?: string;
 }
 
+/** State of a `lock` */
 export type LockState = "locked" | "unlocked" | "locking" | "unlocking" | "jammed" | "open" | "opening";
 
 export class TDLock extends EntityClass<LockState, {}, LockOptions> {
+    /** The HA domain */
     static domain = "lock";
 
     static { this._defaultAutocleaner(); }
 
     /** Handlers for HA commands. Update `state` from them (or let the device do so) to reflect the result. */
     on_lock: () => void;
+    /** Called when HA asks to unlock */
     on_unlock: () => void;
+    /** Called when HA asks to open */
     on_open: () => void;
 
     protected discovery_data() {
