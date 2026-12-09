@@ -74,13 +74,15 @@ export function int_callback_or_decorator<F extends (...params: any[]) => any, R
 
 type COD2ReturnSignatureBase<P extends any[], F extends (...params: any[]) => any, R> = {
     (...params: P): {
-        (callback: F): R
         (decoratee: F, ctx: DecoratorContext): void
+        (callback: F): R
     }
 }
 type COD2ReturnSignatureDirect<P extends any[], F extends (...params: any[]) => any, R> = {
-    (callback: F): R
+    // Decorator overload must come first: TS resolves decorator calls against the first applicable overload,
+    // and would otherwise check the callback overload's return type (R) against the method (TS1270)
     (decoratee: F, ctx: DecoratorContext): void
+    (callback: F): R
 }
 
 type COD2ReturnSignature<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & (P['length'] extends 0 ? COD2ReturnSignatureDirect<P,F,R> : {})
