@@ -6,7 +6,7 @@ import { appmobx } from "../plugins/mobx";
 
 /** `repeat` options of {@link when} */
 export interface RepeatConfig {
-    /** The interval (milliseconds or a duration string) between repeats */
+    /** The interval (milliseconds or a duration string) between repeats. Defaults to `for`; one of the two is required (throws otherwise) */
     interval?: Duration;
     /** The maximum number of times to repeat (including the first call) */
     times?: number;
@@ -58,7 +58,7 @@ function normalizeOptions(options: WhenOptions) {
     if (repeat) {
         repeat.interval ??= forMs;
 
-        if (repeat.interval <= 0) {
+        if (!(repeat.interval > 0)) {
             throw new Error("Interval must be greater than 0");
         }
     }
