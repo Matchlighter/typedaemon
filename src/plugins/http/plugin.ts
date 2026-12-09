@@ -10,20 +10,23 @@ import { Plugin } from "../base";
 import { AppHttpStore, HttpApi, httpApi } from "./api";
 import { HttpRouteRegistry } from "./routes";
 
-/** The port the plugin listens on (`HttpPluginConfig.port` is not honoured yet) */
-export const HTTP_PORT = 9000;
+/** The port the plugin listens on unless `HttpPluginConfig.port` says otherwise */
+export const DEFAULT_HTTP_PORT = 9000;
 
 export interface HttpPluginConfig {
     type: "http";
+    /** Port to listen on (default 9000) */
     port?: number;
 }
+
+export const resolveHttpPort = (cfg: HttpPluginConfig) => cfg.port ?? DEFAULT_HTTP_PORT;
 
 export class HttpPlugin extends Plugin<HttpPluginConfig> {
     readonly api: HttpApi = httpApi(this);
 
     /** What apps serve, by app uuid (shown in the dashboard) */
     readonly routes = new HttpRouteRegistry();
-    readonly port = HTTP_PORT;
+    get port() { return resolveHttpPort(this.config) }
 
     get connectionState() {
         return this.server?.listening ? 'listening' as const : 'disconnected' as const;
