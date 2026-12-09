@@ -87,4 +87,4 @@ Changing the value (or name/attributes) updates the camera in HA. Stream cameras
 The TypeDaemon edge/dev addon does not auto-update. To pull the latest version, run `docker pull ghcr.io/matchlighter/typedaemon:edge` and restart the addon. The edge image is built from the latest code pushed to the `master` branch of this repo.
 
 ## LICENSE
-Currently licensed under the terms of the AGPLv3. This is mostly due to the `@resumable` stuff, which I consider to be pretty neat tech, so I want to keep it under my control. If you're using this project personally, you probably don't need to worry much about this. If you're using it (or parts of it) commercially, the AGPLv3 is to apply in full and requires any derivative works to be released under the same license.
+TypeDaemon is licensed under the AGPLv3, with an additional permission ([LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md)): your own apps and config that use TypeDaemon only through its public API can be licensed however you like. Changes to TypeDaemon itself (including `@resumable`) stay AGPLv3. See the [license FAQ](https://matchlighter.github.io/typedaemon/license) for details. Not legal advice.

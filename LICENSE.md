@@ -658,3 +658,9 @@ You should also get your employer (if you work as a programmer) or
 school, if any, to sign a "copyright disclaimer" for the program, if
 necessary. For more information on this, and how to apply and follow
 the GNU AGPL, see <https://www.gnu.org/licenses/>.
+
+---
+
+## Additional permission
+
+TypeDaemon is also covered by an additional permission under section 7 of the GNU AGPL (the "Application Exception"), which allows applications and configuration that use TypeDaemon only through its public API to be licensed under any terms. See [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
