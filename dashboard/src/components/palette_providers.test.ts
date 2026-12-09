@@ -17,6 +17,10 @@ describe('appsProvider', () => {
         items[0].run();
         expect(n.calls).toEqual([['/apps/lights', undefined]]);
     });
+    it('labels with name and id when they differ', () => {
+        const items = appsProvider(() => [app('lights'), { ...app('heat'), name: 'Heating' }], nav()).search('');
+        expect(items.map(i => i.label)).toEqual(['lights', 'Heating (heat)']);
+    });
 });
 
 describe('entitiesProvider', () => {

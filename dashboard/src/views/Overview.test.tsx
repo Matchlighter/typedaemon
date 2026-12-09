@@ -205,11 +205,11 @@ describe('Overview view', () => {
         await mount();
         loadAll({ apps: [row('lights', 'started', { name: 'Lights', since: Date.now() - 9 * 60_000 }), row('garage', 'compiling', { since: Date.now() })] });
         const rows = [...host.querySelectorAll('[data-panel="phone-apps"] [data-app]')];
-        expect(rows.map(r => r.getAttribute('href'))).toEqual(['#/apps/lights', '#/apps/garage']);
-        expect(rows[0].textContent).toContain('started');
-        expect(rows[0].textContent).toContain('Lights');
-        expect(rows[0].textContent).toContain('9 min');
-        expect(rows[1].textContent).toContain('just now');
+        expect(rows.map(r => r.getAttribute('href'))).toEqual(['#/apps/garage', '#/apps/lights']);
+        expect(rows[1].textContent).toContain('started');
+        expect(rows[1].textContent).toContain('Lights');
+        expect(rows[1].textContent).toContain('9 min');
+        expect(rows[0].textContent).toContain('just now');
     });
 
     it('phone: attention rows end in a chevron', async () => {

@@ -21,6 +21,7 @@ import { combinedListStatus, TopicStore } from '../stores/topic_store';
 import '../styles/overview.css';
 import { attentionItems, entitySummary, feedEntries, healthSummary, upNext, type EntitySummary, type FeedEntry } from './overview_model';
 import { cancelResumableCopy } from './resumable_copy';
+import { sortApps } from './apps_model';
 import { pluginBadge, sortPlugins } from './plugins_model';
 
 interface CardProps {
@@ -186,7 +187,7 @@ export class Overview extends Component {
                             <section className="card ov-panel ov-phone" aria-label="Apps" data-panel="phone-apps">
                                 <div className="ov-panel-head"><h2 className="lbl">Apps</h2></div>
                                 <ul className="ov-list">
-                                    {apps.apps.map(a => (
+                                    {sortApps(apps.apps).map(a => (
                                         <li key={a.id}>
                                             <a className="ov-row ov-app" href={appHref(a.id)} data-app={a.id}>
                                                 <StateBadge kind="app" state={a.state} />

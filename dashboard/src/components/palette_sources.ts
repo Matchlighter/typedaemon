@@ -5,6 +5,7 @@ import { ConfirmedAction } from '../stores/confirmed_action';
 import type { ConnectionStore, TopicSubscription } from '../stores/connection_store';
 import type { RouteStore } from '../stores/route_store';
 import type { AppAction } from '../views/app_detail_model';
+import { sortApps } from '../views/apps_model';
 import { ACTION_INFO, actionsProvider, appsProvider, entitiesProvider, storageProvider, type PaletteNav } from './palette_providers';
 import type { PaletteProvider } from './palette_model';
 
@@ -42,7 +43,7 @@ export class PaletteSources {
     };
 
     readonly providers: PaletteProvider[] = [
-        appsProvider(() => this.apps?.data?.apps ?? [], this.nav),
+        appsProvider(() => sortApps(this.apps?.data?.apps ?? []), this.nav),
         actionsProvider(() => this.apps?.data?.apps ?? [], (appId, action) => this.request(appId, action)),
         entitiesProvider(() => this.entities?.data?.rows ?? [], this.nav),
         storageProvider(() => {

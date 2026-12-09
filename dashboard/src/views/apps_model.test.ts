@@ -30,14 +30,18 @@ describe('segments and filtering', () => {
     });
     it('filters by segment', () => {
         expect(filterApps(rows, 'dead', '').map(r => r.id)).toEqual(['broken']);
-        expect(filterApps(rows, 'running', '').map(r => r.id)).toEqual(['lights', 'boot', 'Heat']);
+        expect(filterApps(rows, 'running', '').map(r => r.id)).toEqual(['boot', 'Heat', 'lights']);
     });
     it('text filter matches id, name and source, case-insensitively', () => {
         expect(filterApps(rows, 'all', 'heat').map(r => r.id)).toEqual(['Heat']);
         expect(filterApps(rows, 'all', 'CLIMATE').map(r => r.id)).toEqual(['Heat']);
         expect(filterApps(rows, 'all', 'bro').map(r => r.id)).toEqual(['broken']);
     });
-    it('keeps the given (config) order', () => {
-        expect(filterApps(rows, 'all', '').map(r => r.id)).toEqual(['lights', 'boot', 'broken', 'off', 'Heat']);
+    it('sorts by display name (human_name ?? id), ignoring case', () => {
+        expect(filterApps(rows, 'all', '').map(r => r.id)).toEqual(['boot', 'broken', 'Heat', 'lights', 'off']);
+        expect(filterApps([row('b'), row('zeta', 'started', { name: 'Alpha' })], 'all', '').map(r => r.id)).toEqual(['zeta', 'b']);
+    });
+    it('breaks name ties by id', () => {
+        expect(filterApps([row('y', 'started', { name: 'Same' }), row('X', 'started', { name: 'same' })], 'all', '').map(r => r.id)).toEqual(['X', 'y']);
     });
 });

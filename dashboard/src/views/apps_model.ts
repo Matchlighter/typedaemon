@@ -1,3 +1,4 @@
+import { compareIds, compareText } from './by_id';
 import { applyKeyedDelta } from './keyed_rows';
 import type { AppRow, AppsDelta, AppsSnapshot } from '@protocol';
 
@@ -18,12 +19,13 @@ export function segmentCounts(rows: AppRow[]): Record<AppSegment, number> {
     return out;
 }
 
+/** By display name (`human_name` ?? id), case-insensitive, then id; so rows don't jump while states change */
+export const sortApps = (rows: AppRow[]): AppRow[] => [...rows].sort((a, b) => compareText(a.name, b.name) || compareIds(a, b));
 
-
-/** Segment + text filter. Keeps the server's order (config order), so rows don't jump while states change */
+/** Segment + text filter, sorted by `sortApps` */
 export function filterApps(rows: AppRow[], segment: AppSegment, text: string): AppRow[] {
     const q = text.trim().toLowerCase();
-    return rows
+    return sortApps(rows
         .filter(r => segment === 'all' || segmentOf(r) === segment)
-        .filter(r => !q || [r.id, r.name, r.source].some(s => s.toLowerCase().includes(q)))    ;
+        .filter(r => !q || [r.id, r.name, r.source].some(s => s.toLowerCase().includes(q))));
 }

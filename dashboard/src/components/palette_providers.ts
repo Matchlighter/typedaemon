@@ -27,7 +27,7 @@ export const appsProvider = (apps: () => AppRow[], nav: PaletteNav): PaletteProv
     id: 'apps', title: 'Apps',
     search: q => limited(apps(), a =>
         matchRange(a.id, q) || matchRange(a.name, q)
-            ? { id: `app:${a.id}`, label: a.id, sublabel: a.state, run: () => nav.go(appPath(a.id)) }
+            ? { id: `app:${a.id}`, label: a.name === a.id ? a.id : `${a.name} (${a.id})`, sublabel: a.state, run: () => nav.go(appPath(a.id)) }
             : undefined),
 });
 
