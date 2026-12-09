@@ -7,7 +7,7 @@ import { registerPatch } from "./base";
  * Apps share one event loop with the hypervisor, so a blocking call in one app stalls every app.
  * Replace the common synchronous host APIs with versions that throw when called from app code.
  *
- * Opt out per-app with `allow_sync: true` in the app's config.
+ * Opt out per-app with `allow_sync: true` on the app's entry in the TypeDaemon config.
  *
  * Guardrail, not a sandbox: it only covers modules obtained via `require`/`import` and only the listed functions.
  * Calls whose nearest caller is in `node_modules` or TypeDaemon itself are allowed (deps routinely read files at load).
@@ -48,7 +48,7 @@ export function calledFromAppCode(stack = new Error().stack) {
 export const _internals = { calledFromAppCode };
 
 function syncAllowed() {
-    return !!current.application?.app_config?.allow_sync;
+    return !!current.application?.options?.allow_sync;
 }
 
 for (const { match, fns } of SYNC_APIS) {
@@ -62,7 +62,7 @@ for (const { match, fns } of SYNC_APIS) {
                 if (current.application && !syncAllowed() && _internals.calledFromAppCode()) {
                     throw new Error(
                         `Synchronous API '${name}' blocks the event loop shared by all apps and is disabled in TypeDaemon apps. ` +
-                        `Use the async version, or set 'allow_sync: true' in this app's config to opt out.`
+                        `Use the async version, or set 'allow_sync: true' on this app entry (next to 'source') in the TypeDaemon config to opt out.`
                     );
                 }
                 return original.apply(this, args);
