@@ -36,6 +36,8 @@ If no route works, `td` prints each one it tried and why it failed.
 Anyone who has the tailcat address can reach the SSH server. They still need the login key, but treat the address as a secret.
 :::
 
+To report a vulnerability, see the [security policy](https://github.com/Matchlighter/typedaemon/blob/master/SECURITY.md).
+
 ### Using `td` from another machine
 
 Copy the `td` script, the `.typedaemon/bin/` directory (`td` uses the `mappath.py` helper in it), `.typedaemon/connection_params` and `.typedaemon/connection_key` to the other machine, keeping the same layout. Then set up TCP or tailcat as above. TypeDaemon only rewrites the `TD_CONNECTION_MODE` and `TD_TAILCAT_ADDR` lines of `connection_params`, so lines you add, such as `TD_SSH_HOST`, are kept.

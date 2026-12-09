@@ -1,0 +1,52 @@
+# Contributing to TypeDaemon
+
+Bug reports, fixes and docs improvements are welcome. For a larger change, open an issue first so we can agree on the approach.
+
+## Setup
+
+You need Node.js and Yarn 1 (classic). CI runs on Node 22; `.tool-versions` and the Dockerfile use Node 25. Either works for development.
+
+```sh
+yarn install --frozen-lockfile        # also applies patches/ via patch-package
+yarn --cwd dashboard install --frozen-lockfile
+yarn dev                              # runs src/cli.ts with ts-node
+```
+
+## Checks
+
+CI runs these, so run them before opening a PR:
+
+```sh
+yarn tsc --noEmit                     # typecheck
+yarn test:types                       # typecheck the public API types
+yarn test                             # jest
+yarn --cwd dashboard typecheck
+yarn --cwd dashboard test             # vitest
+```
+
+If you touch `docs/`, check the site builds:
+
+```sh
+cd docs && yarn install --frozen-lockfile && yarn build
+```
+
+## Layout
+
+- `src/`: the daemon, plugins, `@td` API and CLI. JSDoc here is the source for the API reference.
+- `dashboard/`: the admin dashboard (Vite + React). See [`dashboard/README.md`](dashboard/README.md).
+- `custom_components/`: the Home Assistant integration.
+- `docs/`: the VitePress docs site, published at <https://matchlighter.github.io/typedaemon/>.
+- `skel/`: the starter config and example apps copied into new installs.
+- `test/`: jest tests.
+
+## Branches and release notes
+
+Name branches `feat/...`, `fix/...` or `docs/...`. Changes are merged with a merge commit, and `script/release_notes.ts` groups the release notes by the branch prefix: `feat/` under Features, `fix/` under Fixes, `docs/` under Documentation, anything else under Other.
+
+Major and minor releases can have hand-written notes in `docs/releases/<version>.md`; see `.claude/skills/release-notes/SKILL.md` for the format. You don't need to write these in a PR.
+
+## License
+
+TypeDaemon is licensed under the [AGPLv3](LICENSE.md) with an [Application Exception](LICENSE-EXCEPTION.md). By submitting a contribution you agree to license it under those same terms.
+
+To report a security problem, see [SECURITY.md](SECURITY.md) instead of opening a public issue.
