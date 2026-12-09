@@ -114,8 +114,10 @@ export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: S
     }
 })
 
+const isHASource = (token: any): token is `ha:${string}` => typeof token == 'string' && token.startsWith('ha:');
+
 function getHAConfig(token: any) {
-    if (typeof token == 'string' && token.startsWith('ha:')) {
+    if (isHASource(token)) {
         let plg_name = token.substring(3);
 
         const plg = get_plugin(plg_name == "default" ? "home_assistant" : plg_name) as HomeAssistantPlugin;
@@ -133,7 +135,8 @@ function resolveTimezone(opts: { parsed?: any, passed?: string }) {
 
     if (!tz && opts.passed) {
         const hacfg = getHAConfig(opts.passed);
-        tz = hacfg ? hacfg.time_zone : opts.passed;
+        // An `ha:` source that gives nothing (e.g. no home_assistant plugin) falls back to the TypeDaemon location
+        tz = hacfg ? hacfg.time_zone : isHASource(opts.passed) ? undefined : opts.passed;
     }
 
     if (!tz || tz == "td") {
@@ -163,7 +166,8 @@ function resolveSunConfig(sun_options: SunOptions): SunConfig {
         }
     }
 
-    if (sun_options == "td" || !sun_options) {
+    // An `ha:` source that gives nothing (e.g. no home_assistant plugin) falls back to the TypeDaemon location
+    if (sun_options == "td" || !sun_options || isHASource(sun_options)) {
         const tdcfg = current.hypervisor?.currentConfig;
 
         sun_options = {
