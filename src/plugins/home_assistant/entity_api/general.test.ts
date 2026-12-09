@@ -127,3 +127,15 @@ describe("per-field state", () => {
         expect(() => (new Bad("uuid:ent1") as any)._statePayload()).toThrow(/reserved key/);
     });
 });
+
+describe("entity id in discovery", () => {
+    it("emits default_entity_id (HA 2026.x) alongside object_id (older HA) when object_id is given", async () => {
+        const { discovery } = await discovered(new TDSwitch("uuid:ent1", { object_id: "theater_lamp" }));
+        expect(discovery()).toMatchObject({ object_id: "theater_lamp", default_entity_id: "switch.theater_lamp" });
+    });
+
+    it("emits neither when no object_id is given, so HA derives it from the name", async () => {
+        const { discovery } = await discovered(new TDSwitch("uuid:ent1"));
+        expect(discovery().default_entity_id).toBeUndefined();
+    });
+});

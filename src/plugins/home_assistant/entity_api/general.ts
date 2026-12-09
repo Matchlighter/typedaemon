@@ -20,7 +20,11 @@ export interface TDAbstractEntityOptions {
     device?: TDDevice,
     name?: string,
 
-    /** Used instead of name for automatic generation of entity_id */
+    /**
+     * Used instead of name for automatic generation of entity_id (`<domain>.<object_id>`).
+     * Sent as both `default_entity_id` (HA 2026.x+, which ignores `object_id`) and `object_id` (older HA).
+     * Only applies when HA first creates the entity.
+     */
     object_id?: string;
 
     domain?: string;
@@ -207,6 +211,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
             name: this.display_name,
             unique_id: this.uuid,
             object_id: this.options?.object_id,
+            default_entity_id: this.options?.object_id ? `${this.domain}.${this.options.object_id}` : undefined,
 
             state_topic: this.mqtt_state_topic,
             json_attributes_topic: this.mqtt_state_topic,
