@@ -19,15 +19,15 @@ describe("wait(expr, { for })", () => {
         delete (current as any).application;
     });
 
-    function start(forSeconds: number) {
+    function start(forMs: number) {
         const flag = observable({ on: false });
         const done = jest.fn();
-        wait(() => flag.on, { for: forSeconds }).then(done);
+        wait(() => flag.on, { for: forMs }).then(done);
         return { flag, done };
     }
 
     it("resolves only after the condition held for the full duration", async () => {
-        const { flag, done } = start(5);
+        const { flag, done } = start(5000);
         runInAction(() => { flag.on = true; });
         await jest.advanceTimersByTimeAsync(4999);
         expect(done).not.toHaveBeenCalled();
@@ -36,7 +36,7 @@ describe("wait(expr, { for })", () => {
     });
 
     it("resets the hold when the condition goes false", async () => {
-        const { flag, done } = start(5);
+        const { flag, done } = start(5000);
         runInAction(() => { flag.on = true; });
         await jest.advanceTimersByTimeAsync(3000);
         runInAction(() => { flag.on = false; });
@@ -51,7 +51,7 @@ describe("wait(expr, { for })", () => {
     it("holds from the start when the condition is already true", async () => {
         const flag = observable({ on: true });
         const done = jest.fn();
-        wait(() => flag.on, { for: 5 }).then(done);
+        wait(() => flag.on, { for: 5000 }).then(done);
         await jest.advanceTimersByTimeAsync(4999);
         expect(done).not.toHaveBeenCalled();
         await jest.advanceTimersByTimeAsync(1);

@@ -7,19 +7,20 @@ import { _parseTDFormatInternal, parseDuration } from "./schedule";
 import { sleep, sleep_until } from "./sleep";
 
 interface WaitOptions {
-    /** Indicates a timeout when used as `await wait(condition)` */
+    /** Milliseconds after which `await wait(condition)` rejects */
     timeout?: number;
+    /** Milliseconds the condition must stay true before resolving */
     for?: number;
 }
 
 export function wait(time: string): ResumablePromise<any>;
-export function wait(seconds: number): ResumablePromise<any>;
+export function wait(ms: number): ResumablePromise<any>;
 export function wait(expr: (() => boolean), options?: WaitOptions): ResumablePromise<any>;
 export function wait(a, b?) {
     if (typeof a == 'function') {
         return new StateWaiter(a, b || {});
     } else if (typeof a == 'number') {
-        return sleep(a * 1000);
+        return sleep(a);
     } else if (typeof a == 'string') {
         if (a.match(/[:\/]|sun|AM|PM/)) {
             const p = _parseTDFormatInternal(a, {});
@@ -84,7 +85,7 @@ class StateWaiter extends ResumablePromise<void> {
             // TODO: `for` should support a string
             if (!this.options.for) {
                 appmobx.when(() => this.evaluate_expression(strexec_context), {
-                    timeout: this.options.timeout ? this.options.timeout * 1000 : undefined,
+                    timeout: this.options.timeout || undefined,
                 }).then(this._resolve, this._reject);
             } else {
                 let tmr: any;
@@ -94,7 +95,7 @@ class StateWaiter extends ResumablePromise<void> {
                         tmr ??= setTimeout(() => {
                             reaction();
                             this._resolve();
-                        }, this.options.for * 1000);
+                        }, this.options.for);
                     } else {
                         tmr && clearTimeout(tmr);
                         tmr = null;
@@ -107,7 +108,7 @@ class StateWaiter extends ResumablePromise<void> {
                         tmr = null;
                         reaction();
                         this._reject(new Error("Timeout"));
-                    }, this.options.timeout * 1000);
+                    }, this.options.timeout);
                     this.finally(() => clearTimeout(cancelTimer));
                 }
             }

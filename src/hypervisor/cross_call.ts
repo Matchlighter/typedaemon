@@ -332,7 +332,7 @@ export class CrossCallStore {
             call = call_uuid;
             call_uuid = call.uuid;
         }
-        this.storage.setValue(call_uuid, call, { min_time_to_disk: 0, max_time_to_disk: 1 });
+        this.storage.setValue(call_uuid, call, { min_time_to_disk: 0, max_time_to_disk: 1000 });
     }
 
     async dispose() {

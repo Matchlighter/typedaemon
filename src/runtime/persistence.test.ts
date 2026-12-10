@@ -23,7 +23,7 @@ class App extends ApplicationBase {
     @persistent
     accessor counter = 0;
 
-    @persistent({ id: "custom-key", min_time_to_disk: 0, max_time_to_disk: 1 })
+    @persistent({ id: "custom-key", min_time_to_disk: 0, max_time_to_disk: 1000 })
     accessor named = "default";
 }
 

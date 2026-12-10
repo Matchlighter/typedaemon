@@ -13,8 +13,8 @@ import { Application } from "./application";
 // TODO Autoclean @persistent entries
 
 const DEFAULT_POLICY: PersistentEntryOptions = {
-    min_time_to_disk: 1,
-    max_time_to_disk: 3,
+    min_time_to_disk: 1000,
+    max_time_to_disk: 3000,
 }
 
 /**

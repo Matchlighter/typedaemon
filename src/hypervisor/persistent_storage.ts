@@ -13,7 +13,9 @@ export interface PersistentEntryOptions {
     //     [k: string]: any;
     // }
 
+    /** Milliseconds to wait before writing the change to disk (lets rapid changes batch) */
     min_time_to_disk: number;
+    /** Milliseconds by which the change must be on disk */
     max_time_to_disk: number;
 }
 
@@ -401,8 +403,8 @@ export class PersistentStorage extends TypedEmitter<StorageEvents> {
         const dtn = Date.now();
         const qaction: QueuedAction = {
             action,
-            not_before: dtn + options.min_time_to_disk * 1000,
-            not_after: dtn + options.max_time_to_disk * 1000,
+            not_before: dtn + options.min_time_to_disk,
+            not_after: dtn + options.max_time_to_disk,
         }
         const actions = this.pending_actions[key] ||= [];
         actions.push(qaction);
