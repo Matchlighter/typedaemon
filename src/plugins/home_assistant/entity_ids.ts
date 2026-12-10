@@ -1,6 +1,6 @@
 import { comparer, reaction, untracked } from "mobx";
-import parse_duration from "parse-duration";
 
+import { toMs, type Duration } from "../../common/duration";
 import { saveGeneratedTypes } from "../../common/generate_tsconfig";
 import { SlidingWindowCounter } from "../../common/rate_window";
 import { HyperWrapper } from "../../hypervisor/managed_apps";
@@ -87,7 +87,7 @@ export interface EntityTypesConfig {
     labels?: string[];
 
     /** Minimum time between regenerations. Duration string (eg `"30s"`) or milliseconds. Default `"30s"` */
-    min_interval?: string | number;
+    min_interval?: Duration;
 
     /**
      * Guard against entity churn: if more than `count` regenerations occur within `window`, a warning is raised and
@@ -96,7 +96,7 @@ export interface EntityTypesConfig {
     rate_limit?: {
         count?: number;
         /** Duration string (eg `"15m"`) or milliseconds */
-        window?: string | number;
+        window?: Duration;
     };
 
     /** Create a Home Assistant persistent notification while generation is paused. Default `true` */
@@ -171,8 +171,6 @@ export function generateEntityTypes(entities: EntityIdEntry[]) {
 }
 
 const ISSUE_KEY = "entity_types";
-
-const toMs = (d: string | number) => typeof d == "number" ? d : parse_duration(d);
 
 /**
  * Keep the generated entity types in sync with Home Assistant's entities.

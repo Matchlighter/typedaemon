@@ -229,6 +229,20 @@ describe("PersistentStorage", () => {
             expect(journal()).toEqual([["MRG", { a: 1 }]]);
         });
 
+        it("accepts duration strings", async () => {
+            const s = storage();
+            const flushes = trackFlushes(s);
+            s.setValue("a", 1, { min_time_to_disk: "1s", max_time_to_disk: "3s" });
+
+            await jest.advanceTimersByTimeAsync(2999);
+            await flushes.settled();
+            expect(flushes.count).toBe(0);
+
+            await jest.advanceTimersByTimeAsync(1);
+            await flushes.settled();
+            expect(journal()).toEqual([["MRG", { a: 1 }]]);
+        });
+
         it("batches entries that are past min_time_to_disk into the next due write", async () => {
             const s = storage();
             const flushes = trackFlushes(s);

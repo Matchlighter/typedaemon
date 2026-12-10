@@ -3,14 +3,15 @@ import { appmobx } from "../plugins/mobx";
 import { ResumablePromise } from "./resumable";
 import { ResumableMethod } from "./resumable/resumable_method";
 import { SerializeContext, type ResumableWait } from "./resumable/resumable_promise";
-import { _parseTDFormatInternal, parseDuration } from "./schedule";
+import { toMs, type Duration } from "../common/duration";
+import { _parseTDFormatInternal } from "./schedule";
 import { sleep, sleep_until } from "./sleep";
 
 interface WaitOptions {
-    /** Milliseconds after which `await wait(condition)` rejects */
-    timeout?: number;
-    /** Milliseconds the condition must stay true before resolving */
-    for?: number;
+    /** Milliseconds (or a duration string, eg `"10m"`) after which `await wait(condition)` rejects */
+    timeout?: Duration;
+    /** Milliseconds (or a duration string, eg `"30s"`) the condition must stay true before resolving */
+    for?: Duration;
 }
 
 export function wait(time: string): ResumablePromise<any>;
@@ -26,7 +27,7 @@ export function wait(a, b?) {
             const p = _parseTDFormatInternal(a, {});
             return sleep_until(p.nextAfter(Date.now()).toDate());
         } else {
-            return sleep(parseDuration(a));
+            return sleep(toMs(a));
         }
     }
 }
@@ -82,10 +83,11 @@ class StateWaiter extends ResumablePromise<void> {
         if (!this._initialized && resumable !== true) {
             this._initialized = true;
             const strexec_context = resumable instanceof ResumableMethod ? resumable : undefined;
-            // TODO: `for` should support a string
-            if (!this.options.for) {
+            const forMs = toMs(this.options.for);
+            const timeoutMs = toMs(this.options.timeout);
+            if (!forMs) {
                 appmobx.when(() => this.evaluate_expression(strexec_context), {
-                    timeout: this.options.timeout || undefined,
+                    timeout: timeoutMs || undefined,
                 }).then(this._resolve, this._reject);
             } else {
                 let tmr: any;
@@ -95,20 +97,20 @@ class StateWaiter extends ResumablePromise<void> {
                         tmr ??= setTimeout(() => {
                             reaction();
                             this._resolve();
-                        }, this.options.for);
+                        }, forMs);
                     } else {
                         tmr && clearTimeout(tmr);
                         tmr = null;
                     }
                 }, { fireImmediately: true });
 
-                if (this.options.timeout) {
+                if (timeoutMs) {
                     const cancelTimer = setTimeout(() => {
                         tmr && clearTimeout(tmr);
                         tmr = null;
                         reaction();
                         this._reject(new Error("Timeout"));
-                    }, this.options.timeout);
+                    }, timeoutMs);
                     this.finally(() => clearTimeout(cancelTimer));
                 }
             }

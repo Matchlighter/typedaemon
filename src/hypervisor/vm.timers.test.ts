@@ -47,6 +47,28 @@ describe("createSandboxTimers", () => {
         expect(cb).not.toHaveBeenCalled();
     });
 
+    test("delays may be duration strings", () => {
+        const timers = createSandboxTimers();
+        const once = jest.fn();
+        const every = jest.fn();
+        timers.globals.setTimeout(once, "2s");
+        timers.globals.setInterval(every, "1s");
+
+        jest.advanceTimersByTime(1999);
+        expect(once).not.toHaveBeenCalled();
+        expect(every).toHaveBeenCalledTimes(1);
+        jest.advanceTimersByTime(1);
+        expect(once).toHaveBeenCalledTimes(1);
+        expect(every).toHaveBeenCalledTimes(2);
+        timers.clearAll();
+    });
+
+    test("an invalid duration string throws instead of firing immediately", () => {
+        const timers = createSandboxTimers();
+        expect(() => timers.globals.setTimeout(() => { }, "soon")).toThrow(/Invalid duration/);
+        expect(timers.size).toBe(0);
+    });
+
     test("extra arguments are forwarded to callbacks", () => {
         const timers = createSandboxTimers();
         const cb = jest.fn();

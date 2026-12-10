@@ -77,6 +77,17 @@ describe("when resume", () => {
         fresh.dispose();
     });
 
+    it("accepts a duration string for max", () => {
+        const { cb, dispose } = connect({ w: saved(120_000) }, { id: "w", max: "1m" });
+        jest.advanceTimersByTime(1);
+        expect(cb).not.toHaveBeenCalled();
+        dispose();
+    });
+
+    it("rejects an invalid duration string when defined", () => {
+        expect(() => when(() => true, { for: "soon" })).toThrow(/Invalid duration/);
+    });
+
     it("max: null keeps no limit", () => {
         const { cb, dispose } = connect({ w: saved(WHEN_DEFAULT_RESUME_MAX * 10) }, { id: "w", max: null });
         jest.advanceTimersByTime(1);

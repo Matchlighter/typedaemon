@@ -3,6 +3,7 @@ import { TypedEmitter } from "tiny-typed-emitter";
 import { FileHandle, open, rename, writeFile } from "fs/promises";
 
 import { AsyncLock } from "../common/async_lock";
+import { toMs, type Duration } from "../common/duration";
 import { fileExists, read_lines, split_once } from "../common/util";
 import { logMessage } from "./logging";
 
@@ -13,10 +14,10 @@ export interface PersistentEntryOptions {
     //     [k: string]: any;
     // }
 
-    /** Milliseconds to wait before writing the change to disk (lets rapid changes batch) */
-    min_time_to_disk: number;
-    /** Milliseconds by which the change must be on disk */
-    max_time_to_disk: number;
+    /** How long (milliseconds or a duration string) to wait before writing the change to disk (lets rapid changes batch) */
+    min_time_to_disk: Duration;
+    /** How soon (milliseconds or a duration string) the change must be on disk */
+    max_time_to_disk: Duration;
 }
 
 interface SpliceAction {
@@ -403,8 +404,8 @@ export class PersistentStorage extends TypedEmitter<StorageEvents> {
         const dtn = Date.now();
         const qaction: QueuedAction = {
             action,
-            not_before: dtn + options.min_time_to_disk,
-            not_after: dtn + options.max_time_to_disk,
+            not_before: dtn + toMs(options.min_time_to_disk),
+            not_after: dtn + toMs(options.max_time_to_disk),
         }
         const actions = this.pending_actions[key] ||= [];
         actions.push(qaction);

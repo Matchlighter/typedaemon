@@ -75,10 +75,10 @@ remote_on(event: HassEvent) {
 
 ### `when`
 
-[`when`](/api/functions/when) runs a function when an expression becomes true. With `for`, the expression has to stay true for that many milliseconds first. With `repeat`, the function keeps being called while it stays true. With `resume`, a pending `for`/`repeat` timer survives a restart.
+[`when`](/api/functions/when) runs a function when an expression becomes true. With `for`, the expression has to stay true that long first (milliseconds or a [duration string](./schedules#durations)). With `repeat`, the function keeps being called while it stays true. With `resume`, a pending `for`/`repeat` timer survives a restart.
 
 ```ts
-@when<House>(self => !self.anyone_home && ha.states["light.living_room"]?.state == "on", { for: 600_000 })
+@when<House>(self => !self.anyone_home && ha.states["light.living_room"]?.state == "on", { for: "10m" })
 lights_left_on() {
     ha.callService("light.turn_off", {}, { area_id: "living_room" });
 }
@@ -95,7 +95,7 @@ const stop = ha.subscribe_state("sensor.outdoor_temperature")((new_state) => {
     console.log("Outside:", new_state.state);
 });
 
-const dispose = when(() => Number(ha.states["sensor.outdoor_temperature"]?.state) < 0, { repeat: { interval: 3_600_000 } })(() => {
+const dispose = when(() => Number(ha.states["sensor.outdoor_temperature"]?.state) < 0, { repeat: { interval: "1h" } })(() => {
     ha.callService("notify.notify", { message: "It's freezing outside" });
 });
 ```

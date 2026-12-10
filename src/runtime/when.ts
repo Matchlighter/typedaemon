@@ -1,26 +1,27 @@
 
+import { toMs, type Duration } from "../common/duration";
 import { current } from "../hypervisor/current";
 import { notePluginAnnotation } from "../plugins/base";
 import { appmobx } from "../plugins/mobx";
 
 interface RepeatConfig {
-    /** The interval (in milliseconds) between repeats */
-    interval?: number;
+    /** The interval (milliseconds or a duration string) between repeats */
+    interval?: Duration;
     /** The maximum number of times to repeat (including the first call) */
     times?: number;
-    /** The maximum amount of time (in milliseconds) to repeat over */
-    duration?: number;
+    /** The maximum amount of time (milliseconds or a duration string) to repeat over */
+    duration?: Duration;
 }
 
 interface ResumeConfig {
     id?: string;
-    /** Milliseconds after which timers will not be resumed. Default {@link WHEN_DEFAULT_RESUME_MAX}; `null` = no limit */
-    max?: number | null;
+    /** Age (milliseconds or a duration string) after which timers will not be resumed. Default {@link WHEN_DEFAULT_RESUME_MAX}; `null` = no limit */
+    max?: Duration | null;
 }
 
 interface WhenOptions {
-    /** The expression must remain true for so many milliseconds before invoking the function */
-    for?: number;
+    /** How long (milliseconds or a duration string) the expression must remain true before invoking the function */
+    for?: Duration;
 
     /** Continue calling the function as long as the expression is true */
     repeat?: boolean | RepeatConfig;
@@ -38,33 +39,35 @@ interface WhenDecorator<S> {
 export const WHEN_DEFAULT_RESUME_MAX = 24 * 60 * 60 * 1000;
 
 function normalizeOptions(options: WhenOptions) {
-    let repeat: RepeatConfig;
+    const forMs = toMs(options.for);
+    let repeat: { interval?: number, times?: number, duration?: number };
 
     if (options.repeat === true) {
         repeat = {}
     } else if (options.repeat) {
-        repeat = { ...options.repeat };
+        const { interval, duration, times } = options.repeat;
+        repeat = { interval: toMs(interval), duration: toMs(duration), times };
     }
 
     if (repeat) {
-        repeat.interval ??= options.for;
+        repeat.interval ??= forMs;
 
         if (repeat.interval <= 0) {
             throw new Error("Interval must be greater than 0");
         }
     }
 
-    let resume: ResumeConfig;
+    let resume: { id?: string, max?: number | null };
     if (options.resume === true) {
         resume = {};
     } else if (options.resume) {
-        resume = { ...options.resume };
+        resume = { ...options.resume, max: toMs(options.resume.max) };
     }
     // `??=` would also replace an explicit `null` (no limit)
     if (resume && resume.max === undefined) resume.max = WHEN_DEFAULT_RESUME_MAX;
 
     return {
-        for: options.for ?? 0,
+        for: forMs ?? 0,
         repeat,
         resume,
     }

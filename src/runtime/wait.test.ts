@@ -57,4 +57,21 @@ describe("wait(expr, { for })", () => {
         await jest.advanceTimersByTimeAsync(1);
         expect(done).toHaveBeenCalledTimes(1);
     });
+
+    it("accepts duration strings for `for` and `timeout`", async () => {
+        const flag = observable({ on: true });
+        const done = jest.fn();
+        wait(() => flag.on, { for: "5s" }).then(done);
+        await jest.advanceTimersByTimeAsync(4999);
+        expect(done).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        expect(done).toHaveBeenCalledTimes(1);
+
+        const rejected = jest.fn();
+        wait(() => false, { timeout: "2s" }).then(undefined, rejected);
+        await jest.advanceTimersByTimeAsync(1999);
+        expect(rejected).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        expect(rejected).toHaveBeenCalledTimes(1);
+    });
 });
