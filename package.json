@@ -11,6 +11,7 @@
     "postinstall": "patch-package",
     "test": "jest",
     "test:types": "tsc -p tsconfig.types-test.json",
+    "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"
   },

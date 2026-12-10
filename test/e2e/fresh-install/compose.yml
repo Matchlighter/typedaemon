@@ -1,0 +1,39 @@
+# Fresh install: HA Core + Mosquitto + TypeDaemon (image built from this tree), all starting from empty volumes.
+# Driven by ./run.sh; nothing publishes a fixed host port (127.0.0.1 with an ephemeral port only).
+name: ${COMPOSE_PROJECT_NAME:?run via test/e2e/fresh-install/run.sh}
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  homeassistant:
+    # Matches the companion tests' pin (test/companion/requirements.txt); >= hacs.json's minimum
+    image: ghcr.io/home-assistant/home-assistant:${HA_VERSION:-2026.10.4}
+    volumes:
+      - ha_config:/config
+      - ../../../custom_components/typedaemon:/config/custom_components/typedaemon:ro
+    ports:
+      - "127.0.0.1::8123"
+    depends_on:
+      - mosquitto
+
+  typedaemon:
+    image: ${TD_IMAGE:-typedaemon:e2e}
+    build:
+      context: ../../..
+      args:
+        BUILD_VERSION: 0.0.0-e2e
+        BUILD_CHANNEL: e2e
+    volumes:
+      - td_config:/config
+    ports:
+      - "127.0.0.1::8099"
+    depends_on:
+      - homeassistant
+      - mosquitto
+
+volumes:
+  ha_config:
+  td_config:
