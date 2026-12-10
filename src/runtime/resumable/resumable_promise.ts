@@ -3,7 +3,7 @@ import { ExtensiblePromise } from "@matchlighter/common_library/promises";
 
 import { ResumableStore } from ".";
 import { decodeGraph } from "../../common/graph_json";
-import { serializable } from "../../common/util";
+import { isThenable, serializable } from "../../common/util";
 import { current } from "../../hypervisor/current";
 import { logMessage } from "../../hypervisor/logging";
 
@@ -517,7 +517,7 @@ export class ResumableAllPromise<const T extends readonly PromiseLike<any>[]> ex
     constructor(protected entries: PromiseLike<any>[]) {
         super();
         this.entries = entries.map(p => {
-            if (p.then) {
+            if (isThenable(p)) {
                 return p;
             } else {
                 return new SettledPromise({ result: 'accept', value: p });
@@ -528,7 +528,7 @@ export class ResumableAllPromise<const T extends readonly PromiseLike<any>[]> ex
 
     static create(promises: any[]) {
         return new this(promises.map(p => {
-            if (p.then) {
+            if (isThenable(p)) {
                 return p;
             } else {
                 return new SettledPromise({ result: 'accept', value: p });
@@ -589,7 +589,7 @@ export class ResumableAllSettledPromise<const T extends PromiseList> extends Res
     constructor(protected entries: PromiseLike<any>[]) {
         super();
         this.entries = entries.map(p => {
-            if (p.then) {
+            if (isThenable(p)) {
                 return p;
             } else {
                 return new SettledPromise({ result: 'accept', value: p });
@@ -600,7 +600,7 @@ export class ResumableAllSettledPromise<const T extends PromiseList> extends Res
 
     static create(promises: any[]) {
         return new this(promises.map(p => {
-            if (p.then) {
+            if (isThenable(p)) {
                 return p;
             } else {
                 return new SettledPromise({ result: 'accept', value: p });

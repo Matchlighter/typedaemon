@@ -4,7 +4,7 @@ import { randomUUID } from "crypto";
 import { _isComputingDerivation, computed, createAtom, onBecomeUnobserved } from "mobx";
 import type { Atom, IComputedValue } from "mobx/dist/internal";
 
-import { serializable } from "../common/util";
+import { isThenable, serializable } from "../common/util";
 import { ResumablePromise } from "../runtime/resumable";
 import { SerializeContext } from "../runtime/resumable/resumable_promise";
 import { ApplicationInstance } from "./application_instance";
@@ -324,7 +324,7 @@ export class CrossCallStore {
                     throw new Error(`No method '${call.method}'`);
                 }
                 const iret = mthd.call(dest.instance, ...call.parameters);
-                if (iret.then) {
+                if (isThenable(iret)) {
                     new CrossCallWrapper(iret, call.uuid);
                 } else {
                     this._awaiterCompleted(call.uuid, "accept", iret);

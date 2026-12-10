@@ -7,7 +7,7 @@ import { HttpPlugin } from "./plugin";
 import type { HttpRouteDefinition } from "./routes";
 import { ApplicationInstance } from '../../hypervisor/application_instance';
 import { current } from "../../hypervisor/current";
-import { callbackName } from '../../common/util';
+import { callbackName, isThenable } from '../../common/util';
 import { int_callback_or_decorator } from '../util';
 import { assert_application_context, bind_callback_env, getOrCreateLocalData, handle_client_error, makeApiExport } from "../base";
 
@@ -80,8 +80,8 @@ export function httpApi(plugin_instace: HttpPlugin) {
             const bound = bind_callback_env(f);
             // Express 4 does not catch a rejected promise from a handler: route it to `next(err)`
             const handlerFn: RequestHandler = (req, resp, next) => {
-                const ret = bound(req, resp, next) as any;
-                if (ret && typeof ret.catch == 'function') ret.catch(next);
+                const ret = bound(req, resp, next);
+                if (isThenable(ret)) Promise.resolve(ret).catch(next);
             };
             const store = _store();
             store.router[method.toLowerCase()](path, handlerFn);

@@ -1,3 +1,4 @@
+import { isThenable } from "../../common/util";
 import { ENTITY_STATE_KEY_PREFIX } from "./storage_keys";
 
 import {
@@ -68,9 +69,9 @@ export class SubCountingConnection extends Connection {
         const wrapper = (...args: any[]) => {
             for (let h of counter.callbacks) {
                 try {
-                    const result = h(...args) as any;
-                    if (result && "then" in result) {
-                        result.catch(handle_client_error);
+                    const result = h(...args) as unknown;
+                    if (isThenable(result)) {
+                        Promise.resolve(result).catch(handle_client_error);
                     }
                 } catch (ex) {
                     handle_client_error(ex);
