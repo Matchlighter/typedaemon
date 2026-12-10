@@ -197,11 +197,34 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
             const dead = app();
             expect(dead.state).toBe('dead');
 
-            plugin.emit('lifecycle', 'started');
+            hypervisor.emit('plugin_lifecycle', { id: 'mqtt' }, 'started');
             await flush();
             expect(app()).not.toBe(dead);
             expect(app().state).toBe('started');
             expect(app().startCause).toBe('plugin_started');
+        });
+
+        it('a plugin-not-started failure retries when a replacement instance of the plugin starts (its config changed)', async () => {
+            writeApp('a.ts', `export default class A { }`);
+            const orig = (ApplicationInstance.prototype as any).compileModule;
+            let first = true;
+            jest.spyOn(ApplicationInstance.prototype as any, 'compileModule').mockImplementation(function (this: any) {
+                if (first) { first = false; throw new PluginNotStartedError('mqtt'); }
+                return orig.call(this);
+            });
+            await ns.startInstance('a');
+            const dead = app();
+
+            // The instance that was not started is replaced and never starts itself
+            plugin.emit('lifecycle', 'stopped');
+            hypervisor.emit('plugin_lifecycle', { id: 'other' }, 'started');
+            await flush();
+            expect(app()).toBe(dead);
+
+            hypervisor.emit('plugin_lifecycle', { id: 'mqtt' }, 'started');
+            await flush();
+            expect(app()).not.toBe(dead);
+            expect(app().state).toBe('started');
         });
 
         it('a started app restarts after its source file changes (debounced)', async () => {
