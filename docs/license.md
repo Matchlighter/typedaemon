@@ -10,13 +10,9 @@ The exception stops applying if your app copies TypeDaemon's own code into itsel
 
 ## What if I modify TypeDaemon itself?
 
-Modified versions of TypeDaemon stay under the AGPLv3. If you let other people use your modified version over a network, including as a hosted service, you have to offer them the modified source. The same goes for anything that contains or derives from TypeDaemon code beyond the public API, and for changes to the `@resumable` transformer and runtime.
+Modified versions of TypeDaemon stay under the AGPLv3. If you let other people use your modified version over a network, including as a hosted service, the AGPL applies as normal. The same goes for anything that contains or derives from TypeDaemon code beyond the public API, and for changes to the `@resumable` transformer and runtime.
 
 If you convey a modified version, you may drop the Application Exception from your copy. Apps that run on unmodified TypeDaemon keep it.
-
-## Can I use it commercially?
-
-Yes. The AGPLv3 doesn't restrict commercial use. You can run TypeDaemon in a business, and you can sell or keep private the apps you write for it. The AGPL obligations only come into play when you modify or redistribute TypeDaemon.
 
 ## Why AGPL?
 
