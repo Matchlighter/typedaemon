@@ -22,7 +22,10 @@ yarn test:types                       # typecheck the public API types
 yarn test                             # jest
 yarn --cwd dashboard typecheck
 yarn --cwd dashboard test             # vitest
+(cd test/companion && pip install -r requirements.txt && pytest)   # `companion` job: custom_components tests
 ```
+
+The fresh-install e2e (`yarn test:e2e:fresh-install`, `e2e.yml`) runs on master pushes and releases, not PRs. It needs Docker and network.
 
 If you touch `docs/`, check the site builds:
 

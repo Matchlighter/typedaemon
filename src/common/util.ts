@@ -175,6 +175,11 @@ export function serializable(value: any, serializer_keys: SerializerKey[], optio
     return !findUnserializable(value, serializer_keys, options);
 }
 
+/** Type guard for anything `await`able: an object or function with a `then` method */
+export function isThenable(value: unknown): value is PromiseLike<unknown> {
+    return (typeof value === 'object' || typeof value === 'function') && value !== null && typeof (value as any).then === 'function';
+}
+
 export class PromiseTimedout extends Error { }
 
 export function timeoutPromise<T>(timeout: number, promise: Promise<T>, timeoutAction?: () => void): Promise<T> {
