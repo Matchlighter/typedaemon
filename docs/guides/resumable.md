@@ -51,7 +51,7 @@ Each app's values are stored in `.typedaemon/app_environments/<app id>/.persiste
 ## `@resumable`
 
 ```ts
-import { Application, ha, resumable, sleep, wait } from "@td";
+import { Application, ha, resumable, wait } from "@td";
 
 export default class Laundry extends Application {
     @ha.subscribe_state("sensor.washer_power")
@@ -67,10 +67,10 @@ export default class Laundry extends Application {
 
     @resumable
     async remind(machine: string, attempt: number) {
-        while (ha.states["binary_sensor.laundry_door"]?.state == "off" && attempt < 3) {
+        for (; attempt < 3; attempt++) {
             await ha.callService("notify.notify", { message: `The ${machine} is done` });
-            await sleep(30 * 60 * 1000);
-            attempt++;
+            // Done once the door opens; otherwise remind again in 30 minutes
+            if (await wait.within(() => ha.states["binary_sensor.laundry_door"]?.state == "on", "30m")) return;
         }
     }
 }
@@ -82,7 +82,7 @@ Things to know:
 
 - **Await resumable things.** A resumable can only be saved while it waits on something resumable: `sleep`, `sleep_until`, `wait`, or another `@resumable` method (including one on another app via [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`). While it waits on an ordinary promise, such as `ha.callService`, it keeps running until it reaches such a point. At shutdown, TypeDaemon waits up to 5 seconds for that.
 - **Keep the state serializable.** Everything the method can reach must be JSON-serializable when it is saved. Errors are kept as their name, message and stack. A resumable that holds anything else at shutdown, such as a function or a class instance, can't be saved. It is given up on: the shutdown log says why, and the dashboard lists it as failed.
-- **`wait` conditions are saved as source code.** `wait(() => ...)` inside a resumable is saved as the text of the function and evaluated again after a restart. The condition can use `this`, the method's parameters, and anything imported at module level.
+- **`wait` conditions are saved as source code.** `wait(() => ...)` inside a resumable is saved as the text of the function and evaluated again after a restart. The condition can use `this`, the method's parameters, and anything imported at module level. A `timeout` (or `wait.within`) keeps its original deadline across a restart.
 - **Code changes.** A resumed method runs the current code from where the old one stopped. Small edits are fine. If you restructure a method while a run is in progress, that run may fail to resume.
 
 Running and suspended resumables are listed on the app's **Resumables & Scripts** tab in the [dashboard](./dashboard), with what each is waiting for. You can cancel running ones there.
