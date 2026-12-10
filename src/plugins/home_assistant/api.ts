@@ -410,7 +410,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         entity: entities,
         /**
          * Home Assistant helpers (`input_number`, `input_boolean`, ...), created through HA's helper API rather than MQTT.
-         * Use as accessor decorators. Helper ids are global in HA; see {@link InputOptions}
+         * Use as accessor decorators. Helper ids are global in HA; see {@link "@td/types"!InputOptions}
          */
         input,
         /** Same as `ha.input.button` */

@@ -34,7 +34,7 @@ const isShuttingDown = () => SHUTTING_DOWN_STATES.has(current.application?.state
  * like the `mode` of a Home Assistant script. See {@link ScriptOptions}.
  *
  * Each call returns a promise of the run's result that can be cancelled (`.cancel()`), or `false` if the call was
- * ignored (`single` mode, or over `limit`). With `shutdown: "suspend"` the promise is a {@link ResumablePromise}.
+ * ignored (`single` mode, or over `limit`). With `shutdown: "suspend"` the promise is a {@link "@td/types"!ResumablePromise}.
  *
  * ```ts
  * @script({ mode: "restart", shutdown: "kill" })

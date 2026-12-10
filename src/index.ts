@@ -1,9 +1,12 @@
+/**
+ * The TypeDaemon app API. Types it uses are in {@link "@td/types"}.
+ * @module \@td
+ */
 
 import './reload_lock';
 
 export type { Configuration } from "./hypervisor/config"
-export type { AppConfiguration, AppRegistry, AppConfigOf, AppEntryConfiguration } from "./hypervisor/config_app"
-export type { LogLevel } from "./hypervisor/logging"
+export type { AppConfiguration, AppRegistry, AppConfigOf } from "./hypervisor/config_app"
 
 export * from "./plugins"
 

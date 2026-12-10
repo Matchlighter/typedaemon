@@ -8,7 +8,7 @@ TypeDaemon reads `typedaemon_config.ts` from the root of its config directory. `
 - `apps`: the apps to run.
 - Global settings: `location`, `logging`, `dashboard`, `dependencies`, `tsconfig`, `sentry` and more.
 
-Every option is documented in [`Configuration`](/api/interfaces/Configuration) and [`AppConfiguration`](/api/interfaces/AppConfiguration).
+Every option is documented in [`Configuration`](/api/interfaces/_td.Configuration) and [`AppConfiguration`](/api/interfaces/_td.AppConfiguration).
 
 TypeDaemon watches the config file. When it changes, apps whose entries changed are restarted (or told about the change, see [below](#reacting-to-config-changes)), new apps are started, and removed apps are stopped.
 
@@ -76,7 +76,7 @@ As the example above shows, the same source can run as several apps with differe
 
 ## Writing an app
 
-An app module's default export is usually a class. Extending [`Application`](/api/classes/Application) is optional, but it gives you a typed `this.config` and a default `configuration_updated`:
+An app module's default export is usually a class. Extending [`Application`](/api/classes/_td.Application) is optional, but it gives you a typed `this.config` and a default `configuration_updated`:
 
 ```ts
 import { Application, ha } from "@td";
@@ -100,7 +100,7 @@ export default class MotionLights extends Application<Config> {
 }
 ```
 
-A plain class works too. Use [`current.config`](/api/variables/current) to read the config:
+A plain class works too. Use [`current.config`](/api/variables/_td.current) to read the config:
 
 ```ts
 import { current } from "@td";
@@ -129,8 +129,8 @@ TypeDaemon generates a registry of your apps, so `config` in `typedaemon_config.
 1. The module is loaded and the class is constructed.
 2. `initialize()` runs, if defined. It may be async and must finish within a timeout. Decorators such as `@ha.subscribe_state` are not fully set up yet at this point.
 3. Decorators are applied and [resumables](./resumable) from the last run are resumed.
-4. The app is *started*: [`@lifecycle.on_started`](/api/variables/lifecycle.on_started) hooks run. Most startup logic belongs here.
-5. On stop, [`@lifecycle.on_shutdown`](/api/variables/lifecycle.on_shutdown) hooks and `shutdown()` run, resumables are saved, and subscriptions, entities and timers the app created are cleaned up for you.
+4. The app is *started*: [`@lifecycle.on_started`](/api/variables/_td.lifecycle.on_started) hooks run. Most startup logic belongs here.
+5. On stop, [`@lifecycle.on_shutdown`](/api/variables/_td.lifecycle.on_shutdown) hooks and `shutdown()` run, resumables are saved, and subscriptions, entities and timers the app created are cleaned up for you.
 
 `on_started` and `on_shutdown` work as decorators or as plain calls (`lifecycle.on_shutdown(() => ...)`).
 
@@ -175,7 +175,7 @@ When you remove an app from the config, this directory stays, along with any ent
 
 ## Using several Home Assistant instances
 
-`ha`, `mqtt` and `http` from `@td` use the plugins with the ids `home_assistant`, `mqtt` and `http`. To use a plugin under another id, for example a second HA instance, get its API with [`get_plugin`](/api/functions/get_plugin):
+`ha`, `mqtt` and `http` from `@td` use the plugins with the ids `home_assistant`, `mqtt` and `http`. To use a plugin under another id, for example a second HA instance, get its API with [`get_plugin`](/api/functions/_td.get_plugin):
 
 ```ts
 import { get_plugin, ha } from "@td";

@@ -29,7 +29,7 @@ export interface CrossAppCall {
     created_at?: number;
 }
 
-/** Options for {@link ApplicationReference.callMethod} */
+/** Options for {@link "@td"!ApplicationReference.callMethod} */
 export interface CrosscallConfig {
     /**
      * Milliseconds the target app has to start the call. A call to an app that isn't running is saved and started
@@ -40,7 +40,7 @@ export interface CrosscallConfig {
     fire_and_forget?: boolean;
 }
 
-/** Options for {@link ApplicationReference.readProperty} */
+/** Options for {@link "@td"!ApplicationReference.readProperty} */
 export interface CrossqueryConfig {
     /**
      * What to return while the target app isn't running:

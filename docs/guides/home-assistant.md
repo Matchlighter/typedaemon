@@ -13,7 +13,7 @@ plugins: {
 },
 ```
 
-Everything below is listed with full signatures under [`ha`](/api/variables/ha).
+Everything below is listed with full signatures under [`ha`](/api/variables/_td.ha).
 
 ## Reading state
 
@@ -47,13 +47,13 @@ Reactions and subscriptions an app creates are disposed when the app stops.
 
 ### Typed entity IDs
 
-The plugin generates TypeScript types from your live entity list (`HassEntityIds`, `HassLightIds`, `HassSensorIds` and so on, see [`HassEntityIdRegistry`](/api/interfaces/HassEntityIdRegistry)). Your editor then suggests real entity IDs, and their friendly names show up in hover docs. Unknown IDs are still accepted. Tune generation with `entity_types` in the plugin config, for example to include only entities with certain labels, or set it to `false` to turn it off. See [`EntityTypesConfig`](/api/interfaces/EntityTypesConfig).
+The plugin generates TypeScript types from your live entity list (`HassEntityIds`, `HassLightIds`, `HassSensorIds` and so on, see [`HassEntityIdRegistry`](/api/interfaces/_td.HassEntityIdRegistry)). Your editor then suggests real entity IDs, and their friendly names show up in hover docs. Unknown IDs are still accepted. Tune generation with `entity_types` in the plugin config, for example to include only entities with certain labels, or set it to `false` to turn it off. See [`EntityTypesConfig`](/api/interfaces/_td.EntityTypesConfig).
 
 ## Reacting to changes
 
 ### State changes
 
-[`ha.subscribe_state`](/api/variables/ha) calls a method when an entity changes. Pass one entity ID, a list, a pattern with `*`, or a `RegExp`:
+[`ha.subscribe_state`](/api/variables/_td.ha) calls a method when an entity changes. Pass one entity ID, a list, a pattern with `*`, or a `RegExp`:
 
 ```ts
 @ha.subscribe_state("binary_sensor.*_door")
@@ -75,7 +75,7 @@ remote_on(event: HassEvent) {
 
 ### `when`
 
-[`when`](/api/functions/when) runs a function when an expression becomes true. If it is already true when the app starts, the function doesn't run until it has been false and becomes true again. With `for`, the expression has to stay true that long first (milliseconds or a [duration string](./schedules#durations)). With `repeat`, the function keeps being called while it stays true. With `resume`, a pending `for`/`repeat` timer survives a restart.
+[`when`](/api/functions/_td.when) runs a function when an expression becomes true. If it is already true when the app starts, the function doesn't run until it has been false and becomes true again. With `for`, the expression has to stay true that long first (milliseconds or a [duration string](./schedules#durations)). With `repeat`, the function keeps being called while it stays true. With `resume`, a pending `for`/`repeat` timer survives a restart.
 
 ```ts
 @when<House>(self => !self.anyone_home && ha.states["light.living_room"]?.state == "on", { for: "10m" })
@@ -127,7 +127,7 @@ To install it:
 
 ## Custom actions
 
-[`ha.action`](/api/variables/ha) registers an action that HA automations, scripts and the developer tools can call. It is named `typedaemon.<app uuid>_<id>`, slugified. Pass `app_prefix: false` to register it as `typedaemon.<id>` instead; such names are global across apps.
+[`ha.action`](/api/variables/_td.ha) registers an action that HA automations, scripts and the developer tools can call. It is named `typedaemon.<app uuid>_<id>`, slugified. Pass `app_prefix: false` to register it as `typedaemon.<id>` instead; such names are global across apps.
 
 ```ts
 @ha.action("announce", {

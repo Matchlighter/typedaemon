@@ -5,7 +5,7 @@ import { logMessage } from "../../hypervisor/logging";
 import { Executor } from "../../runtime/regen_executor";
 import { ResumableMethod } from "../resumable/resumable_method";
 
-/** Options of {@link script} */
+/** Options of {@link "@td"!script} */
 export interface ScriptOptions {
     /**
      * What a call does while earlier runs are running, like a Home Assistant script's `mode`:
