@@ -37,7 +37,7 @@ import { internal_sleep } from '../../util';
 import { Plugin, get_plugin, handle_client_error, type PluginConnectionState } from '../base';
 import { MqttPlugin } from '../mqtt/plugin';
 import { HomeAssistantApi, homeAssistantApi } from './api';
-import { syncEntityTypes, type EntityTypesConfig, type HassEntityServiceTarget, type HassServiceCall, type HassServiceNameLike } from './entity_ids';
+import { syncEntityTypes, type EntityTypesConfig, type HassServiceName, type ServiceCallArgs, type StringLike } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
 import { partialHaConnection, resolveHaConnection } from './connection';
@@ -181,14 +181,10 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
 
     /**
      * Call a Home Assistant service (`"domain.service"`). With generated service types (see `entity_types`), the name
-     * suggests known services, and data and target are typed from each service's fields.
+     * suggests known services, and data and target are typed from each service's fields. Other service names (unknown,
+     * or a plain `string`) take untyped data and target.
      */
-    async callService<S extends HassServiceNameLike>(...[service, data, target]: HassServiceCall<S>): Promise<unknown> {
-        return await this._callService(service, data, target);
-    }
-
-    /** `callService` without service typing, for TD's own calls with computed service names */
-    async _callService(serviceStr: string, data?: object, target?: HassEntityServiceTarget) {
+    async callService<S extends StringLike<HassServiceName>>(...[serviceStr, data, target]: ServiceCallArgs<S>): Promise<unknown> {
         const [domain, service] = serviceStr.split('.')
         return await callService(this._ha_api, domain, service, data, target);
     }

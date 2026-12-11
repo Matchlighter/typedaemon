@@ -37,7 +37,7 @@ function fakePlugin(state: Record<string, any> = {}, initialServices: Record<str
             floors: { ground: { floor_id: "ground", name: "Ground", aliases: [], level: 0 } },
             labels: { climate: { label_id: "climate", name: "Climate Stuff" } },
             _synced_store: { isInitialized: true },
-            _callService: vi.fn(async () => { }),
+            callService: vi.fn(async () => { }),
             subscribeServices: vi.fn((cb: (s: any) => void) => {
                 services.listeners.add(cb);
                 if (services.current) cb(services.current);
@@ -193,7 +193,7 @@ describe("syncEntityTypes", () => {
 
     it("throttles, pauses while churning, and resumes once the rate drops", async () => {
         const { plugin, instance } = fakePlugin();
-        const services = () => plugin._callService.mock.calls.map(c => c[0]);
+        const services = () => plugin.callService.mock.calls.map(c => c[0]);
         const churn = (id: string) => runInAction(() => { plugin.state[id] = { entity_id: id, attributes: {} } });
 
         const dispose = syncEntityTypes(plugin, { min_interval: 1000, rate_limit: { count: 2, window: 10_000 } });

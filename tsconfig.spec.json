@@ -11,6 +11,8 @@
   ],
   // Override the base config's exclusion of test files
   "exclude": [
-    "node_modules"
+    "node_modules",
+    // Checked separately (tsconfig.spec.ungenerated.json)
+    "./src/**/*.ungenerated.types.test.ts"
   ]
 }

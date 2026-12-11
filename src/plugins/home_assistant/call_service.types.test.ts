@@ -41,6 +41,13 @@ describe("callService typing", () => {
         plugin.callService("custom.thing", { anything: 1 }, { entity_id: "x.y" });
     });
 
+    typeTest("plugin/api: a plain string service name is callable, untyped", () => {
+        const service: string = "light.turn_on";
+        plugin.callService(service);
+        plugin.callService(service, { anything: 1 }, { entity_id: "light.kitchen" });
+        api.callService(service, { anything: 1 });
+    });
+
     typeTest("api: types data and target of known services", () => {
         api.callService("light.turn_on", { brightness: 100 }, { entity_id: "light.kitchen" });
         api.callService("custom.thing", { anything: 1 });

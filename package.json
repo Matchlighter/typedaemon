@@ -10,7 +10,7 @@
     "build": "script/build.sh",
     "postinstall": "patch-package",
     "test": "vitest run",
-    "test:types": "tsc -p tsconfig.spec.json",
+    "test:types": "tsc -p tsconfig.spec.json && tsc -p tsconfig.spec.ungenerated.json",
     "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

@@ -1,5 +1,5 @@
 import { generate } from "ha-typegen/generate";
-import type { HassLabelRefLike, HassSnapshot } from "ha-typegen";
+import type { HassEntityServiceTarget, HassLabelRefLike, HassServiceCall, HassServiceRegistry, HassSnapshot } from "ha-typegen";
 import type { HassServices } from "home-assistant-js-websocket";
 import { observable, reaction, untracked } from "mobx";
 
@@ -13,6 +13,14 @@ import { labelRefEntries, resolveRegistryRefs } from "./refs";
 
 // Entity/area/floor/label/service types live in ha-typegen; the generated `.d.ts` augments its registries
 export type * from "ha-typegen";
+
+/**
+ * Args of `callService` for service `S`: typed (see `HassServiceCall`) for generated services; untyped data and target
+ * for any other service name, including a plain `string` (eg computed) or before service types are generated.
+ */
+export type ServiceCallArgs<S extends string> = S extends keyof HassServiceRegistry
+    ? HassServiceCall<S>
+    : [service: S, data?: Record<string, unknown>, target?: HassEntityServiceTarget];
 
 /** `entity_types` options of the `home_assistant` plugin config */
 export interface EntityTypesConfig {
@@ -136,7 +144,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
     let paused = false;
     let resume_timer: ReturnType<typeof setTimeout>;
 
-    const callService = (service: string, data: any) => plugin._callService(service, data).catch((ex) => {
+    const callService = (service: string, data: any) => plugin.callService(service, data).catch((ex) => {
         instance.logMessage("warn", `Failed to call ${service}:`, ex);
     });
 
