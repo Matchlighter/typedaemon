@@ -13,12 +13,16 @@ const writes = () => vi.mocked(saveGeneratedTypes).mock.calls;
 const lastWrite = (): string => writes().at(-1)?.[2];
 
 /** A fake plugin shaped like `HomeAssistantPlugin` over `ha-mobx-store` (registry entries as store models) */
-function fakePlugin(state: Record<string, any> = {}) {
+function fakePlugin(state: Record<string, any> = {}, initialServices: Record<string, any> = defaultServices()) {
+    const services = { current: initialServices, listeners: new Set<(s: any) => void>() };
+    const setServices = (s: Record<string, any>) => { services.current = s; services.listeners.forEach(l => l(s)) };
     const instance = { id: "ha", hypervisor: {}, logMessage: vi.fn(), raiseIssue: vi.fn(), clearIssue: vi.fn() };
     const areas = { living_room: { area_id: "living_room", name: "Living Room", aliases: ["Lounge"], floor_id: "ground" } };
     const devices = { aqara: { id: "aqara", name: "Aqara", name_by_user: null, area_id: "living_room", label_ids: [] } };
     return {
         instance,
+        setServices,
+        services,
         plugin: {
             state: observable(state),
             entities: {
@@ -33,11 +37,29 @@ function fakePlugin(state: Record<string, any> = {}) {
             floors: { ground: { floor_id: "ground", name: "Ground", aliases: [], level: 0 } },
             labels: { climate: { label_id: "climate", name: "Climate Stuff" } },
             _synced_store: { isInitialized: true },
-            callService: vi.fn(async () => { }),
+            _callService: vi.fn(async () => { }),
+            subscribeServices: vi.fn((cb: (s: any) => void) => {
+                services.listeners.add(cb);
+                if (services.current) cb(services.current);
+                return () => services.listeners.delete(cb);
+            }),
             [HyperWrapper]: instance,
         } as any,
     };
 }
+
+const defaultServices = () => ({
+    light: {
+        turn_on: {
+            name: "Turn on", description: "Turns on a light",
+            fields: { brightness: { selector: { number: { min: 0, max: 255 } } } },
+            target: { entity: [{ domain: ["light"] }] },
+        },
+    },
+    notify: {
+        persistent_notification: { fields: { message: { required: true, selector: { text: {} } } } },
+    },
+});
 
 const defaultState = () => ({
     "sensor.humidity": { entity_id: "sensor.humidity", state: "40", attributes: { friendly_name: "LR Humidity", device_class: "humidity", unit_of_measurement: "%" } },
@@ -100,6 +122,55 @@ describe("syncEntityTypes", () => {
         expect(out).toMatch(/"climate": \{ name: "Climate Stuff" \}/);
     });
 
+    it("includes service types", async () => {
+        const out = await generated();
+        expect(out).toContain(`interface HassServiceRegistry {`);
+        expect(out).toMatch(/"light\.turn_on": \{/);
+        expect(out).toMatch(/"notify\.persistent_notification": \{/);
+    });
+
+    it("limits service types to service_domains", async () => {
+        const out = await generated({ service_domains: ["notify"] });
+        expect(out).not.toMatch(/"light\.turn_on"/);
+        expect(out).toMatch(/"notify\.persistent_notification"/);
+    });
+
+    it("omits service types when services is false", async () => {
+        const { plugin } = fakePlugin(defaultState());
+        const dispose = syncEntityTypes(plugin, { services: false });
+        await vi.advanceTimersByTimeAsync(0);
+        dispose();
+        expect(lastWrite()).not.toContain(`HassServiceRegistry`);
+        expect(plugin.subscribeServices).not.toHaveBeenCalled();
+    });
+
+    it("waits for services before the first write, and regenerates when they change", async () => {
+        const { plugin, setServices } = fakePlugin(defaultState(), null);
+        const dispose = syncEntityTypes(plugin, { min_interval: 1000 });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(writes()).toHaveLength(0);
+
+        setServices(defaultServices());
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(writes()).toHaveLength(1);
+
+        setServices({ ...defaultServices(), script: { hello: { fields: {} } } });
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(writes()).toHaveLength(2);
+        expect(lastWrite()).toMatch(/"script\.hello"/);
+
+        dispose();
+    });
+
+    it("unsubscribes from services when disposed", async () => {
+        const { plugin, services } = fakePlugin(defaultState());
+        const dispose = syncEntityTypes(plugin, {});
+        await vi.advanceTimersByTimeAsync(0);
+        expect(services.listeners.size).toBe(1);
+        dispose();
+        expect(services.listeners.size).toBe(0);
+    });
+
     it("regenerates when entities come and go, but not on state/attribute changes", async () => {
         const { plugin } = fakePlugin(defaultState());
         const dispose = syncEntityTypes(plugin, { min_interval: 1000 });
@@ -122,7 +193,7 @@ describe("syncEntityTypes", () => {
 
     it("throttles, pauses while churning, and resumes once the rate drops", async () => {
         const { plugin, instance } = fakePlugin();
-        const services = () => plugin.callService.mock.calls.map(c => c[0]);
+        const services = () => plugin._callService.mock.calls.map(c => c[0]);
         const churn = (id: string) => runInAction(() => { plugin.state[id] = { entity_id: id, attributes: {} } });
 
         const dispose = syncEntityTypes(plugin, { min_interval: 1000, rate_limit: { count: 2, window: 10_000 } });

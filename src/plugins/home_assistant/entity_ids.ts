@@ -1,6 +1,7 @@
 import { generate } from "ha-typegen/generate";
 import type { HassLabelRefLike, HassSnapshot } from "ha-typegen";
-import { reaction, untracked } from "mobx";
+import type { HassServices } from "home-assistant-js-websocket";
+import { observable, reaction, untracked } from "mobx";
 
 import { toMs, type Duration } from "../../common/duration";
 import { saveGeneratedTypes } from "../../common/generate_tsconfig";
@@ -34,6 +35,15 @@ export interface EntityTypesConfig {
 
     /** Create a Home Assistant persistent notification while generation is paused. Default `true` */
     notify?: boolean;
+
+    /**
+     * Generate service types (`HassServiceRegistry`), which type `callService`'s service name, data and target.
+     * Default `true`
+     */
+    services?: boolean;
+
+    /** Only generate types for the services of these domains (eg `["light", "notify"]`). Default: all */
+    service_domains?: string[];
 }
 
 /**
@@ -41,7 +51,7 @@ export interface EntityTypesConfig {
  * reaction over this reruns when they change; states are read untracked (except which entities exist), so state and
  * attribute changes are picked up on the next regeneration rather than triggering one.
  */
-function pluginSnapshot(plugin: HomeAssistantPlugin): HassSnapshot {
+function pluginSnapshot(plugin: HomeAssistantPlugin, services: HassServices): HassSnapshot {
     return {
         states: Object.values(plugin.state).map(s => untracked(() => ({
             entity_id: s.entity_id,
@@ -89,17 +99,17 @@ function pluginSnapshot(plugin: HomeAssistantPlugin): HassSnapshot {
             name: l.name,
             description: l.description ?? null,
         })),
-        services: {},
+        services,
     };
 }
 
-/** The `.d.ts` text for the plugin's current entities/registries */
-function generateEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypesConfig) {
-    return generate(pluginSnapshot(plugin), {
+/** The `.d.ts` text for the plugin's current entities/registries/services */
+function generateEntityTypes(plugin: HomeAssistantPlugin, services: HassServices, config: EntityTypesConfig) {
+    return generate(pluginSnapshot(plugin, services), {
         // ha-typegen matches label IDs and names, but not `id:` / `name:` refs
         labels: config.labels && resolveRegistryRefs(config.labels, labelRefEntries(plugin.labels)),
-        // Service types come with typed callService (td-whq.2)
-        services: false,
+        services: config.services ?? true,
+        serviceDomains: config.service_domains,
         // Unknown entity IDs/refs stay accepted, as they always have been in TD
         loose: true,
     });
@@ -126,7 +136,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
     let paused = false;
     let resume_timer: ReturnType<typeof setTimeout>;
 
-    const callService = (service: string, data: any) => plugin.callService(service, data).catch((ex) => {
+    const callService = (service: string, data: any) => plugin._callService(service, data).catch((ex) => {
         instance.logMessage("warn", `Failed to call ${service}:`, ex);
     });
 
@@ -166,8 +176,14 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
         }
     }
 
+    // HA's services (kept current through service_registered/service_removed); `null` until loaded
+    const services = observable.box<HassServices>(null, { deep: false });
+    const with_services = config.services ?? true;
+    const unsubscribeServices = with_services ? plugin.subscribeServices(s => services.set(s)) : null;
+    const servicesReady = () => !with_services || !!services.get();
+
     const dispose = reaction(
-        () => plugin._synced_store.isInitialized ? generateEntityTypes(plugin, config) : null,
+        () => plugin._synced_store.isInitialized && servicesReady() ? generateEntityTypes(plugin, services.get() ?? {}, config) : null,
         (text) => {
             if (!text) return;
             counter.record();
@@ -179,6 +195,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
 
     return () => {
         dispose();
+        unsubscribeServices?.();
         clearTimeout(resume_timer);
     };
 }

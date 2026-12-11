@@ -11,7 +11,7 @@ import { _entitySubApi } from "./api_entities";
 import { TDDevice } from "./entity_api";
 import { EventDataFilter, matchEventData } from "./event_filter";
 import { domain_entities } from "./entity_api/domains";
-import type { HassEntityIdLike, HassEntityRecord } from "./entity_ids";
+import type { HassEntityIdLike, HassEntityRecord, HassServiceCall, HassServiceNameLike } from "./entity_ids";
 import { EntityClassOptions } from "./entity_api/domains/base";
 import { toStoreSearch, type HassEntitySearch } from "./entity_search";
 import { HomeAssistantPlugin } from "./plugin";
@@ -95,8 +95,8 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
      * Call a Home Assistant action (service): `ha.callService("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })`.
      * Resolves once HA has handled the call.
      */
-    function callService(...params: Parameters<HomeAssistantPlugin['callService']>) {
-        return _plugin().callService(...params);
+    function callService<S extends HassServiceNameLike>(...params: HassServiceCall<S>) {
+        return _plugin().callService<S>(...params);
     }
 
     /** Turn a `switch`, `light`, `fan` (or other `homeassistant.*` domain) entity off if it is on, else on */
@@ -116,7 +116,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             service = 'turn_off';
         }
 
-        return await callService(`${domain}.${service}`, { entity_id: ent.entity_id })
+        return await _plugin()._callService(`${domain}.${service}`, { entity_id: ent.entity_id })
     }
 
     // async function findRelatedDevices(entity: HassEntity) {

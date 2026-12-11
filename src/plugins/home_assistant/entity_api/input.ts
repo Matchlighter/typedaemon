@@ -126,7 +126,7 @@ class InputEntity<T> extends TDEntity<T> {
         }
 
         // Set: {"type":"call_service","domain":"input_number","service":"set_value","service_data":{"value":50,"entity_id":"input_number.test"},"id":69}
-        this.plugin.callService(service, service_params).catch(console.error)
+        this.plugin._callService(service, service_params).catch(console.error)
     }
 
     /** @internal */
