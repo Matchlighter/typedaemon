@@ -1,0 +1,21 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "../src/index.ts"
+  ],
+  "tsconfig": "../tsconfig.json",
+  "out": "./api",
+  "plugin": [
+    "typedoc-plugin-markdown",
+    "typedoc-vitepress-theme"
+  ],
+  "docsRoot": ".",
+  "readme": "./.vitepress/api-intro.md",
+  "name": "typedaemon",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "hideGenerator": true,
+  "sourceLinkTemplate": "https://github.com/Matchlighter/typedaemon/blob/{gitRevision}/{path}#L{line}",
+  "mergeReadme": true,
+  "router": "kind"
+}
