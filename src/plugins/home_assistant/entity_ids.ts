@@ -9,7 +9,6 @@ import { SlidingWindowCounter } from "../../common/rate_window";
 import { HyperWrapper } from "../../hypervisor/managed_apps";
 
 import type { HomeAssistantPlugin } from "./plugin";
-import { labelRefIndex } from "./refs";
 
 // Entity/area/floor/label/service types live in ha-typegen; the generated `.d.ts` augments its registries
 export type * from "ha-typegen";
@@ -130,8 +129,7 @@ function pluginSnapshot(plugin: HomeAssistantPlugin, services: HassServices): Ha
 /** The `.d.ts` text for the plugin's current entities/registries/services */
 function generateEntityTypes(plugin: HomeAssistantPlugin, services: HassServices, config: ResolvedEntityTypesConfig) {
     return generate(pluginSnapshot(plugin, services), {
-        // ha-typegen matches label IDs and names, but not `id:` / `name:` refs
-        labels: config.labels && labelRefIndex(plugin.labels).resolveAll(config.labels),
+        labels: config.labels,
         services: config.services,
         serviceDomains: config.service_domains,
         // Unknown entity IDs/refs stay accepted, as they always have been in TD

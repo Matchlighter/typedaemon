@@ -1,8 +1,8 @@
 import type { SearchParameter } from "@matchlighter/ha-mobx-store/search";
-import type { HassAreaRefLike, HassLabelRefLike } from "ha-typegen";
+import type { HassAreaRefLike, HassLabelRefLike, RegistryRefIndex } from "ha-typegen";
 
 import type { HomeAssistantPlugin } from "./plugin";
-import { areaRefIndex, labelRefIndex, type RegistryRefIndex } from "./refs";
+import { areaRefIndex, labelRefIndex } from "./refs";
 
 type StoreSearchObject = Exclude<SearchParameter, string | Function>;
 /** What the store matches besides names: its models, regexes, predicates */
