@@ -1,0 +1,4 @@
+# HA 2026.10.4 (>= hacs.json minimum 2025.4.0); needs Python >= 3.14
+pytest-homeassistant-custom-component==0.13.375
+PyTurboJPEG
+respx

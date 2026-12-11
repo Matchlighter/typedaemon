@@ -75,3 +75,25 @@ jobs:
         env:
           # AppSchedulesTab.test.tsx asserts local-time output and was written in UTC-6 (MDT on its fixed date)
           TZ: America/Denver
+
+  companion:
+    name: Companion integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # pytest-homeassistant-custom-component pins HA (see requirements.txt); the pinned release needs Python 3.14
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: test/companion/requirements.txt
+
+      - run: pip install -r test/companion/requirements.txt
+
+      - name: Tests
+        run: pytest
+        working-directory: test/companion
