@@ -127,6 +127,8 @@ export default class MyApp extends Application<{ some_option: string }> {
 // Advanced: Multiple HA instances or non-default plugin configuration:
 // Each plugin (HA, MQTT) has a default id in the config file. The plugin APIs exported from @td (eg ha, mqtt) use the default config.
 // If you have multiple configs (or for some reason can't use the default naming), the default plugin API exports will not work. Instead,
-// you'll need to use `get_plugin("plugin_id")`
-const ha2 = get_plugin<typeof ha>("home_assistant2");
-const ha3 = get_plugin<typeof ha>(current.config['home_asistant_plugin_id']);
+// you'll need to use `get_plugin("plugin_id")`. (Wrapped in a function here because this config has no such plugins; `get_plugin` throws for unknown ids)
+function multiple_instances_example() {
+    const ha2 = get_plugin<typeof ha>("home_assistant2");
+    const ha3 = get_plugin<typeof ha>(current.config['home_asistant_plugin_id']);
+}

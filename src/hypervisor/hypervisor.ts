@@ -309,6 +309,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         this._state = 'shutting_down';
 
         await this.controlServer?.dispose();
+        await this.dashboardRestart;
         await this.dashboardListener?.dispose();
 
         // Shutdown apps
@@ -439,7 +440,22 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         return persistenceFile(this.defaultAppOperatingDirectory(id));
     }
 
+    /** The latest dashboard restart (after a `dashboard` config change); settled when none is in progress */
+    private dashboardRestart: Promise<void> = Promise.resolve();
+
     private async startDashboard() {
+        await this.listenDashboard();
+        this.watchConfigEntry("dashboard", () => {
+            this.dashboardRestart = this.dashboardRestart.then(async () => {
+                if (this.state == 'shutting_down') return;
+                await this.dashboardListener?.dispose();
+                this.dashboardListener = undefined;
+                await this.listenDashboard();
+            });
+        });
+    }
+
+    private async listenDashboard() {
         const { port, token } = this.currentConfig.dashboard ?? {};
         try {
             this.dashboardListener = await startDashboardListener(this, { port, token });

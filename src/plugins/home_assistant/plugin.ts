@@ -35,6 +35,7 @@ import { HomeAssistantApi, homeAssistantApi } from './api';
 import { EntityTypesConfig, HassEntityServiceTarget, syncEntityTypes } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
+import { SUPERVISOR_HA_URL, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore } from './entity_api/store';
 
@@ -281,7 +282,7 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         if (this._connectionState !== 'connected' || !this._synced_store) return undefined;
         return [{ label: 'WebSocket', value: `subscribed · ${Object.keys(this.entities ?? {}).length} entities` }];
     }
-    get connectionTarget() { return this.config.url || ('SUPERVISOR_TOKEN' in process.env ? "http://supervisor/core" : undefined) }
+    get connectionTarget() { return this.config.url || ('SUPERVISOR_TOKEN' in process.env ? SUPERVISOR_HA_URL : undefined) }
 
     private _haBaseUrl: string | undefined;
     /** Where a browser can open HA (see `pickHaBaseUrl`); known once connected, refreshed on every reconnect */
@@ -318,13 +319,7 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
 
     private async connect() {
         while (true) {
-            let url = this.config.url;
-            let access_token = this.config.access_token;
-
-            if ('SUPERVISOR_TOKEN' in process.env) {
-                url ||= "http://supervisor/core"
-                access_token ||= process.env['SUPERVISOR_TOKEN']
-            }
+            const { url, access_token } = resolveHaConnection(this.config);
 
             try {
                 const ha = await createConnection({
@@ -391,7 +386,8 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
     configuration_updated(new_config: HomeAssistantPluginConfig, old_config: HomeAssistantPluginConfig) {
         if (this._synced_store) this.startEntityTypes();
         if (this._ha_api) {
-            this._ha_api.options.auth = createLongLivedTokenAuth(this.config.url, this.config.access_token);
+            const { url, access_token } = resolveHaConnection(this.config);
+            this._ha_api.options.auth = createLongLivedTokenAuth(url, access_token);
             this._ha_api.reconnect();
         }
     }

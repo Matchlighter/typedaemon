@@ -21,6 +21,7 @@ import { ScriptRegistry } from '../runtime/script/registry';
 import { getOrMakeMapEntry } from '../util';
 import { AppConfiguration } from "./config_app";
 import { persistenceFile } from './app_paths';
+import type { PluginInstance } from './plugin_instance';
 import { DestroyerStore } from './destroyer';
 import { logTap } from './log_tap';
 import { BaseInstance, InstanceLogConfig } from './managed_apps';
@@ -479,18 +480,18 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
         if (err instanceof PluginNotStartedError) {
             this.logClientMessage("warn", `Tried to use a plugin (${err.plugin_id}) that hasn't started yet. Will retry app startup later`)
 
-            const plh = this.hypervisor.getPlugin(err.plugin_id);
-            const handler = (state: AppLifecycle) => {
-                if (state == "started") {
-                    plh.off("lifecycle", handler);
+            // Watch by id, not the current instance: a plugin config change replaces the instance, and only the new one starts
+            const handler = (plugin: PluginInstance, state: AppLifecycle) => {
+                if (plugin.id == err.plugin_id && state == "started") {
+                    this.hypervisor.off("plugin_lifecycle", handler);
                     this.namespace.reinitializeInstance(this, 'plugin_started');
                 }
             }
 
-            plh.on("lifecycle", handler);
+            this.hypervisor.on("plugin_lifecycle", handler);
 
             this.cleanups.append(() => {
-                plh.off("lifecycle", handler);
+                this.hypervisor.off("plugin_lifecycle", handler);
             }, { tags: ["watcher"] })
 
             err[MessagingHandled] = true;
