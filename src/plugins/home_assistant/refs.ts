@@ -1,5 +1,7 @@
 // Runtime resolution of ha-typegen's area/floor/label refs (`HassAreaRef`, `HassLabelRefLike`, ...), which are typed
 // there but resolved by each consumer against its own registries.
+import type { HAArea } from "@matchlighter/ha-mobx-store/model/area";
+import type { HALabel } from "@matchlighter/ha-mobx-store/model/label";
 
 /** A registry entry as a ref can name it */
 export interface RegistryRefEntry {
@@ -8,44 +10,67 @@ export interface RegistryRefEntry {
     aliases?: readonly string[];
 }
 
-/**
- * IDs of the entries `ref` names, per ha-typegen's `HassRegistryRef`: `id:<id>` = that entry; `name:<name>` = entries
- * with that name or alias; bare = the entry with that ID, else entries with that name, else with that alias. Empty if
- * it names none.
- */
-export function resolveRegistryRef(ref: string, entries: Iterable<RegistryRefEntry>): string[] {
-    const all = [...entries];
-    const ids = (match: (e: RegistryRefEntry) => boolean) => all.filter(match).map(e => e.id);
-    const byName = (name: string) => ids(e => e.name === name);
-    const byAlias = (name: string) => ids(e => e.aliases?.includes(name) ?? false);
+/** Registry entries indexed by ID, name and alias, to resolve refs against */
+export class RegistryRefIndex {
+    private readonly names = new Map<string, string>();
+    private readonly byName = new Map<string, string[]>();
+    private readonly byAlias = new Map<string, string[]>();
 
-    if (ref.startsWith("id:")) return ids(e => e.id === ref.slice(3));
-    if (ref.startsWith("name:")) {
-        const name = ref.slice(5);
-        return [...new Set([...byName(name), ...byAlias(name)])];
+    constructor(entries: Iterable<RegistryRefEntry>) {
+        const add = (map: Map<string, string[]>, key: string, id: string) => {
+            const ids = map.get(key);
+            if (ids) ids.push(id); else map.set(key, [id]);
+        };
+        for (const e of entries) {
+            this.names.set(e.id, e.name);
+            add(this.byName, e.name, e.id);
+            for (const alias of e.aliases ?? []) add(this.byAlias, alias, e.id);
+        }
     }
 
-    const byId = ids(e => e.id === ref);
-    if (byId.length) return byId;
-    const named = byName(ref);
-    return named.length ? named : byAlias(ref);
+    /**
+     * IDs of the entries `ref` names, per ha-typegen's `HassRegistryRef`: `id:<id>` = that entry; `name:<name>` =
+     * entries with that name or alias; bare = the entry with that ID, else entries with that name, else with that
+     * alias. Empty if it names none.
+     */
+    resolve(ref: string): string[] {
+        const byId = (id: string) => this.names.has(id) ? [id] : [];
+        const byName = (name: string) => this.byName.get(name) ?? [];
+        const byAlias = (name: string) => this.byAlias.get(name) ?? [];
+
+        if (ref.startsWith("id:")) return byId(ref.slice(3));
+        if (ref.startsWith("name:")) {
+            const name = ref.slice(5);
+            return [...new Set([...byName(name), ...byAlias(name)])];
+        }
+
+        const id = byId(ref);
+        if (id.length) return id;
+        const named = byName(ref);
+        return named.length ? [...named] : [...byAlias(ref)];
+    }
+
+    /**
+     * {@link resolve} over several refs, deduped. A ref naming no entry is kept verbatim, so a filter over the result
+     * still matches nothing for it (rather than an empty filter matching everything).
+     */
+    resolveAll(refs: Iterable<string>): string[] {
+        return [...new Set([...refs].flatMap(ref => {
+            const ids = this.resolve(ref);
+            return ids.length ? ids : [ref];
+        }))];
+    }
+
+    /** Name of the entry with ID `id` */
+    nameOf(id: string): string | undefined {
+        return this.names.get(id);
+    }
 }
 
-/**
- * {@link resolveRegistryRef} over several refs, deduped. A ref naming no entry is kept verbatim, so a filter over the
- * result still matches nothing for it (rather than an empty filter matching everything).
- */
-export function resolveRegistryRefs(refs: Iterable<string>, entries: Iterable<RegistryRefEntry>): string[] {
-    const all = [...entries];
-    return [...new Set([...refs].flatMap(ref => {
-        const ids = resolveRegistryRef(ref, all);
-        return ids.length ? ids : [ref];
-    }))];
-}
+/** Ref index of the plugin's (ha-mobx-store) areas */
+export const areaRefIndex = (areas: Record<string, Pick<HAArea, "area_id" | "name" | "aliases">>) =>
+    new RegistryRefIndex(Object.values(areas).map(a => ({ id: a.area_id, name: a.name, aliases: a.aliases })));
 
-/** Registry entries of the plugin's (ha-mobx-store) area/floor/label models, for ref resolution */
-export const areaRefEntries = (areas: Record<string, { area_id: string; name: string; aliases?: readonly string[] }>) =>
-    Object.values(areas).map((a): RegistryRefEntry => ({ id: a.area_id, name: a.name, aliases: a.aliases }));
-
-export const labelRefEntries = (labels: Record<string, { label_id: string; name: string }>) =>
-    Object.values(labels).map((l): RegistryRefEntry => ({ id: l.label_id, name: l.name }));
+/** Ref index of the plugin's (ha-mobx-store) labels */
+export const labelRefIndex = (labels: Record<string, Pick<HALabel, "label_id" | "name">>) =>
+    new RegistryRefIndex(Object.values(labels).map(l => ({ id: l.label_id, name: l.name })));

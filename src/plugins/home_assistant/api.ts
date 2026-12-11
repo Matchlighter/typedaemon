@@ -342,7 +342,8 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
          * Current state of every entity, by entity id. MobX-observable: reading it in a derivation (`@computed`, `when()`,
          * `wait()`, ...) re-runs it when the state changes
          */
-        // The store is keyed by entity ID; asserted, as a `Record<string, V>` doesn't prove the generated IDs are present
+        // states/entities: keyed by entity ID. Asserted, as the store's `Record<string, V>` lacks the generated IDs as
+        // required keys, so isn't assignable to HassEntityRecord (TS can't know they're present)
         get states() { return _plugin().state as HassEntityRecord<HomeAssistantPlugin["state"][string]> },
 
         /** Entity registry entries, by entity id. Observable */

@@ -2,11 +2,13 @@ import type { SearchParameter } from "@matchlighter/ha-mobx-store/search";
 import type { HassAreaRefLike, HassLabelRefLike } from "ha-typegen";
 
 import type { HomeAssistantPlugin } from "./plugin";
-import { areaRefEntries, labelRefEntries, resolveRegistryRefs, type RegistryRefEntry } from "./refs";
+import { areaRefIndex, labelRefIndex, type RegistryRefIndex } from "./refs";
 
 type StoreSearchObject = Exclude<SearchParameter, string | Function>;
 /** What the store matches besides names: its models, regexes, predicates */
 type NonName<T> = Exclude<T, string | string[]>;
+type NonNameArea = NonName<StoreSearchObject["area"]>;
+type NonNameLabel = NonName<NonNullable<StoreSearchObject["labels"]>[number]>;
 
 /**
  * Criteria for `ha.searchEntities`: a pattern string (`"light.*[area=Kitchen][night]"`), a predicate, or an object whose
@@ -16,22 +18,23 @@ type NonName<T> = Exclude<T, string | string[]>;
 export type HassEntitySearch =
     | Exclude<SearchParameter, StoreSearchObject>
     | Omit<StoreSearchObject, "area" | "labels"> & {
-        area?: HassAreaRefLike | HassAreaRefLike[] | NonName<StoreSearchObject["area"]>;
+        area?: HassAreaRefLike | HassAreaRefLike[] | NonNameArea;
         /** Each entry must match one of the entity's labels */
-        labels?: (HassLabelRefLike | HassLabelRefLike[] | NonName<NonNullable<StoreSearchObject["labels"]>[number]>)[];
+        labels?: (HassLabelRefLike | HassLabelRefLike[] | NonNameLabel)[];
     };
 
-/** Names of the entries refs name (the store matches areas/labels by name); refs naming none are kept verbatim */
-function refNames(refs: string[], entries: RegistryRefEntry[]) {
-    const names = new Map(entries.map(e => [e.id, e.name]));
-    return resolveRegistryRefs(refs, entries).map(id => names.get(id) ?? id);
-}
+type Refs = string | string[];
+const isRefs = (value: unknown): value is Refs =>
+    typeof value == "string" || (Array.isArray(value) && value.every(v => typeof v == "string"));
 
-/** A string or string[] search value as the names its refs resolve to; other values unchanged */
-function resolveRefValue<T>(value: T, entries: () => RegistryRefEntry[]) {
-    const isRefs = typeof value == "string" || (Array.isArray(value) && value.every(v => typeof v == "string"));
-    if (!isRefs) return value;
-    const names = refNames([value].flat() as string[], entries());
+/**
+ * A string or string[] search value as the names its refs resolve to (the store matches areas/labels by name; refs
+ * naming none are kept verbatim); other values unchanged
+ */
+function resolveRefValue<V>(value: V | Refs, index: () => RegistryRefIndex): V | Refs {
+    if (!isRefs(value)) return value;
+    const idx = index();
+    const names = idx.resolveAll(typeof value == "string" ? [value] : value).map(id => idx.nameOf(id) ?? id);
     return typeof value == "string" && names.length == 1 ? names[0] : names;
 }
 
@@ -39,12 +42,10 @@ function resolveRefValue<T>(value: T, entries: () => RegistryRefEntry[]) {
 export function toStoreSearch(plugin: HomeAssistantPlugin, criteria: HassEntitySearch): SearchParameter {
     if (typeof criteria != "object" || criteria == null) return criteria;
 
-    const resolved = { ...criteria } as StoreSearchObject;
-    if (criteria.area !== undefined) {
-        resolved.area = resolveRefValue(criteria.area, () => areaRefEntries(plugin.areas)) as StoreSearchObject["area"];
-    }
-    if (criteria.labels) {
-        resolved.labels = criteria.labels.map(l => resolveRefValue(l, () => labelRefEntries(plugin.labels)));
-    }
-    return resolved;
+    const { area, labels, ...rest } = criteria;
+    return {
+        ...rest,
+        ...(area !== undefined && { area: resolveRefValue<NonNameArea>(area, () => areaRefIndex(plugin.areas)) }),
+        ...(labels && { labels: labels.map(l => resolveRefValue<NonNameLabel>(l, () => labelRefIndex(plugin.labels))) }),
+    };
 }
