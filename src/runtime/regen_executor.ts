@@ -1,3 +1,4 @@
+import { isThenable } from "../common/util";
 import { ResumablePromise } from "./resumable";
 import { PromiseCancelled } from "./resumable/resumable_promise";
 
@@ -142,7 +143,7 @@ export class Executor<T> {
     }
 
     invoke_promise(awaitable: PromiseLike<any>) {
-        if (typeof awaitable != 'object' || !("then" in awaitable)) awaitable = Promise.resolve(awaitable);
+        if (!isThenable(awaitable)) awaitable = Promise.resolve(awaitable);
 
         this.pending_promise = awaitable;
 

@@ -8,13 +8,23 @@ import { setAutocleaner } from "./auto_cleaning";
 import { EntityOptions, TDEntity } from "./base";
 import { EntityStore } from "./store";
 
+/** Options shared by every `ha.input.*` helper */
+export interface HelperOptions extends EntityOptions {
+    /**
+     * By default (or `false`), TypeDaemon links the helper if it exists, or creates it, and then updates its settings to these options.
+     * `true` only links an existing helper: it is never created or changed (a warning is logged if it is missing), and
+     * it is not auto-cleaned.
+     */
+    existing?: boolean;
+}
+
 /**
  * Options of the `ha.input.*` helpers (`input_number`, `input_text`, ...). Other keys are passed to HA's helper settings.
  *
  * The helper's id is the decorated property's name, or `id`: the entity is `<domain>.<id>`. Helper ids are global in HA,
  * not per app: two apps using the same id share the helper.
  */
-export interface InputOptions<T> extends EntityOptions {
+export interface InputOptions<T> extends HelperOptions {
     /** Initial value when HA creates the helper */
     initial?: T;
 
@@ -22,13 +32,6 @@ export interface InputOptions<T> extends EntityOptions {
 
     /** Whether the state of the property should update immediately, or if it should wait for HA to confirm the updated value */
     optimistic?: boolean;
-
-    /**
-     * By default (or `false`), TypeDaemon links the helper if it exists, or creates it, and then updates its settings to these options.
-     * `true` only links an existing helper: it is never created or changed (a warning is logged if it is missing), and
-     * it is not auto-cleaned.
-     */
-    existing?: boolean;
 
     /** @internal */
     domain?: string;
@@ -195,14 +198,7 @@ class InputEntity<T> extends TDEntity<T> {
 }
 
 /** Options of `ha.input.button` */
-export interface ButtonOptions extends EntityOptions {
-    /**
-     * By default (or `false`), TypeDaemon links the helper if it exists, or creates it, and then updates its settings to these options.
-     * `true` only links an existing helper: it is never created or changed (a warning is logged if it is missing), and
-     * it is not auto-cleaned.
-     */
-    existing?: boolean;
-}
+export interface ButtonOptions extends HelperOptions { }
 
 /** An `input_button` helper. `on_pressed` is called when it is pressed */
 class InputButton extends InputEntity<never> {

@@ -1,3 +1,4 @@
+import { isThenable } from "../../common/util";
 import { ENTITY_STATE_KEY_PREFIX } from "./storage_keys";
 
 import {
@@ -35,7 +36,7 @@ import { HomeAssistantApi, homeAssistantApi } from './api';
 import { EntityTypesConfig, HassEntityServiceTarget, syncEntityTypes } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
-import { SUPERVISOR_HA_URL, resolveHaConnection } from './connection';
+import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore } from './entity_api/store';
 
@@ -68,9 +69,9 @@ export class SubCountingConnection extends Connection {
         const wrapper = (...args: any[]) => {
             for (let h of counter.callbacks) {
                 try {
-                    const result = h(...args) as any;
-                    if (result && "then" in result) {
-                        result.catch(handle_client_error);
+                    const result = h(...args) as unknown;
+                    if (isThenable(result)) {
+                        Promise.resolve(result).catch(handle_client_error);
                     }
                 } catch (ex) {
                     handle_client_error(ex);
@@ -282,7 +283,7 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         if (this._connectionState !== 'connected' || !this._synced_store) return undefined;
         return [{ label: 'WebSocket', value: `subscribed · ${Object.keys(this.entities ?? {}).length} entities` }];
     }
-    get connectionTarget() { return this.config.url || ('SUPERVISOR_TOKEN' in process.env ? SUPERVISOR_HA_URL : undefined) }
+    get connectionTarget() { return partialHaConnection(this.config).url }
 
     private _haBaseUrl: string | undefined;
     /** Where a browser can open HA (see `pickHaBaseUrl`); known once connected, refreshed on every reconnect */
