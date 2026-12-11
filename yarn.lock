@@ -2897,9 +2897,12 @@ ha-mobx-store@^0.5.6:
     "@matchlighter/common_library" "^1.6.14"
     home-assistant-types "^2025.1.11"
 
-"ha-typegen@link:../ha-typegen":
-  version "0.0.0"
-  uid ""
+ha-typegen@^0.1.2:
+  version "0.1.3"
+  resolved "https://registry.yarnpkg.com/ha-typegen/-/ha-typegen-0.1.3.tgz#280acb969de5c3dc15e3a54da0dcd78c0ef9cad6"
+  integrity sha512-5RKLfQKnDtn6uBzB/w3PEwgm26u0DsSArIWQqKAnToNA9tu78eesOylE9h14gvNCj5DXeUEaSahG2YwAPjP21A==
+  dependencies:
+    home-assistant-js-websocket "^9.5.0"
 
 has-flag@^3.0.0:
   version "3.0.0"
