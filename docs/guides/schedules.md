@@ -1,6 +1,6 @@
 # Schedules & timers
 
-The [`schedule`](/api/modules/schedule) module runs code at set times. [`sleep`](/api/functions/sleep) and [`wait`](/api/functions/wait) pause inside async code, and [`nowIsBetween`](/api/functions/schedule.nowIsBetween) checks time windows.
+The [`schedule`](/api/modules/_td.schedule) module runs code at set times. [`sleep`](/api/functions/_td.sleep) and [`wait`](/api/functions/_td.wait) pause inside async code, and [`nowIsBetween`](/api/functions/_td.schedule.nowIsBetween) checks time windows.
 
 ```ts
 import { Application, ha, lifecycle, schedule, nowIsBetween, parseTimeOfDay } from "@td";
@@ -27,7 +27,7 @@ export default class Routines extends Application {
 
 ## Schedule formats
 
-[`schedule.schedule`](/api/variables/schedule.schedule) accepts a time-of-day format, a cron expression or a `Date` (which runs once). Some time-of-day examples:
+[`schedule.schedule`](/api/variables/_td.schedule.schedule) accepts a time-of-day format, a cron expression or a `Date` (which runs once). Some time-of-day examples:
 
 | Schedule | Runs |
 | --- | --- |
@@ -45,7 +45,7 @@ Duration strings like `"5m"` are rejected because they are ambiguous here. Use `
 
 ### Timezone and location
 
-`schedule.schedule` uses Home Assistant's timezone and location by default. The other helpers on this page (`run_at`, `wait`, `nowIsBetween`, `parseTimeOfDay`) use `location` from the TypeDaemon config unless you pass options. Set `location.timezone`, `latitude` and `longitude` in the config so both agree. Most of these functions take `{ timezone, sun }` options to override this per call. If no timezone can be found, TypeDaemon guesses one and logs a warning.
+Times and sun positions use Home Assistant's timezone and location by default, or `location` from the TypeDaemon config when there is no `home_assistant` plugin. `parseTimeOfDay` and `nowIsBetween` also use `location.timezone` from the config to decide which day is today. Set `location.timezone`, `latitude` and `longitude` in the config to match Home Assistant so both agree. Most of these functions take `{ timezone, sun }` options to override this per call. If no timezone can be found, TypeDaemon guesses one and logs a warning.
 
 ## One-off and repeating timers
 
@@ -61,9 +61,9 @@ started() {
 }
 ```
 
-- [`run_in(duration)`](/api/functions/schedule.run_in) runs once after a duration such as `"90s"`, `"10m"` or `"1h30m"`.
-- [`run_at(time)`](/api/functions/schedule.run_at) runs once at the next occurrence of a time.
-- [`run_every(duration)`](/api/functions/schedule.run_every) repeats. The next run is scheduled when the previous one finishes, so runs drift by however long the callback takes.
+- [`run_in(duration)`](/api/functions/_td.schedule.run_in) runs once after a duration such as `"90s"`, `"10m"` or `"1h30m"`.
+- [`run_at(time)`](/api/functions/_td.schedule.run_at) runs once at the next occurrence of a time.
+- [`run_every(duration)`](/api/functions/_td.schedule.run_every) repeats. The next run is scheduled when the previous one finishes, so runs drift by however long the callback takes.
 
 Timers and schedules belong to the app. They are cancelled when it stops, and they show up on the app's **Schedules** tab in the [dashboard](./dashboard) with their next run time.
 
@@ -84,7 +84,7 @@ Every TypeDaemon option that takes a length of time (`wait`'s `for`/`timeout`, `
 
 ## Sleeping and waiting
 
-In async code, [`sleep(ms)`](/api/functions/sleep) and [`sleep_until(date)`](/api/functions/sleep_until) pause for a while. [`wait`](/api/functions/wait) is more flexible. It takes:
+In async code, [`sleep(ms)`](/api/functions/_td.sleep) and [`sleep_until(date)`](/api/functions/_td.sleep_until) pause for a while. [`wait`](/api/functions/_td.wait) is more flexible. It takes:
 
 - milliseconds: `wait(30_000)`
 - a duration: `wait("5m")`
@@ -111,7 +111,7 @@ All of these return resumable promises. Inside a `@resumable` method they are sa
 
 ## Time windows
 
-[`nowIsBetween(start, end)`](/api/functions/schedule.nowIsBetween) checks whether the current time falls within a window. The bounds use the same time-of-day format, including sun times. If `end` is earlier than `start`, the window wraps past midnight.
+[`nowIsBetween(start, end)`](/api/functions/_td.schedule.nowIsBetween) checks whether the current time falls within a window. The bounds use the same time-of-day format, including sun times. If `end` is earlier than `start`, the window wraps past midnight.
 
 It is MobX-aware: inside a derivation it triggers a re-run when the window opens or closes. That makes it work in entity getters and [`when`](./home-assistant#when) conditions:
 
@@ -123,4 +123,4 @@ get quiet_hours() {
 }
 ```
 
-[`parseTimeOfDay("sunset")`](/api/functions/schedule.parseTimeOfDay) returns when a time of day falls today.
+[`parseTimeOfDay("sunset")`](/api/functions/_td.schedule.parseTimeOfDay) returns when a time of day falls today.

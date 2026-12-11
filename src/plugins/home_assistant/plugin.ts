@@ -122,10 +122,15 @@ const createConnection: typeof _createConnection = async (...args) => {
     return conn;
 }
 
+/** Config of a `home_assistant` plugin */
 export interface HomeAssistantPluginConfig {
+    /** Selects the Home Assistant plugin */
     type: "home_assistant";
-    url: string;
-    access_token: string;
+    /** Home Assistant's URL, eg `http://homeassistant.local:8123`. Optional under the Supervisor (add-on), which provides it */
+    url?: string;
+    /** A long-lived access token. Optional under the Supervisor (add-on), which provides one */
+    access_token?: string;
+    /** Id of the MQTT plugin used for HA MQTT discovery (`ha.mqtt`). Default `mqtt` */
     mqtt_plugin?: string;
 
     /**

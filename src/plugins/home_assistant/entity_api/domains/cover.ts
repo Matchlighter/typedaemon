@@ -1,6 +1,7 @@
 import { action, observable } from "mobx";
 import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload } from "./base";
 
+/** State of a `cover` */
 export type CoverState = "open" | "opening" | "closed" | "closing" | "stopped";
 
 export interface CoverOptions extends EntityOptionsCommon, EntityOptionsCommonW {
@@ -51,6 +52,7 @@ const PAYLOAD_STOP_TILT = "stop";
  * `position` and `tilt` are published as fields of the JSON state payload, in the raw `position_*`/`tilt_*` ranges.
  */
 export class TDCover extends EntityClass<CoverState, CoverServices, CoverOptions> {
+    /** The HA domain */
     static domain = "cover";
 
     static { this._defaultAutocleaner(); }

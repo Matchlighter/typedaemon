@@ -16,7 +16,7 @@ The app threw while loading or starting. The error on its page usually says why:
 
 ### `Plugin 'home_assistant' not started` or `No such plugin`
 
-The app used `ha`, `mqtt` or `http` but that plugin isn't configured, or it hasn't connected yet. Check the **Plugins** page. The default exports need plugins with the ids `home_assistant`, `mqtt` and `http`; use [`get_plugin`](/api/functions/get_plugin) for other ids.
+The app used `ha`, `mqtt` or `http` but that plugin isn't configured, or it hasn't connected yet. Check the **Plugins** page. The default exports need plugins with the ids `home_assistant`, `mqtt` and `http`; use [`get_plugin`](/api/functions/_td.get_plugin) for other ids.
 
 ### `Synchronous API 'readFileSync' blocks the event loop...`
 

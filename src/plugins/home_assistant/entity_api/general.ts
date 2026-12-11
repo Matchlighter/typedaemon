@@ -16,8 +16,11 @@ const resolveUUID = (uuid: string, ent: TDAbstractEntity<any>) => {
     return `td-${ent['application'].uuid}-${ent.entity_kind}-${uuid}`
 }
 
+/** Options common to the `ha.entity.*` entities */
 export interface TDAbstractEntityOptions {
+    /** The HA device the entity belongs to. Default: the app's device (`ha.application_device`) */
     device?: TDDevice,
+    /** Display name in HA. Default: the entity's id */
     name?: string,
 
     /**
@@ -27,9 +30,14 @@ export interface TDAbstractEntityOptions {
      */
     object_id?: string;
 
+    /** @internal */
     domain?: string;
 }
 
+/**
+ * Base of the `ha.entity.*` entities, which TypeDaemon creates in HA through MQTT discovery (so the HA plugin needs an
+ * MQTT plugin). The entity's unique id is `td-<app uuid>-<domain>-<id>`; an `id` starting with `/` or `uuid:` is used as is.
+ */
 abstract class TDAbstractEntity<T> extends TDEntity<T> {
     constructor(id: string, options?: TDAbstractEntityOptions) {
         super();
@@ -46,6 +54,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     protected readonly options?: Readonly<TDAbstractEntityOptions>;
 
+    /** @internal */
     static _defaultAutocleaner() {
         setAutocleaner(this, {
             key: `td_abstract_entity-${(this as any).entity_kind || (this as any).domain}`,
@@ -93,9 +102,11 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return {}
     }
 
+    /** Display name in HA, from the `name` option */
     readonly name: string;
     protected readonly device: Readonly<TDDevice>;
 
+    /** The HA domain (`sensor`, `switch`, ...) */
     get domain() {
         return this.options?.domain || (this.constructor as any).domain;
     }
@@ -114,19 +125,24 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return this.name || this._uuid; // TODO humanize(_uuid)?
     }
 
+    /** Show the entity as available in HA (it is when registered) */
     async markAvailable() {
         this.mqttConn.publish(`${this.mqtt_topic}/status`, "online", {
             retain: true,
         });
     }
 
+    /** Show the entity as unavailable in HA */
     async markUnavailable() {
         this.mqttConn.publish(`${this.mqtt_topic}/status`, "offline", {
             retain: true,
         });
     }
 
-    /** Completely remove the entity from HA */
+    /**
+     * Completely remove the entity from HA
+     * @internal
+     */
     async _destroy() {
         const conn = this.mqttConn;
 
@@ -146,7 +162,10 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         }
     }
 
-    /** Mark the entity as unavailable in HA and remove any listeners. Called automatically when the app shuts down. */
+    /**
+     * Mark the entity as unavailable in HA and remove any listeners. Called automatically when the app shuts down.
+     * @internal
+     */
     async _unlink() {
         this.markUnavailable();
     }
@@ -180,10 +199,12 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return `${this._bound_store.mqtt_application_topic}/entities/${this.uuid}`;
     }
 
+    /** MQTT topic the entity's state is published to */
     get mqtt_state_topic() {
         return `${this.mqtt_topic}/stat`;
     }
 
+    /** MQTT topic HA sends the entity's primary commands to */
     get mqtt_command_topic() {
         return `${this.mqtt_topic}/cmd`;
     }
@@ -228,6 +249,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return dd;
     }
 
+    /** Send the entity's config to HA again (eg after changing options) */
     async reconfigure() {
         const mqtt = this._bound_store.mqttApi();
         const dd = this.discovery_data();

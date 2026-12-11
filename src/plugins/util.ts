@@ -72,21 +72,25 @@ export function int_callback_or_decorator<F extends (...params: any[]) => any, R
     }) as any
 }
 
-type COD2ReturnSignatureBase<P extends any[], F extends (...params: any[]) => any, R> = {
+/** A registering function taking `P`: call it with `P`, then use the result as a decorator or call it with a callback (returning `R`) */
+export type COD2ReturnSignatureBase<P extends any[], F extends (...params: any[]) => any, R> = {
     (...params: P): {
         (decoratee: F, ctx: DecoratorContext): void
         (callback: F): R
     }
 }
-type COD2ReturnSignatureDirect<P extends any[], F extends (...params: any[]) => any, R> = {
+/** A registering function: use it as a decorator, or call it with a callback (returning `R`) */
+export type COD2ReturnSignatureDirect<P extends any[], F extends (...params: any[]) => any, R> = {
     // Decorator overload must come first: TS resolves decorator calls against the first applicable overload,
     // and would otherwise check the callback overload's return type (R) against the method (TS1270)
     (decoratee: F, ctx: DecoratorContext): void
     (callback: F): R
 }
 
-type COD2ReturnSignature<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & (P['length'] extends 0 ? COD2ReturnSignatureDirect<P,F,R> : {})
-type COD2ReturnSignatureWithDirect<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & COD2ReturnSignatureDirect<P,F,R>
+/** @internal */
+export type COD2ReturnSignature<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & (P['length'] extends 0 ? COD2ReturnSignatureDirect<P,F,R> : {})
+/** A registering function: like {@link COD2ReturnSignatureBase}, or used directly as a decorator/with a callback without parameters */
+export type COD2ReturnSignatureWithDirect<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & COD2ReturnSignatureDirect<P,F,R>
 
 /**
  * Returns a function that wraps the given function, making it a registering call.

@@ -5,12 +5,36 @@ import { logMessage } from "../../hypervisor/logging";
 import { Executor } from "../../runtime/regen_executor";
 import { ResumableMethod } from "../resumable/resumable_method";
 
+/** Options of {@link "@td"!script} */
 export interface ScriptOptions {
-    /** Default: 'parallel' */
+    /**
+     * What a call does while earlier runs are running, like a Home Assistant script's `mode`:
+     * - `single`: a call while one runs is ignored
+     * - `restart`: a call cancels the oldest runs to stay within `limit` (by default, the running one) and starts
+     * - `queued`: a call waits for earlier runs to finish
+     * - `parallel`: a call runs alongside earlier runs
+     *
+     * Calls beyond `limit` are ignored. An ignored call returns `false` instead of a promise.
+     */
     mode: 'single' | 'restart' | 'queued' | 'parallel';
+    /**
+     * Group calls by key: each key has its own runs, queue and limit, computed from the call's arguments.
+     * Default: one group for all calls
+     */
     mode_key?: (args: any[]) => string;
-    /** When `mode: 'queued'` or `mode: 'parallel`, define the maximum number queued+running. Default: 20 (1 for `mode: 'restart'`: a new call cancels the oldest runs beyond it) */
+    /**
+     * Most runs (running + queued) at a time; `false` for no limit. Ignored for `single` (always 1).
+     * Default: 20 (1 for `mode: 'restart'`: a new call cancels the oldest runs beyond it)
+     */
     limit?: number | false;
+    /**
+     * What happens to runs when the app stops:
+     * - `suspend`: running and queued runs are saved and continue after a restart, like a `@resumable`. Decorator only
+     * - `kill`: running and queued runs are cancelled
+     * - `wait`: the app's shutdown waits (with no time limit) for running runs to finish; queued runs are cancelled
+     * - omitted: nothing is done. Runs are neither cancelled nor saved, and are left to finish on their own; timers they wait on
+     *   (`sleep`, `wait`) are cleared, so a run waiting on one never continues
+     */
     shutdown?: 'suspend' | 'kill' | 'wait';
     // TODO Direct debounce and throttle support?
 }

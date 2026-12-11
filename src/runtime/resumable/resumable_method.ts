@@ -295,9 +295,13 @@ export class ResumableMethod<T> extends CancellableResumablePromise<T> {
 }
 
 /**
- * Mark a method as resumable. When the app or TypeDaemon shutdown, the current execution
+ * Mark an async method of the app class as resumable. When the app or TypeDaemon shuts down, the current execution
  * state will be saved and reloaded when the app starts again.
- * 
+ *
+ * It can only be saved while it awaits something resumable (`sleep`, `sleep_until`, `wait`, another `@resumable`,
+ * a cross-app `callMethod`). At shutdown TypeDaemon waits up to 5 seconds for it to reach such a point.
+ * Calling it returns a {@link ResumablePromise}.
+ *
  * NB: All variables must be JSON serializable (Errors are kept as their name, message and stack; ResumablePromises, eg. a
  * `sleep()` not awaited yet, are persisted with the method). One that holds anything else
  * (eg. a function) at shutdown is given up on: it will not resume (it is listed as failed until discarded), and the shutdown
@@ -323,10 +327,12 @@ export const resumable = (f, context: ClassMethodDecoratorContext) => {
     return start_wrapped as any;
 }
 
+/** @internal */
 resumable.with_lookup_context = <F extends () => any>(lookup: ResumableOwnerLookup, f: F): ReturnType<F> => {
     return ContextResumableOwnerLookup.run(lookup, f);
 }
 
+/** @internal */
 resumable.register_context = (id: string, thing: any, local = false) => {
     thing[RESUMABLE_CONTEXT_ID] = id;
     if (!local) {
@@ -334,6 +340,7 @@ resumable.register_context = (id: string, thing: any, local = false) => {
     }
 }
 
+/** @internal */
 resumable.lookup_owner = (key: string) => {
     const lookupOwner = ContextResumableOwnerLookup.getStore() || defaultResumableOwnerLookup;
     if (typeof lookupOwner == 'object') return lookupOwner[key];

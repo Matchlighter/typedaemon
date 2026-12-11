@@ -12,6 +12,7 @@ export interface DeviceTriggerOptions extends EntityOptionsCommon, EntityOptions
 }
 
 export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptions> {
+    /** The HA domain */
     static domain = "device_automation";
 
     static { this._defaultAutocleaner(); }
@@ -33,6 +34,7 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
         return dd;
     }
 
+    /** Fire the trigger in HA */
     @action trigger() {
         this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
     }

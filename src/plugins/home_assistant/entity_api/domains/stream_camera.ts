@@ -4,6 +4,7 @@ import { logPluginClientMessage } from "../../../../hypervisor/logging";
 import { plgmobx } from "../../../mobx";
 import { EntityClass } from "./base";
 
+/** Options of `ha.entity.stream_camera` */
 export interface StreamCameraOptions {
     /** URL HA fetches still images (snapshots/thumbnails) from. If unset, HA grabs stills from the stream. */
     still_image_url?: string;
@@ -19,7 +20,9 @@ export interface StreamCameraOptions {
  * See `TDCamera` for an MQTT snapshot camera.
  */
 export class TDStreamCamera extends EntityClass<string | undefined, {}, StreamCameraOptions> {
+    /** The HA domain */
     static domain = "camera";
+    /** @internal */
     static entity_kind = "stream_camera";
 
     static { this._defaultAutocleaner(); }

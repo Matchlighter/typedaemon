@@ -29,6 +29,18 @@ const SHUTDOWN_CLEANERS: Partial<Record<ScriptOptions["shutdown"], ShutdownClean
 const SHUTTING_DOWN_STATES: ReadonlySet<AppLifecycle> = new Set(["stopping", "stopped", "dead"]);
 const isShuttingDown = () => SHUTTING_DOWN_STATES.has(current.application?.state);
 
+/**
+ * Method decorator that controls what happens when an async method is called while earlier calls are still running,
+ * like the `mode` of a Home Assistant script. See {@link ScriptOptions}.
+ *
+ * Each call returns a promise of the run's result that can be cancelled (`.cancel()`), or `false` if the call was
+ * ignored (`single` mode, or over `limit`). With `shutdown: "suspend"` the promise is a {@link "@td/types"!ResumablePromise}.
+ *
+ * ```ts
+ * @script({ mode: "restart", shutdown: "kill" })
+ * async motion_light() { ... }
+ * ```
+ */
 export function script(options: ScriptOptions) {
     // Typed generically over the decorated method so TS accepts it on async methods (TS1270).
     // NB: at runtime a rejected single/queued invocation returns `false`; that can't be expressed

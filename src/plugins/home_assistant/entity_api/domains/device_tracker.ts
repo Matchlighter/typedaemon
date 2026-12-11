@@ -22,6 +22,7 @@ export interface DeviceTrackerOptions extends EntityOptionsCommon {
 }
 
 export class TDDeviceTracker extends EntityClass<"home" | "not_home" | "by_gps", {}, DeviceTrackerOptions> {
+    /** The HA domain */
     static domain = "device_tracker";
 
     static { this._defaultAutocleaner(); }

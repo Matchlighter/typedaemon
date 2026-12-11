@@ -29,12 +29,26 @@ export interface CrossAppCall {
     created_at?: number;
 }
 
+/** Options for {@link "@td"!ApplicationReference.callMethod} */
 export interface CrosscallConfig {
+    /**
+     * Milliseconds the target app has to start the call. A call to an app that isn't running is saved and started
+     * when the app starts; if that is later than this, the call is rejected instead. Default: no limit
+     */
     pending_timeout?: number;
+    /** Don't wait for the result. The call still runs */
     fire_and_forget?: boolean;
 }
 
+/** Options for {@link "@td"!ApplicationReference.readProperty} */
 export interface CrossqueryConfig {
+    /**
+     * What to return while the target app isn't running:
+     * - `"undefined"` (default): `undefined`
+     * - `"throw"`: throw an error
+     * - `"keep"`: the last value seen. Only inside a MobX derivation (eg `@computed`, `when()`); throws elsewhere
+     * - a function: its return value
+     */
     fallback?: "keep" | "throw" | "undefined" | (() => any);
     // reloading?: "keep" | "fallback" | "undefined" | (() => any);
 }

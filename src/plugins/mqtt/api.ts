@@ -9,11 +9,30 @@ import { HyperWrapper } from "../../hypervisor/managed_apps";
 import { assert_application_context, bind_callback_env, client_call_safe, makeApiExport, notePluginAnnotation, pluginAnnotationDecorator } from "../base";
 import { plgmobx } from "../mobx";
 
-type Unsubscriber = () => void;
-type MqttMessageHandler<T = any> = (topic: string, payload: string) => any;
+/** Stops a subscription */
+export type Unsubscriber = () => void;
+/** Receives an MQTT message: the topic it arrived on, and its payload (parsed per {@link SubscribeOptions.format}) */
+export type MqttMessageHandler<T = any> = (topic: string, payload: any) => any;
 
-export interface SubscribeOptions extends mqtt.IClientSubscribeOptions {
+/** Options of `mqtt.subscribe`. The MQTT subscribe options (`qos`, default 0, etc) are passed to the broker */
+export interface SubscribeOptions extends Partial<mqtt.IClientSubscribeOptions> {
+    /**
+     * How the payload is decoded:
+     * - default (`true`): parsed as JSON if it is valid JSON, else the string
+     * - `'json'`: parsed as JSON; a message that isn't JSON is an error
+     * - `false`: the string
+     */
     format?: 'json' | boolean;
+}
+
+/** Options of `mqtt.publish` and `mqtt.published` */
+export interface PublishOptions {
+    /** Default 0 */
+    qos?: mqtt.QoS;
+    /** Ask the broker to keep the message for new subscribers */
+    retain?: boolean;
+    /** MQTT duplicate flag */
+    dup?: boolean;
 }
 
 type RawMessageHandler = (topic: string, payload: Buffer, packet: mqtt.IPublishPacket) => void;
@@ -48,7 +67,7 @@ export function mqttApi(plugin_instace: MqttPlugin) {
 
     function listen(topic: string, options: SubscribeOptions, handler: MqttMessageHandler) {
         const conn = _connection();
-        conn.subscribe(topic, options);
+        conn.subscribe(topic, options as mqtt.IClientSubscribeOptions);
 
         handler = bind_callback_env(handler);
 
@@ -74,6 +93,10 @@ export function mqttApi(plugin_instace: MqttPlugin) {
         }
     }
 
+    /**
+     * Subscribe to `topic` (MQTT wildcards `+` and `#` allowed). Call it with a callback, which returns a function that
+     * unsubscribes, or use it as a method decorator: `@mqtt.subscribe("some/topic")`. Ends when the app stops.
+     */
     function subscribe(topic: string, callback: MqttMessageHandler): Unsubscriber
     function subscribe(topic: string, options: SubscribeOptions, callback: MqttMessageHandler): Unsubscriber
     function subscribe(topic: string, options?: SubscribeOptions): (func, context: ClassMethodDecoratorContext<any, MqttMessageHandler>) => void
@@ -93,16 +116,18 @@ export function mqttApi(plugin_instace: MqttPlugin) {
         }
     }
 
-    function publish(topic: string, message: string | number | object, options?: { qos?: mqtt.QoS, retain?: boolean, dup?: boolean }) {
+    /** Publish `message` to `topic`. Objects are sent as JSON, other values as strings */
+    function publish(topic: string, message: string | number | object, options?: PublishOptions) {
         if (typeof message == 'object') message = JSON.stringify(message);
         message = String(message);
         _connection().publish(topic, message, options);
     }
 
     /**
-     * Automatically publish the decorated getter/accessor to the given topic
+     * Automatically publish the decorated getter/accessor to the given topic: an accessor whenever it is set, a getter
+     * (made a MobX computed) at start and whenever its value changes. Values are published as by `publish`.
      */
-    function published(topic: string, options?: { qos?: mqtt.QoS, retain?: boolean, dup?: boolean }) {
+    function published(topic: string, options?: PublishOptions) {
         return <V>(target, context: ClassAccessorDecoratorContext<any, V> | ClassGetterDecoratorContext<any, V>) => {
             if (context.kind == 'getter') {
                 const comptd = (computed as any)(target, context);
@@ -131,15 +156,26 @@ export function mqttApi(plugin_instace: MqttPlugin) {
     }
 
     return {
+        /** @internal */
         _getPlugin: _plugin,
+        /** @internal */
         get _plugin() { return _plugin() },
 
+        /** TypeDaemon's base topic on this broker (`system_topic` in the plugin config, default `td`) */
         get system_topic() { return _plugin().td_system_topic },
+        /** The calling app's own topic: `<system_topic>/applications/<app uuid>` */
         get application_topic() { return _plugin().getInstanceTopic(current.application) },
 
-        /** Returns the underlying MqttClient instance from the MQTT library. This is advanced usage and should only be used if you know what you're doing */
+        /**
+         * Returns the underlying MqttClient instance from the MQTT library. This is advanced usage and should only be used if you know what you're doing.
+         * Each app has its own connection
+         * @internal
+         */
         _getConnection: _connection,
-        /** Returns the underlying MqttClient instance from the MQTT library. This is advanced usage and should only be used if you know what you're doing */
+        /**
+         * Returns the underlying MqttClient instance from the MQTT library. This is advanced usage and should only be used if you know what you're doing
+         * @internal
+         */
         get _connection() { return _connection() },
 
         subscribe,
@@ -149,6 +185,11 @@ export function mqttApi(plugin_instace: MqttPlugin) {
 }
 mqttApi.defaultPluginId = "mqtt"
 
+/** The type of `mqtt`, and of `get_plugin()` for an `mqtt` plugin */
 export type MqttApi = ReturnType<typeof mqttApi>;
 
+/**
+ * MQTT. Uses the plugin with id `mqtt`; for another MQTT plugin use `get_plugin<MqttApi>(id)`.
+ * Each app has its own connection to the broker.
+ */
 export const api = makeApiExport(mqttApi);

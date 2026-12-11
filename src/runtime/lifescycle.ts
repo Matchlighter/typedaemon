@@ -3,7 +3,10 @@ import { current } from "../hypervisor/current";
 import { callback_or_decorator2 } from "../plugins/util";
 
 /**
- * Helper to run logic when the application finishes initializing and is considered fully started.
+ * Run `func` once the app has finished initializing and is considered fully started.
+ *
+ * Use as a method decorator (`@lifecycle.on_started`) or call it with a function. Must be registered while the app
+ * is starting (in the constructor, `initialize()` or a decorator); throws otherwise.
  */
 export const on_started = callback_or_decorator2((func: () => void) => {
     const instance = current.application;
@@ -16,7 +19,9 @@ export const on_started = callback_or_decorator2((func: () => void) => {
 }, [])
 
 /**
- * Helper to run logic when an application is shutting down.
+ * Run `func` when the app stops. Hooks run in reverse order of registration.
+ *
+ * Use as a method decorator (`@lifecycle.on_shutdown`) or call it with a function.
  */
 export const on_shutdown = callback_or_decorator2((func: () => void) => {
     const instance = current.instance;

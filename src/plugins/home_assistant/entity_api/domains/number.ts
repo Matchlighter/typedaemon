@@ -4,7 +4,7 @@ import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOp
 type NumberDeviceClass = string;
 
 export interface NumberOptions extends EntityOptionsCommon, EntityOptionsCommonW {
-    /* The type/class of the number to set the icon in the frontend. The device_class can be null. */
+    /** The type/class of the number to set the icon in the frontend. The device_class can be null. */
     device_class?: NumberDeviceClass;
 
     /** Minimum value. */
@@ -24,6 +24,7 @@ export interface NumberOptions extends EntityOptionsCommon, EntityOptionsCommonW
 }
 
 export class TDNumber extends EntityClass<number, {}, NumberOptions> {
+    /** The HA domain */
     static domain = "number";
 
     static { this._defaultAutocleaner(); }

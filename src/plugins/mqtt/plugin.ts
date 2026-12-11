@@ -13,14 +13,28 @@ import './mqtt_patches';
 
 type ExtMqttClient = mqtt.MqttClient & { shutdown: () => Promise<any> };
 
+/**
+ * Config of an `mqtt` plugin. Under the Home Assistant Supervisor, connection details left out are taken from
+ * the Supervisor's MQTT service (the Mosquitto add-on).
+ */
 export interface MQTTPluginConfig {
+    /** Selects the MQTT plugin */
     type: "mqtt";
+    /**
+     * Base topic for TypeDaemon's status and app topics. Default `td`. `false` publishes nothing automatically.
+     * When unset, a plugin is quiet unless its id is `mqtt`, it is the Supervisor's broker, or a `home_assistant`
+     * plugin names it as `mqtt_plugin`
+     */
     system_topic?: string | false;
+    /** Broker URL, eg `mqtt://localhost:1883` */
     url?: string;
+    /** Broker host (alternative to `url`) */
     host?: string;
     /** Broker port (with `host`, or overriding the port in `url`) */
     port?: number;
+    /** Broker username */
     username?: string;
+    /** Broker password */
     password?: string;
 }
 

@@ -27,6 +27,7 @@ export interface BinarySensorOptions extends EntityOptionsCommon {
 }
 
 export class TDBinarySensor extends BooleanEntityClass<{}, BinarySensorOptions> {
+    /** The HA domain */
     static domain = "binary_sensor";
 
     static { this._defaultAutocleaner(); }

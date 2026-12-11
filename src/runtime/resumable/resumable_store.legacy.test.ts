@@ -7,6 +7,18 @@ import * as path from 'path';
 import { ResumableStore } from './resumable_store';
 
 describe('ResumableStore.load', () => {
+    it('throws on an unparseable state file, naming it, and leaves it in place', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-resumable-'));
+        try {
+            const file = path.join(dir, 'state.json');
+            fs.writeFileSync(file, '{not json');
+            await expect(new ResumableStore({ file }, {}).load()).rejects.toThrow(file);
+            expect(fs.readFileSync(file, 'utf8')).toBe('{not json');
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('sets aside an old object-shaped state file instead of parsing it as a list', async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-resumable-'));
         try {

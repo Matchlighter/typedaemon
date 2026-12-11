@@ -1,3 +1,7 @@
+/**
+ * The TypeDaemon app API. Types it uses are in {@link "@td/types"}.
+ * @module \@td
+ */
 
 import './reload_lock';
 

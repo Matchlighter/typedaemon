@@ -64,20 +64,29 @@ export interface CanSuspendContext {
     link: (prom: PromiseLike<any>) => void
 }
 
+/**
+ * A promise that a `@resumable` method can await and still be saved at shutdown: returned by `sleep`,
+ * `sleep_until`, `wait`, `@resumable` methods, suspend-mode `@script` runs and cross-app calls.
+ * Outside a resumable it behaves like an ordinary promise.
+ */
 export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
+    /** @internal */
     static all<const T extends readonly Promise<any>[]>(promises: T) {
         return ResumableAllPromise.create(promises as any) as ResumableAllPromise<T>;
     }
 
+    /** @internal */
     static allSettled<const T extends readonly Promise<any>[]>(promises: T) {
         return ResumableAllSettledPromise.create(promises as any) as ResumableAllSettledPromise<T>;
     }
 
     private static classifications: Record<string, ResumablePromiseClass> = {};
+    /** @internal */
     static defineClass<C extends ResumablePromise>(cfg: ResumablePromiseClass<C>, cls?: C) {
         this.classifications[cfg.type] = cfg;
     }
 
+    /** @internal */
     static resumePromises(data: FullySerializedResumable[]) {
         const by_id: Record<number, FullySerializedResumable> = {};
         const loaded_promises: Record<string, ResumablePromise> = {};
@@ -124,6 +133,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         return loaded_promises
     }
 
+    /** @internal */
     static serialize_all(promises: ResumablePromise[] | Generator<ResumablePromise>) {
         // Discovery Phase
         const promise_to_serialized = new Map<ResumablePromise, FullySerializedResumable>();
@@ -229,6 +239,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         return [...commit_ids].map(id => serialized_by_id[id])
     }
 
+    /** @internal */
     static get_store = () => {
         return current.application.resumableStore;
     }
@@ -241,10 +252,16 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
 
     protected readonly _store: ResumableStore;
 
-    /** Plumbing (sleepers, callbacks, `all`) is nothing a user started: only resumables worth listing describe themselves */
+    /**
+     * Plumbing (sleepers, callbacks, `all`) is nothing a user started: only resumables worth listing describe themselves
+     * @internal
+     */
     describe(): ResumableDescription | undefined { return undefined }
 
-    /** What this is blocked on, if it is: its own wait, else that of whatever it awaits */
+    /**
+     * What this is blocked on, if it is: its own wait, else that of whatever it awaits
+     * @internal
+     */
     describeWait(): ResumableWait | undefined {
         for (const p of this.awaiting_for()) {
             const w = p instanceof ResumablePromise ? p.describeWait() : undefined;
@@ -252,7 +269,10 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         }
     }
 
-    /** epoch ms this promise was created (or, if resumed, loaded) */
+    /**
+     * epoch ms this promise was created (or, if resumed, loaded)
+     * @internal
+     */
     readonly createdAt = Date.now();
 
     then<TResult1 = T, TResult2 = never>(
@@ -285,6 +305,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         }, resumable);
     }
 
+    /** @internal */
     isCancellable() {
         return false;
     }
@@ -318,8 +339,11 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
 
     private _promise_state: "accepted" | "rejected";
     private _promise_result: any;
+    /** @internal */
     get settled() { return !!this._promise_state }
+    /** @internal */
     get promise_state() { return this._promise_state }
+    /** @internal */
     get promise_value() { return this._promise_result }
 
     protected resolve(arg: T) {
@@ -349,6 +373,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
     /**
      * Why this isn't suspended (while the store is shutting down), if it isn't: the first reason it can't be persisted
      *   as it stands. `undefined` when it is suspended, or only waits for whatever awaits it to suspend.
+     * @internal
      */
     suspendBlocker(): string | undefined {
         if (this.suspended && !this.force_suspended) return;
@@ -371,6 +396,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
     private resumable_awaiters: ResumablePromise<any>[] = [];
 
     private _suspended = false;
+    /** @internal */
     get suspended() { return this._suspended }
 
     protected full_tree(history?: Set<PromiseLike<any>>) {
@@ -401,8 +427,10 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
     protected do_unsuspend() { }
 
     private _force_suspended = false;
+    /** @internal */
     get force_suspended() { return this._force_suspended }
 
+    /** @internal */
     force_suspend() {
         this._suspended = true;
         this._force_suspended = true;
@@ -411,6 +439,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
 
     /**
      * Re-determine if this Promise should be paused or running
+     * @internal
      */
     compute_paused() {
         let desired_pause = true;
@@ -455,9 +484,11 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         }
     }
 
+    /** @internal */
     abstract serialize(ctx: SerializeContext): any;
 }
 
+/** The error a cancelled promise rejects with when no other reason is given */
 export class PromiseCancelled extends Error {
     constructor(reason?: any) {
         super(reason ?? "Promise was cancelled");
@@ -465,11 +496,13 @@ export class PromiseCancelled extends Error {
     }
 }
 
+/** A promise that can be cancelled: it rejects with `reason`, and what it was waiting on is stopped */
 export interface ICancellablePromise {
     /** `reason` defaults to a `PromiseCancelled` */
     cancel(reason?: any): void;
 }
 
+/** A {@link ResumablePromise} that can be cancelled */
 export abstract class CancellableResumablePromise<T = any> extends ResumablePromise<T> implements ICancellablePromise {
     isCancellable() {
         return true;

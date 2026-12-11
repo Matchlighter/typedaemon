@@ -16,7 +16,7 @@ plugins: {
 },
 ```
 
-As an add-on, TypeDaemon gets the broker details from the Supervisor (the Mosquitto add-on). The API exports are [`mqtt`](/api/variables/mqtt) and [`http`](/api/variables/http).
+As an add-on, TypeDaemon gets the broker details from the Supervisor (the Mosquitto add-on). The API exports are [`mqtt`](/api/variables/_td.mqtt) and [`http`](/api/variables/_td.http).
 
 ## MQTT
 

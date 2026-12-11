@@ -46,6 +46,7 @@ export const PATH_ALIASES = {
     "@td/ha": "@TYPEDAEMON/plugins/home_assistant/api",
     "@td/mqtt": "@TYPEDAEMON/plugins/mqtt/api",
     "@td/http": "@TYPEDAEMON/plugins/http/api",
+    "@td/types": "@TYPEDAEMON/types",
     "@td/util/*": "@TYPEDAEMON/runtime/util/*",
     "typedaemon/*": "@TYPEDAEMON/*",
 }

@@ -13,30 +13,54 @@ import { parseYaml } from "../common/ha_yaml";
 import { PluginConfiguration } from "./config_plugin";
 import { LogLevel } from "./logging";
 
+/**
+ * The TypeDaemon config file (`typedaemon_config.ts`, or `.js`/`.json`/`.yaml`).
+ * Changes are applied while running when `daemon.watch.config` is on.
+ */
 export interface Configuration {
+    /** TypeDaemon itself */
     daemon?: {
+        /** File watching. All default to `true` */
         watch?: {
+            /** Reload this config file when it (or a config file it imports) changes */
             config?: boolean;
+            /** Default for each app's `watch.config`: restart an app when its config entry changes */
             app_configs?: boolean;
+            /** Default for each app's `watch.source`: restart an app when its source files change */
             app_source?: boolean;
             // app_debounce?: number;
         },
     },
 
+    /**
+     * TypeDaemon's own location. Used by the schedule helpers when Home Assistant's can't be used
+     * (no `home_assistant` plugin, or `{ timezone: "td" }`/`{ sun: "td" }` passed), and by
+     * `parseTimeOfDay`/`nowIsBetween` to decide which day is "today".
+     */
     location?: {
+        /** Degrees */
         latitude?: number;
+        /** Degrees */
         longitude?: number;
+        /** Meters */
         elevation?: number;
+        /** IANA name, eg `America/Denver` */
         timezone?: string;
     },
 
+    /** Log levels and files */
     logging?: {
+        /** Default log level for apps (each app's `logging.level`). Default `info` */
         application?: LogLevel;
+        /** Default log file for apps. `{app}` is replaced by the app id. Default: `logs/%DATE%.log` in the app's operating directory */
         applications_file?: string;
 
+        /** Log level for TypeDaemon itself, and the default for TypeDaemon's messages in app logs. Default `warn` */
         system?: LogLevel;
+        /** Log file for TypeDaemon itself, relative to the config directory */
         system_file?: string;
 
+        /** Not currently used. Set `logging.file` on each plugin instead */
         plugins_file?: string;
     };
 
@@ -48,6 +72,7 @@ export interface Configuration {
         token?: string;
     };
 
+    /** Error reporting to Sentry */
     sentry?: {
         /** DSN for errors from your applications (failed startups, unhandled errors in app code). App errors are not reported when unset. */
         dsn?: string;
@@ -60,6 +85,10 @@ export interface Configuration {
      */
     tsconfig?: TsConfigJson;
 
+    /**
+     * Extra `compilerOptions.paths` for the generated `tsconfig.json`. This only affects type checking and editors:
+     * imports are not resolved through it at runtime.
+     */
     path_maps?: Record<string, string[]>;
 
     /**
@@ -77,8 +106,10 @@ export interface Configuration {
      */
     dependencies?: Record<string, string>;
 
+    /** Plugin instances, by id. Each needs a `type` (`home_assistant`, `mqtt` or `http`). The id is what `get_plugin()` takes */
     plugins?: Record<string, PluginConfiguration>,
 
+    /** Apps to run, by id */
     apps: Record<string, AppEntryConfiguration>,
 }
 

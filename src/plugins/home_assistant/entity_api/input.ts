@@ -8,7 +8,14 @@ import { setAutocleaner } from "./auto_cleaning";
 import { EntityOptions, TDEntity } from "./base";
 import { EntityStore } from "./store";
 
+/**
+ * Options of the `ha.input.*` helpers (`input_number`, `input_text`, ...). Other keys are passed to HA's helper settings.
+ *
+ * The helper's id is the decorated property's name, or `id`: the entity is `<domain>.<id>`. Helper ids are global in HA,
+ * not per app: two apps using the same id share the helper.
+ */
 export interface InputOptions<T> extends EntityOptions {
+    /** Initial value when HA creates the helper */
     initial?: T;
 
     icon?: string;
@@ -17,28 +24,40 @@ export interface InputOptions<T> extends EntityOptions {
     optimistic?: boolean;
 
     /**
-     * By default, Typedaemon will look for and link an existing entity, or create one if it doesn't exist.
-     * Setting this to `true` will prevent the creation of an entity, setting it to `false` will assert that the entity doesn't already exist
+     * By default (or `false`), TypeDaemon links the helper if it exists, or creates it, and then updates its settings to these options.
+     * `true` only links an existing helper: it is never created or changed (a warning is logged if it is missing), and
+     * it is not auto-cleaned.
      */
     existing?: boolean;
 
+    /** @internal */
     domain?: string;
 }
 
+/** Options of `ha.input.number` */
 export interface NumberInputOptions extends InputOptions<number> {
+    /** Minimum value */
     min: number;
+    /** Maximum value */
     max: number;
+    /** Step between values */
     step?: number;
+    /** How HA shows it */
     mode?: 'slider' | 'box';
 }
 
+/** The state of an `input_boolean` (assigning `true`/`false` also works) */
 export type HassBoolean = "on" | "off";
 
+/**
+ * A Home Assistant helper (`input_number`, `input_text`, ...). `state` reads the helper's value; assigning it sets the value in HA.
+ */
 class InputEntity<T> extends TDEntity<T> {
     constructor(readonly id: string, readonly options: InputOptions<T>) {
         super();
     }
 
+    /** @internal */
     static _defaultAutocleaner() {
         setAutocleaner(this, {
             key: `td_input-${(this as any).domain}`,
@@ -55,10 +74,12 @@ class InputEntity<T> extends TDEntity<T> {
 
     static { this._defaultAutocleaner(); }
 
+    /** The entity id: `<domain>.<id>` */
     get uuid() {
         return `${this.domain}.${this.id}`
     }
 
+    /** The helper domain (`input_number`, ...) */
     get domain() {
         return this.options?.domain || (this.constructor as any).domain;
     }
@@ -68,6 +89,7 @@ class InputEntity<T> extends TDEntity<T> {
 
     // NB If we decide to remove optimistic, we could just forward gets to plugin.state[]
 
+    /** The helper's value in HA. Observable. Assigning it sets the value in HA (and here at once if `optimistic`) */
     get state() {
         return this._state;
     }
@@ -172,14 +194,17 @@ class InputEntity<T> extends TDEntity<T> {
     }
 }
 
+/** Options of `ha.input.button` */
 export interface ButtonOptions extends EntityOptions {
     /**
-     * By default, Typedaemon will look for and link an existing entity, or create one if it doesn't exist.
-     * Setting this to `true` will prevent the creation of an entity, setting it to `false` will assert that the entity doesn't already exist
+     * By default (or `false`), TypeDaemon links the helper if it exists, or creates it, and then updates its settings to these options.
+     * `true` only links an existing helper: it is never created or changed (a warning is logged if it is missing), and
+     * it is not auto-cleaned.
      */
     existing?: boolean;
 }
 
+/** An `input_button` helper. `on_pressed` is called when it is pressed */
 class InputButton extends InputEntity<never> {
     static domain = "input_button";
 
@@ -189,6 +214,7 @@ class InputButton extends InputEntity<never> {
         super(id, options);
     }
 
+    /** Called when the button is pressed in HA. The decorator form sets it */
     on_pressed() { }
 
     protected async _register_in_ha() {
@@ -203,10 +229,13 @@ class InputButton extends InputEntity<never> {
     }
 }
 
+/** Options of `ha.input.select` */
 export interface SelectOptions<T extends string> extends EntityOptions {
+    /** The choices */
     options: T[]
 }
 
+/** An `input_select` helper */
 class InputSelect<const T extends string> extends InputEntity<T> {
     static domain = "input_select";
 

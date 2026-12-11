@@ -4,8 +4,9 @@ import { current } from "../hypervisor/current";
 import { notePluginAnnotation } from "../plugins/base";
 import { appmobx } from "../plugins/mobx";
 
-interface RepeatConfig {
-    /** The interval (milliseconds or a duration string) between repeats */
+/** `repeat` options of {@link when} */
+export interface RepeatConfig {
+    /** The interval (milliseconds or a duration string) between repeats. Defaults to `for`; one of the two is required (throws otherwise) */
     interval?: Duration;
     /** The maximum number of times to repeat (including the first call) */
     times?: number;
@@ -13,24 +14,29 @@ interface RepeatConfig {
     duration?: Duration;
 }
 
-interface ResumeConfig {
+/** `resume` options of {@link when} */
+export interface ResumeConfig {
+    /** Key the timer is saved under. Required when `when()` is called with a function; defaults to `decorated-method:<method name>` for a decorator */
     id?: string;
-    /** Age (milliseconds or a duration string) after which timers will not be resumed. Default {@link WHEN_DEFAULT_RESUME_MAX}; `null` = no limit */
+    /** Age (milliseconds or a duration string) after which timers will not be resumed. Default 86_400_000 (24 hours); `null` = no limit */
     max?: Duration | null;
 }
 
-interface WhenOptions {
+/** Options of {@link when} */
+export interface WhenOptions {
     /** How long (milliseconds or a duration string) the expression must remain true before invoking the function */
     for?: Duration;
 
-    /** Continue calling the function as long as the expression is true */
+    /** Continue calling the function as long as the expression is true. `true` uses `for` as the interval */
     repeat?: boolean | RepeatConfig;
 
     /** Indicates that the `for`/`repeat` timer should be maintained across restarts */
     resume?: boolean | ResumeConfig;
 }
 
-interface WhenDecorator<S> {
+/** What {@link when} returns: use it as a method decorator, or call it with a callback */
+export interface WhenDecorator<S> {
+    /** Start watching now; returns a function that stops it. The watch also stops when the app stops */
     (callback: (self: S) => any): (() => void);
     (decoratee: any, ctx: ClassMethodDecoratorContext<S>): void;
 }
@@ -52,7 +58,7 @@ function normalizeOptions(options: WhenOptions) {
     if (repeat) {
         repeat.interval ??= forMs;
 
-        if (repeat.interval <= 0) {
+        if (!(repeat.interval > 0)) {
             throw new Error("Interval must be greater than 0");
         }
     }
@@ -73,7 +79,16 @@ function normalizeOptions(options: WhenOptions) {
     }
 }
 
-/** Evaluate the function/method when the expr becomes true, optionally for an amount of time */
+/**
+ * Run the function/method when `expr` becomes true, optionally once it has stayed true for `for`.
+ *
+ * `expr` is tracked with MobX: it re-runs when the observables it reads (eg `ha.states`) change, and the callback
+ * runs when the result changes from false to true. If `expr` is already true when the watch starts (at app start,
+ * for a decorator), that doesn't count: the callback first runs after `expr` has been false and become true again.
+ * (A saved `resume` timer is the exception: it carries on.) If `expr` turns false before `for` has passed, nothing runs.
+ *
+ * As a decorator, `expr` gets the app instance: `@when((self) => self.foo > 2)`.
+ */
 export function when<S>(
     expr: (self: S) => boolean,
     options?: WhenOptions,

@@ -29,7 +29,7 @@ export default class Laundry extends Application {
 }
 ```
 
-A [`@persistence.property`](/api/variables/persistence) accessor starts with its saved value if there is one, and is saved whenever you assign to it. It is also a MobX observable. The key defaults to the field name; set `id` to keep the saved value when you rename the field.
+A [`@persistence.property`](/api/variables/_td.persistence) accessor starts with its saved value if there is one, and is saved whenever you assign to it. It is also a MobX observable. The key defaults to the field name; set `id` to keep the saved value when you rename the field.
 
 Values must be JSON-serializable. Writes are batched and reach disk within a few seconds.
 
@@ -76,11 +76,11 @@ export default class Laundry extends Application {
 }
 ```
 
-Mark an async method of your app class with [`@resumable`](/api/functions/resumable). TypeDaemon compiles it so that its whole execution state (parameters, local variables, the position in the code, and the resumable promises it waits on) can be saved. When the app stops, each running resumable is saved. When the app starts again, it resumes. If a `sleep` was due while the app was down, it finishes straight away; the delay is passed to your code as its result.
+Mark an async method of your app class with [`@resumable`](/api/functions/_td.resumable). TypeDaemon compiles it so that its whole execution state (parameters, local variables, the position in the code, and the resumable promises it waits on) can be saved. When the app stops, each running resumable is saved. When the app starts again, it resumes. If a `sleep` was due while the app was down, it finishes straight away; the delay is passed to your code as its result.
 
 Things to know:
 
-- **Await resumable things.** A resumable can only be saved while it waits on something resumable: `sleep`, `sleep_until`, `wait`, or another `@resumable` method (including one on another app via [`get_app`](/api/functions/get_app)`(id).callMethod(...)`). While it waits on an ordinary promise, such as `ha.callService`, it keeps running until it reaches such a point. At shutdown, TypeDaemon waits up to 5 seconds for that.
+- **Await resumable things.** A resumable can only be saved while it waits on something resumable: `sleep`, `sleep_until`, `wait`, or another `@resumable` method (including one on another app via [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`). While it waits on an ordinary promise, such as `ha.callService`, it keeps running until it reaches such a point. At shutdown, TypeDaemon waits up to 5 seconds for that.
 - **Keep the state serializable.** Everything the method can reach must be JSON-serializable when it is saved. Errors are kept as their name, message and stack. A resumable that holds anything else at shutdown, such as a function or a class instance, can't be saved. It is given up on: the shutdown log says why, and the dashboard lists it as failed.
 - **`wait` conditions are saved as source code.** `wait(() => ...)` inside a resumable is saved as the text of the function and evaluated again after a restart. The condition can use `this`, the method's parameters, and anything imported at module level.
 - **Code changes.** A resumed method runs the current code from where the old one stopped. Small edits are fine. If you restructure a method while a run is in progress, that run may fail to resume.
@@ -93,7 +93,7 @@ If a saved resumable can't be resumed, for example because its method was remove
 
 ## `@script`
 
-[`@script`](/api/functions/script) controls what happens when an async method is called while an earlier call is still running, like the `mode` of a Home Assistant script:
+[`@script`](/api/functions/_td.script) controls what happens when an async method is called while an earlier call is still running, like the `mode` of a Home Assistant script:
 
 ```ts
 import { Application, ha, script, sleep } from "@td";

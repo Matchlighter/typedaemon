@@ -95,3 +95,13 @@ describe("when resume", () => {
         dispose();
     });
 });
+
+describe("when repeat options", () => {
+    it("rejects repeat without an interval or `for` (would re-fire with no delay)", () => {
+        expect(() => when(() => true, { repeat: true })).toThrow(/Interval must be greater than 0/);
+    });
+
+    it("rejects a non-positive repeat interval", () => {
+        expect(() => when(() => true, { repeat: { interval: 0 } })).toThrow(/Interval must be greater than 0/);
+    });
+});

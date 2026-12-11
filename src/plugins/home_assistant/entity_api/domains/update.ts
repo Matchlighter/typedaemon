@@ -45,6 +45,7 @@ type UpdateServices = {
  * as top-level fields of the JSON state payload (HA reads them directly). Install requests call `on_install`.
  */
 export class TDUpdate extends EntityClass<string | undefined, UpdateServices, UpdateOptions> {
+    /** The HA domain */
     static domain = "update";
 
     static { this._defaultAutocleaner(); }

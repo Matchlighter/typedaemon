@@ -7,7 +7,7 @@ There are two families:
 - **MQTT entities** (`ha.entity.*`) are published through [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery). They need the `mqtt` plugin and the MQTT integration in HA. The state lives in TypeDaemon.
 - **Helpers** (`ha.input.*`, `ha.button`) are HA's own `input_*` helpers, created through the websocket API. They don't need MQTT. The state lives in HA, and TypeDaemon keeps it in sync with your property.
 
-The [`ha`](/api/variables/ha) reference lists every entity class and its options. MQTT entity options follow the field names of HA's MQTT discovery docs.
+The [`ha`](/api/variables/_td.ha) reference lists every entity class and its options. MQTT entity options follow the field names of HA's MQTT discovery docs.
 
 ## Decorators
 
@@ -68,7 +68,7 @@ Helpers are different: the id becomes the entity ID directly (`input_boolean.not
 
 ## Creating entities in code
 
-Every entity type is also a class. Create it with `new` and register it with [`ha.registerEntity`](/api/variables/ha). This suits entities you only know about at runtime:
+Every entity type is also a class. Create it with `new` and register it with [`ha.registerEntity`](/api/variables/_td.ha). This suits entities you only know about at runtime:
 
 ```ts
 import { Application, ha, lifecycle } from "@td";
