@@ -8,8 +8,8 @@ import { saveGeneratedTsconfig, saveGeneratedTypes } from "./generate_tsconfig";
 describe("generated tsconfig", () => {
     const tmp = useTempDir();
 
-    /** The files a user project's (skeleton) tsconfig, extending the generated one, compiles */
-    async function programFiles() {
+    /** A user project's (skeleton) tsconfig, extending the generated one, parsed */
+    async function userTsconfig() {
         const hv = { working_directory: tmp.dir, operations_directory: tmp.path(".typedaemon"), currentConfig: {} } as any;
         await saveGeneratedTsconfig(hv);
         await saveGeneratedTypes(hv, "ha_entities.ha", "export {};\n");
@@ -23,7 +23,20 @@ describe("generated tsconfig", () => {
             ...ts.sys,
             onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(String(d.messageText)) },
         });
-        return parsed.fileNames.map(f => path.relative(fs.realpathSync(tmp.dir), fs.realpathSync(f))).sort();
+        return parsed;
+    }
+
+    const relative = (f: string) => path.relative(fs.realpathSync(tmp.dir), fs.realpathSync(f));
+
+    /** The files the user project compiles */
+    async function programFiles() {
+        return (await userTsconfig()).fileNames.map(relative).sort();
+    }
+
+    function writePackage(dir: string) {
+        fs.mkdirSync(tmp.path(dir), { recursive: true });
+        tmp.write(`${dir}/package.json`, JSON.stringify({ name: "ha-typegen", types: "./index.d.ts" }));
+        tmp.write(`${dir}/index.d.ts`, "export {};\n");
     }
 
     it("includes the project and the generated .d.ts files", async () => {
@@ -32,5 +45,14 @@ describe("generated tsconfig", () => {
             ".typedaemon/gen.ha_entities.ha.d.ts",
             "applications/app.ts",
         ]);
+    });
+
+    it("resolves ha-typegen to the one copy in .typedaemon, which the generated types augment", async () => {
+        writePackage(".typedaemon/node_modules/ha-typegen");
+        writePackage("node_modules/ha-typegen");
+        const { options } = await userTsconfig();
+
+        const { resolvedModule } = ts.resolveModuleName("ha-typegen", tmp.path("applications/app.ts"), options, ts.sys);
+        expect(relative(resolvedModule.resolvedFileName)).toBe(".typedaemon/node_modules/ha-typegen/index.d.ts");
     });
 });
