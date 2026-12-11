@@ -27,6 +27,7 @@ export default defineConfig({
             { text: "Guides", link: "/guides/getting-started", activeMatch: "^/guides/" },
             { text: "API", link: "/api/", activeMatch: "^/api/" },
             { text: "Releases", link: "/releases/", activeMatch: "^/releases/" },
+            { text: "License", link: "/license" },
         ],
 
         sidebar: {
