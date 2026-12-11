@@ -35,7 +35,11 @@ export class AppHttpStore {
         this.trackSocket(req.socket);
         this.app.invoke(() => {
             try {
-                this.router(req, resp, next);
+                // A handler's error (sync, or a rejected promise via `next(err)`) goes to the app's log, then on to Express' 500
+                this.router(req, resp, (err?: any) => {
+                    if (err && err !== 'route' && err !== 'router') handle_client_error(err);
+                    next(err);
+                });
             } catch (ex) {
                 handle_client_error(ex);
                 throw ex;
@@ -73,9 +77,14 @@ export function httpApi(plugin_instace: HttpPlugin) {
     const _request = (method: string, path: string) => {
         return int_callback_or_decorator((f: RequestHandler) => {
             const handler = callbackName(f);
-            f = bind_callback_env(f);
+            const bound = bind_callback_env(f);
+            // Express 4 does not catch a rejected promise from a handler: route it to `next(err)`
+            const handlerFn: RequestHandler = (req, resp, next) => {
+                const ret = bound(req, resp, next) as any;
+                if (ret && typeof ret.catch == 'function') ret.catch(next);
+            };
             const store = _store();
-            store.router[method.toLowerCase()](path, f);
+            store.router[method.toLowerCase()](path, handlerFn);
             store.recordRoute({ kind: 'route', method: method.toUpperCase(), path, handler });
         })
     }

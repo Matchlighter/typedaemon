@@ -161,9 +161,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
     dashboardListener: DashboardListener;
 
     async start() {
-        return await CurrentHypervisor.run(this, () => {
-            this._start();
-        })
+        return await CurrentHypervisor.run(this, () => this._start())
     }
 
     private sigint_count = 0;
