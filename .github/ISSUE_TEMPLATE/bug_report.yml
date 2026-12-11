@@ -1,0 +1,44 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: input
+    id: td_version
+    attributes:
+      label: TypeDaemon version
+      placeholder: "0.8.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install type
+      options:
+        - Home Assistant add-on
+        - Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: A minimal app or config that shows the problem helps most.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: From the dashboard Logs page or the add-on log. Remove tokens and other secrets first.
+      render: text

@@ -17,3 +17,7 @@ If you convey a modified version, you may drop the Application Exception from yo
 ## Why AGPL?
 
 Mostly because of `@resumable`. I think it's neat technology and I want improvements to it to come back to the project instead of disappearing into closed forks. The Application Exception exists so that this doesn't get in the way of people who just want to write automations.
+
+## Contributing
+
+Contributions are licensed under the same terms. See [CONTRIBUTING.md](https://github.com/Matchlighter/typedaemon/blob/master/CONTRIBUTING.md) for setup and conventions.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://matchlighter.github.io/typedaemon/
+    about: Guides, API reference and troubleshooting.
+  - name: Security vulnerability
+    url: https://github.com/Matchlighter/typedaemon/security/advisories/new
+    about: Report privately. Don't open a public issue.
