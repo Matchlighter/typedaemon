@@ -22,7 +22,7 @@ describe("TDFan", () => {
         expect(lastState(published)).toMatchObject({ state: "ON" });
         send("command", "OFF");
         expect(lastState(published)).toMatchObject({ state: "OFF" });
-        e.on_turn_on = jest.fn(); e.on_turn_off = jest.fn();
+        e.on_turn_on = vi.fn(); e.on_turn_off = vi.fn();
         send("command", "ON");
         send("command", "OFF");
         send("command", "bogus");
@@ -50,7 +50,7 @@ describe("TDFan", () => {
             expect(lastState(published)).toMatchObject({ state: "ON", percentage: 40 });
             send("percentage_command", "0");
             expect(lastState(published)).toMatchObject({ state: "OFF", percentage: 0 });
-            e.on_set_percentage = jest.fn();
+            e.on_set_percentage = vi.fn();
             send("percentage_command", "75");
             send("percentage_command", "x");
             expect(e.on_set_percentage).toHaveBeenCalledTimes(1);
@@ -77,7 +77,7 @@ describe("TDFan", () => {
             expect(lastState(published)).toMatchObject({ preset_mode: "eco" });
             send("preset_mode_command", "nope");
             expect(e.preset_mode).toBe("eco");
-            e.on_set_preset_mode = jest.fn();
+            e.on_set_preset_mode = vi.fn();
             send("preset_mode_command", "auto");
             expect(e.on_set_preset_mode).toHaveBeenCalledWith("auto");
             expect(e.preset_mode).toBe("eco");
@@ -101,7 +101,7 @@ describe("TDFan", () => {
             expect(lastState(published)).toMatchObject({ oscillating: true });
             send("oscillation_command", "oscillate_off");
             expect(lastState(published)).toMatchObject({ oscillating: false });
-            e.on_set_oscillating = jest.fn();
+            e.on_set_oscillating = vi.fn();
             send("oscillation_command", "oscillate_on");
             send("oscillation_command", "bogus");
             expect(e.on_set_oscillating).toHaveBeenCalledTimes(1);
@@ -126,7 +126,7 @@ describe("TDFan", () => {
             expect(lastState(published)).toMatchObject({ direction: "reverse" });
             send("direction_command", "sideways");
             expect(e.direction).toBe("reverse");
-            e.on_set_direction = jest.fn();
+            e.on_set_direction = vi.fn();
             send("direction_command", "forward");
             expect(e.on_set_direction).toHaveBeenCalledWith("forward");
         });

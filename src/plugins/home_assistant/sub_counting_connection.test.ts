@@ -22,22 +22,22 @@ describe("SubCountingConnection", () => {
         const second = new FakeSocket();
         const conn = new SubCountingConnection(first as any, { setupRetry: 0, createSocket: async () => second as any } as any);
 
-        const cb = jest.fn();
+        const cb = vi.fn();
         const p = conn.subscribeMessage(cb, { type: "subscribe_events" });
         const subId = first.sent[0].id;
         first.ack(subId);
         await p;
 
         // Second subscriber to the same message shares the server subscription
-        const cb2 = jest.fn();
+        const cb2 = vi.fn();
         const p2 = conn.subscribeMessage(cb2, { type: "subscribe_events" });
         await p2;
         expect(first.sent.length).toBe(1);
 
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         first.close();
-        await jest.advanceTimersByTimeAsync(1000);
-        jest.useRealTimers();
+        await vi.advanceTimersByTimeAsync(1000);
+        vi.useRealTimers();
 
         const resub = second.sent.filter(m => m.type === "subscribe_events");
         expect(resub).toHaveLength(1);

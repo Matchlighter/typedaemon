@@ -1,14 +1,14 @@
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('./logging', () => {
+vi.mock('./logging', async () => {
     // Stand-in for the real loggers: the app's lines land in the process-wide tap, as with a `source`d domain logger
-    const { logTap } = jest.requireActual('./log_tap');
+    const { logTap } = await vi.importActual<typeof import('./log_tap')>('./log_tap');
     const logger = { logMessage(level: string, rest: any[]) { logTap.append({ ts: 1, level, source: { kind: 'app', id: 'x' }, channel: 'user', message: rest.join(' ') }) }, close() { } };
     return { createDomainLogger: () => logger, NUMERIC_LOG_LEVELS: {} };
 });
-jest.mock('./vm', () => ({ createApplicationVM: jest.fn(), determineModuleContext: jest.fn() }));
-jest.mock('./sentry', () => ({ captureExceptionWithSourceMaps: jest.fn() }));
+vi.mock('./vm', () => ({ createApplicationVM: vi.fn(), determineModuleContext: vi.fn() }));
+vi.mock('./sentry', () => ({ captureExceptionWithSourceMaps: vi.fn() }));
 
 import { ApplicationInstance } from './application_instance';
 import { logTap } from './log_tap';
@@ -20,14 +20,14 @@ function makeApp(source: string) {
 }
 
 describe('instance status (for the dashboard)', () => {
-    beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] }));
-    afterEach(() => jest.useRealTimers());
+    beforeEach(() => vi.useFakeTimers({ toNotFake: ['setImmediate', 'nextTick'] }));
+    afterEach(() => vi.useRealTimers());
 
     it('stateSince tracks the time of the last lifecycle transition', async () => {
-        jest.setSystemTime(1000);
+        vi.setSystemTime(1000);
         const app = makeApp('missing.ts');
         expect(app.stateSince).toBe(1000);
-        jest.setSystemTime(5000);
+        vi.setSystemTime(5000);
         await app._start().catch(() => { });
         expect(app.state).toBe('dead');
         expect(app.stateSince).toBe(5000);

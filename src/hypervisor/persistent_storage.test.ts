@@ -1,9 +1,10 @@
+import type { Mock } from "vitest";
 import "../../test/helpers/mock_hypervisor";
 
 // Allow observing FileHandles (for fsync)
-jest.mock("fs/promises", () => {
-    const actual = jest.requireActual("fs/promises");
-    return { ...actual, open: jest.fn(actual.open) };
+vi.mock("fs/promises", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("fs/promises")>();
+    return { ...actual, open: vi.fn(actual.open) };
 });
 
 import * as fs from "fs";
@@ -46,11 +47,11 @@ describe("PersistentStorage", () => {
     }
 
     beforeEach(() => {
-        jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick", "queueMicrotask"] });
+        vi.useFakeTimers({ toNotFake: ["setImmediate", "nextTick", "queueMicrotask"] });
     });
 
     afterEach(async () => {
-        jest.useRealTimers();
+        vi.useRealTimers();
         for (let s of storages.splice(0)) {
             await s.dispose();
         }
@@ -176,11 +177,11 @@ describe("PersistentStorage", () => {
         });
 
         it("fsyncs after writing", async () => {
-            const realOpen = jest.requireActual("fs/promises").open;
-            const syncs: jest.Mock[] = [];
-            jest.mocked(fsp.open).mockImplementation(async (...args: Parameters<typeof fsp.open>) => {
+            const realOpen = (await vi.importActual<typeof import("fs/promises")>("fs/promises")).open;
+            const syncs: Mock<() => Promise<void>>[] = [];
+            vi.mocked(fsp.open).mockImplementation(async (...args: Parameters<typeof fsp.open>) => {
                 const handle = await realOpen(...args);
-                const sync = jest.fn(handle.sync.bind(handle));
+                const sync = vi.fn<() => Promise<void>>(handle.sync.bind(handle));
                 handle.sync = sync;
                 syncs.push(sync);
                 return handle;
@@ -198,7 +199,7 @@ describe("PersistentStorage", () => {
     describe("write scheduling", () => {
         /** Capture timer-triggered flushes so that their I/O can be awaited */
         function trackFlushes(s: PersistentStorage) {
-            const spy = jest.spyOn(s, "flushToDisk");
+            const spy = vi.spyOn(s, "flushToDisk");
             return {
                 get count() { return spy.mock.calls.length },
                 settled: () => Promise.all(spy.mock.results.map(r => r.value)),
@@ -210,7 +211,7 @@ describe("PersistentStorage", () => {
             const flushes = trackFlushes(s);
             s.setValue("a", 1, policy(1000, 3000));
 
-            await jest.advanceTimersByTimeAsync(900);
+            await vi.advanceTimersByTimeAsync(900);
             await flushes.settled();
 
             expect(flushes.count).toBe(0);
@@ -222,7 +223,7 @@ describe("PersistentStorage", () => {
             const flushes = trackFlushes(s);
             s.setValue("a", 1, policy(1000, 3000));
 
-            await jest.advanceTimersByTimeAsync(3000);
+            await vi.advanceTimersByTimeAsync(3000);
             await flushes.settled();
 
             expect(flushes.count).toBe(1);
@@ -234,11 +235,11 @@ describe("PersistentStorage", () => {
             const flushes = trackFlushes(s);
             s.setValue("a", 1, { min_time_to_disk: "1s", max_time_to_disk: "3s" });
 
-            await jest.advanceTimersByTimeAsync(2999);
+            await vi.advanceTimersByTimeAsync(2999);
             await flushes.settled();
             expect(flushes.count).toBe(0);
 
-            await jest.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(1);
             await flushes.settled();
             expect(journal()).toEqual([["MRG", { a: 1 }]]);
         });
@@ -249,7 +250,7 @@ describe("PersistentStorage", () => {
             s.setValue("lazy", 1, policy(1000, 60_000));
             s.setValue("urgent", 2, policy(1000, 3000));
 
-            await jest.advanceTimersByTimeAsync(3000);
+            await vi.advanceTimersByTimeAsync(3000);
             await flushes.settled();
 
             expect(journal()).toEqual([["MRG", { lazy: 1, urgent: 2 }]]);
@@ -261,11 +262,11 @@ describe("PersistentStorage", () => {
             s.setValue("urgent", 1, policy(0, 1000));
             s.setValue("lazy", 2, policy(5000, 60_000));
 
-            await jest.advanceTimersByTimeAsync(1000);
+            await vi.advanceTimersByTimeAsync(1000);
             await flushes.settled();
             expect(journal()).toEqual([["MRG", { urgent: 1 }]]);
 
-            await jest.advanceTimersByTimeAsync(60_000);
+            await vi.advanceTimersByTimeAsync(60_000);
             await flushes.settled();
             expect(journal()).toEqual([["MRG", { urgent: 1 }], ["MRG", { lazy: 2 }]]);
         });
@@ -485,7 +486,7 @@ describe("PersistentStorage change events", () => {
     });
 
     it("does not serialize values for size when nobody listens", () => {
-        const toJSON = jest.fn(() => "x");
+        const toJSON = vi.fn(() => "x");
         storage.removeAllListeners("change");
         storage.setValue("k", { toJSON }, LATER);
         expect(toJSON).not.toHaveBeenCalled();
@@ -569,7 +570,7 @@ describe("PersistentStorage change events", () => {
             const s = storage;
             s.setValue("a", { x: "é" }, IMMEDIATE);
             s.setValue("b", [1, 2], IMMEDIATE);
-            const spy = jest.spyOn(JSON, "stringify");
+            const spy = vi.spyOn(JSON, "stringify");
             try {
                 expect(s.keyBytes("a")).toBe(Buffer.byteLength('{"x":"é"}'));
                 expect(s.keyBytes("b")).toBe(5);

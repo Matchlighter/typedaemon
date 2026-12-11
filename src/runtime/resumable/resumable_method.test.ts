@@ -414,15 +414,15 @@ describe("@resumable", () => {
 
         describe("when a method cannot suspend", () => {
             beforeEach(() => {
-                jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick", "queueMicrotask"] });
+                vi.useFakeTimers({ toNotFake: ["setImmediate", "nextTick", "queueMicrotask"] });
             });
             afterEach(() => {
-                jest.useRealTimers();
+                vi.useRealTimers();
             });
 
             async function shutdownWithTimeout() {
                 const shutdown = h.shutdown();
-                await jest.advanceTimersByTimeAsync(20_000);
+                await vi.advanceTimersByTimeAsync(20_000);
                 return await shutdown;
             }
 
@@ -483,7 +483,7 @@ describe("@resumable", () => {
                 expect(failures()).toHaveLength(1);
                 expect(persisted.filter(s => s.type === "@resumable").map(s => s.data.scope.method)).toEqual(["counter"]);
 
-                jest.useRealTimers();
+                vi.useRealTimers();
                 const w2 = await bootWorker();
                 Deferred.get("tick0").resolve(0);
                 await flushMicrotasks();

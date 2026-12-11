@@ -1,6 +1,7 @@
+import type { Mock } from "vitest";
 import * as Sentry from "@sentry/node";
 
-jest.mock("@sentry/node", () => ({ ...jest.requireActual("@sentry/node"), captureException: jest.fn(() => "sys") }));
+vi.mock("@sentry/node", async (importOriginal) => ({ ...await importOriginal<any>(), captureException: vi.fn(() => "sys") }));
 
 import { isHaConnectionLost } from "../plugins/home_assistant/errors";
 import { captureExceptionWithSourceMaps, configureSentry, normalizeException, resolveSystemDsn } from "./sentry";
@@ -52,11 +53,11 @@ describe("resolveSystemDsn", () => {
 });
 
 describe("captureExceptionWithSourceMaps routing", () => {
-    afterEach(() => { configureSentry(); jest.clearAllMocks() });
+    afterEach(() => { configureSentry(); vi.clearAllMocks() });
 
     const spies = () => ({
-        system: Sentry.captureException as jest.Mock,
-        app: jest.spyOn(Sentry.NodeClient.prototype, "captureException").mockReturnValue("app"),
+        system: Sentry.captureException as Mock,
+        app: vi.spyOn(Sentry.NodeClient.prototype, "captureException").mockReturnValue("app"),
     });
 
     it("sends app errors to dsn and system errors to the system client", () => {

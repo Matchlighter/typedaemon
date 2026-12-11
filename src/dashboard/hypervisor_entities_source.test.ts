@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('../hypervisor/logging', () => ({ logMessage: jest.fn() }));
+vi.mock('../hypervisor/logging', () => ({ logMessage: vi.fn() }));
 
 import { PersistentStorage } from '../hypervisor/persistent_storage';
 import { hypervisorEntitiesSource, type EntitiesHost } from './hypervisor_entities_source';
@@ -56,7 +56,7 @@ describe('hypervisorEntitiesSource', () => {
 
     it('notifies on orphans_changed and on config changes', () => {
         const t = setup({ configured: ['a'] });
-        const cb = jest.fn();
+        const cb = vi.fn();
         t.source.onChange(cb);
         t.events.emit('orphans_changed');
         t.fireConfig();

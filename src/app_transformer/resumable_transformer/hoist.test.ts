@@ -267,7 +267,7 @@ describe("resumable transformer: hoisting", () => {
             // Minimal app context: appmobx binds callbacks/disposers to current.application, and a resumed
             // (string) wait condition is evaluated via appModule._eval_in_module (mirrors hypervisor/vm.ts)
             beforeEach(() => {
-                current.application = {
+                (current as any).application = {
                     invoke: (cb, ...args) => cb(...args),
                     cleanups: new LifecycleHelper(),
                     appModule: {
@@ -277,7 +277,7 @@ describe("resumable transformer: hoisting", () => {
                 } as any;
             });
             afterEach(() => {
-                current.application = undefined;
+                (current as any).application = undefined;
             });
 
             const ready = mobx.observable.box(false);

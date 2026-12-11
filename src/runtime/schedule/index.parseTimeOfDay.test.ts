@@ -2,7 +2,7 @@ import moment from "moment-timezone";
 import { parseTimeOfDay, parseDuration } from "./index";
 
 // Mock the current module to avoid dependencies on hypervisor
-jest.mock("../../hypervisor/current", () => ({
+vi.mock("../../hypervisor/current", () => ({
   current: {
     hypervisor: {
       currentConfig: {
@@ -16,21 +16,21 @@ jest.mock("../../hypervisor/current", () => ({
     },
     application: {
       cleanups: {
-        unorderedGroup: jest.fn(() => ({
-          addExposed: jest.fn(),
+        unorderedGroup: vi.fn(() => ({
+          addExposed: vi.fn(),
         })),
       },
     },
   },
 }));
 
-jest.mock("../../hypervisor/logging", () => ({
-  logPluginClientMessage: jest.fn(),
+vi.mock("../../hypervisor/logging", () => ({
+  logPluginClientMessage: vi.fn(),
 }));
 
-jest.mock("../../plugins/base", () => ({
-  bind_callback_env: jest.fn((cb) => cb),
-  get_plugin: jest.fn(() => ({
+vi.mock("../../plugins/base", () => ({
+  bind_callback_env: vi.fn((cb) => cb),
+  get_plugin: vi.fn(() => ({
     ha_config: {
       time_zone: "America/New_York",
       latitude: 40.7128,
@@ -45,12 +45,12 @@ describe("parseTimeOfDay", () => {
 
   beforeEach(() => {
     // Set a consistent test time
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date("2025-11-18T10:00:00Z"));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-11-18T10:00:00Z"));
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   describe("24-hour format", () => {

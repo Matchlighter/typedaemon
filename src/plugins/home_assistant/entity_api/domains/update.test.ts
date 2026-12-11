@@ -35,7 +35,7 @@ describe("TDUpdate", () => {
     it("calls on_install for the install payload only", async () => {
         const e = new TDUpdate("uuid:ent1");
         const { subscriptions } = await discovered(e);
-        const fn = jest.fn();
+        const fn = vi.fn();
         e.on_install = fn;
         subscriptions[`${BASE}/cmd`](`${BASE}/cmd`, "nonsense");
         expect(fn).not.toHaveBeenCalled();

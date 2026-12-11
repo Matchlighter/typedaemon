@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('../hypervisor/logging', () => ({ ...jest.requireActual('../hypervisor/logging'), createDomainLogger: () => ({ logMessage() { }, close() { } }), setFallbackLogger: jest.fn() }));
+vi.mock('../hypervisor/logging', async (importOriginal) => ({ ...await importOriginal<any>(), createDomainLogger: () => ({ logMessage() { }, close() { } }), setFallbackLogger: vi.fn() }));
 
 import { UtilityHypervisor } from '../hypervisor/hypervisor';
 import { syncDevEnv } from './dev_env';
@@ -15,7 +15,7 @@ describe('syncDevEnv', () => {
     const sync = () => syncDevEnv(wd);
 
     beforeEach(() => {
-        jest.spyOn(console, 'log').mockImplementation(() => { });
+        vi.spyOn(console, 'log').mockImplementation(() => { });
         wd = fs.mkdtempSync(path.join(os.tmpdir(), 'td-devenv-'));
         fs.writeFileSync(path.join(wd, 'typedaemon_config.json'), JSON.stringify({ apps: { demo: { source: 'demo.ts' } } }));
         fs.writeFileSync(path.join(wd, 'demo.ts'), 'export default class Demo { }');

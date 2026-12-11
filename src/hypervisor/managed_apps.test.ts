@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 
-jest.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
+vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
 
 import { AppNamespace } from './managed_apps';
 

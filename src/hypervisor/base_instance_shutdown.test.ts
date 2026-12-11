@@ -1,4 +1,4 @@
-jest.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
+vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
 
 import { BaseInstance } from './managed_apps';
 
@@ -31,7 +31,7 @@ describe('BaseInstance shutdown', () => {
     it('is `stopping` while the cleanups run, and `stopped` only after they finish', async () => {
         const i = new Instance();
         const during: string[] = [];
-        i.cleanups.push(async () => { during.push(i.state); await Promise.resolve(); during.push(i.state); });
+        i.cleanups.append(async () => { during.push(i.state); await Promise.resolve(); during.push(i.state); });
         await i.set('started');
         await i._shutdown();
         expect(during).toEqual(['stopping', 'stopping']);

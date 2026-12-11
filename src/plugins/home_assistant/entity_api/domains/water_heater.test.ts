@@ -35,7 +35,7 @@ describe("TDWaterHeater", () => {
         expect(lastState(published)).toMatchObject({ state: "eco" });
         send("mode_command", "gas");
         expect(e.state).toBe("eco");
-        e.on_set_mode = jest.fn();
+        e.on_set_mode = vi.fn();
         send("mode_command", "off");
         expect(e.on_set_mode).toHaveBeenCalledWith("off");
         expect(e.state).toBe("eco");
@@ -57,7 +57,7 @@ describe("TDWaterHeater", () => {
         send("temperature_command", "80");
         send("temperature_command", "10");
         expect(e.target_temperature).toBe(55.5);
-        e.on_set_target_temperature = jest.fn();
+        e.on_set_target_temperature = vi.fn();
         send("temperature_command", "60");
         expect(e.on_set_target_temperature).toHaveBeenCalledWith(60);
         expect(e.target_temperature).toBe(55.5);
@@ -66,7 +66,7 @@ describe("TDWaterHeater", () => {
     it("power: routes payload_on/off to handlers only (no optimistic state)", async () => {
         const e = new TDWaterHeater("uuid:ent1", { payload_on: "1", payload_off: "0" });
         const { send } = await discovered(e);
-        e.on_turn_on = jest.fn(); e.on_turn_off = jest.fn();
+        e.on_turn_on = vi.fn(); e.on_turn_off = vi.fn();
         send("power_command", "1");
         send("power_command", "0");
         send("power_command", "ON");

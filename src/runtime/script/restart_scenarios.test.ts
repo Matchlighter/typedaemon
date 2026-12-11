@@ -160,7 +160,7 @@ describe("script({ shutdown: 'suspend' }) restart round-trips", () => {
             await flushMicrotasks();
 
             await restart(opts);
-            const detach = jest.spyOn(app.scripts, "detach");
+            const detach = vi.spyOn(app.scripts, "detach");
             expect(runs("fails").length).toBe(1);
 
             Deferred.get("f").resolve(1);

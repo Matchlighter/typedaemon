@@ -16,9 +16,10 @@ class Waiter extends ResumablePromise<any> {
     constructor(readonly deps: PromiseLike<any>[], readonly tag: string) {
         super();
         Waiter.made.set(tag, this);
-        const last = deps[deps.length - 1];
-        last.then(v => this.resolve(v), e => this.reject(e), this as any);
-        for (const d of deps.slice(0, -1)) d.then(() => { }, () => { }, this as any);
+        // Typed as resumable to pass the awaiter; plain promises (some tests) ignore the third arg
+        const ds = deps as ResumablePromise<any>[];
+        ds[ds.length - 1].then(v => this.resolve(v), e => this.reject(e), this);
+        for (const d of ds.slice(0, -1)) d.then(() => { }, () => { }, this);
     }
 
     static {
@@ -365,12 +366,12 @@ describe("ResumableStore suspend timeouts", () => {
     const defaultTimeout = ResumableStore.SUSPEND_TIMEOUT_MS;
 
     beforeEach(async () => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         ResumableStore.SUSPEND_TIMEOUT_MS = 1000;
         await h.boot();
     });
     afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
         ResumableStore.SUSPEND_TIMEOUT_MS = defaultTimeout;
     });
 
@@ -380,9 +381,9 @@ describe("ResumableStore suspend timeouts", () => {
 
         let saved = false;
         const saving = h.store.save().then(() => { saved = true; });
-        await jest.advanceTimersByTimeAsync(999);
+        await vi.advanceTimersByTimeAsync(999);
         expect(saved).toBe(false);
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         await saving;
 
         expect(saved).toBe(true);
@@ -394,7 +395,7 @@ describe("ResumableStore suspend timeouts", () => {
         new Stubborn();
         new Waiter([new Promise(() => { })], "plain");
         const saving = h.store.save();
-        await jest.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         const { failed } = await saving;
 
         expect(failed.map(f => f.error.message).sort()).toEqual([
@@ -406,10 +407,10 @@ describe("ResumableStore suspend timeouts", () => {
     it("a resumable that would not suspend is not carried over the restart", async () => {
         new Waiter([new Promise(() => { })], "plain");
         const saving = h.store.save();
-        await jest.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         await saving;
 
-        jest.useRealTimers();
+        vi.useRealTimers();
         Deferred.reset();
         Waiter.made.clear();
         await h.boot();

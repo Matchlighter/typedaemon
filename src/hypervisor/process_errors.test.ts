@@ -1,7 +1,7 @@
 import { describeReason, reportProcessError } from "./process_errors";
 
 const lost = { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } };
-const mk = (state = "running") => ({ state, logMessage: jest.fn() });
+const mk = (state = "running") => ({ state, logMessage: vi.fn() });
 
 describe("reportProcessError", () => {
     it("logs an app's rejection to the app's logger, not the system's", () => {

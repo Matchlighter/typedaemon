@@ -1,10 +1,10 @@
-jest.mock('../../hypervisor/current', () => ({ current: { application: {} } }));
-jest.mock('../../hypervisor/logging', () => ({ logMessage: jest.fn(), logPluginClientMessage: jest.fn() }));
+vi.mock('../../hypervisor/current', () => ({ current: { application: {} } }));
+vi.mock('../../hypervisor/logging', () => ({ logMessage: vi.fn(), logPluginClientMessage: vi.fn() }));
 
 import { ScriptRegistry } from './registry';
 import { ScriptStateStore } from './store';
 
-const item = (over: object = {}): any => ({ cancel: jest.fn(), start: jest.fn(), ...over });
+const item = (over: object = {}): any => ({ cancel: vi.fn(), start: vi.fn(), ...over });
 
 describe('ScriptRegistry', () => {
     it('lists defined scripts with their mode and limit, even when idle', () => {
@@ -36,10 +36,10 @@ describe('ScriptRegistry', () => {
         const b = new ScriptStateStore({ mode: 'queued', limit: 5 });
         reg.attach('s', a);
         reg.attach('s', b);
-        const changes = jest.fn();
+        const changes = vi.fn();
         reg.on('change', changes);
 
-        const first = item({ start: jest.fn() });
+        const first = item({ start: vi.fn() });
         a.trackPending(first, ['evening']);
         a.refill();
         b.trackPending(item(), ['dusk']);
@@ -63,7 +63,7 @@ describe('ScriptRegistry', () => {
         store.trackPending(item());
         reg.detach('s', store);
         expect(reg.list()[0].queued).toBe(0);
-        const changes = jest.fn();
+        const changes = vi.fn();
         reg.on('change', changes);
         store.trackPending(item());
         expect(changes).not.toHaveBeenCalled();

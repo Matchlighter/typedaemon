@@ -39,7 +39,7 @@ describe('hypervisorAppConfigSource', () => {
 
     it('fires on changes to the apps config, and can stop', () => {
         const { h, watchers } = host();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = hypervisorAppConfigSource(h, () => text).onChange('a', cb);
         expect(watchers.map(w => w[0])).toEqual(['apps']);
         watchers[0][1]();

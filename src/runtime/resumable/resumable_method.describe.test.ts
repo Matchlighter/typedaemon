@@ -1,5 +1,5 @@
-jest.mock('../../hypervisor/current', () => ({ current: { application: { resumableStore: null, unsafe_vm: { sandbox: { setTimeout: () => 0, clearTimeout: () => { } } } } } }));
-jest.mock('../../hypervisor/logging', () => ({ logMessage: jest.fn(), logPluginClientMessage: jest.fn() }));
+vi.mock('../../hypervisor/current', () => ({ current: { application: { resumableStore: null, unsafe_vm: { sandbox: { setTimeout: () => 0, clearTimeout: () => { } } } } } }));
+vi.mock('../../hypervisor/logging', () => ({ logMessage: vi.fn(), logPluginClientMessage: vi.fn() }));
 
 import { ResumableMethod, resumable } from './resumable_method';
 import { ResumablePromise } from './resumable_promise';
@@ -50,7 +50,7 @@ describe('ResumableMethod.describe', () => {
 
     it('announces what it awaits next', () => {
         const m = method(new Executor(function* () { }() as any, { marked_locs: [] } as any));
-        const changes = jest.fn();
+        const changes = vi.fn();
         store.on('change', changes);
         m.executor.invoke_promise(sleep_until(new Date(Date.now() + 60_000)));
         expect(changes).toHaveBeenCalled();

@@ -70,7 +70,7 @@ describe("TDClimate", () => {
         expect(e.state).toBeUndefined();
         send("mode_command", "heat");
         expect(lastState(published)).toMatchObject({ state: "heat" });
-        e.on_set_mode = jest.fn();
+        e.on_set_mode = vi.fn();
         send("mode_command", "off");
         expect(e.on_set_mode).toHaveBeenCalledWith("off");
         expect(e.state).toBe("heat");
@@ -79,7 +79,7 @@ describe("TDClimate", () => {
     it("power: payloads route to handlers, never optimistic", async () => {
         const e = new TDClimate("uuid:ent1", { payload_on: "1" });
         const { send } = await discovered(e);
-        e.on_turn_on = jest.fn(); e.on_turn_off = jest.fn();
+        e.on_turn_on = vi.fn(); e.on_turn_off = vi.fn();
         send("power_command", "ON");
         expect(e.on_turn_on).not.toHaveBeenCalled();
         send("power_command", "1");
@@ -99,7 +99,7 @@ describe("TDClimate", () => {
         send("temperature_high_command", "25");
         send("temperature_low_command", "18");
         expect(lastState(published)).toMatchObject({ temperature: 21.5, temperature_high: 25, temperature_low: 18 });
-        e.on_set_target_temperature = jest.fn(); e.on_set_target_temperature_range = jest.fn();
+        e.on_set_target_temperature = vi.fn(); e.on_set_target_temperature_range = vi.fn();
         send("temperature_command", "22");
         expect(e.on_set_target_temperature).toHaveBeenCalledWith(22);
         send("temperature_high_command", "26");
@@ -119,7 +119,7 @@ describe("TDClimate", () => {
         expect(e.target_humidity).toBeUndefined();
         send("target_humidity_command", "45");
         expect(lastState(published)).toMatchObject({ target_humidity: 45 });
-        e.on_set_target_humidity = jest.fn();
+        e.on_set_target_humidity = vi.fn();
         send("target_humidity_command", "50");
         expect(e.on_set_target_humidity).toHaveBeenCalledWith(50);
     });
@@ -131,7 +131,7 @@ describe("TDClimate", () => {
         expect([e.fan_mode, e.swing_mode, e.preset_mode]).toEqual([undefined, undefined, undefined]);
         send("fan_mode_command", "low"); send("swing_mode_command", "on"); send("preset_mode_command", "eco");
         expect(lastState(published)).toMatchObject({ fan_mode: "low", swing_mode: "on", preset_mode: "eco" });
-        e.on_set_fan_mode = jest.fn(); e.on_set_swing_mode = jest.fn(); e.on_set_preset_mode = jest.fn();
+        e.on_set_fan_mode = vi.fn(); e.on_set_swing_mode = vi.fn(); e.on_set_preset_mode = vi.fn();
         send("fan_mode_command", "auto"); send("swing_mode_command", "on"); send("preset_mode_command", "eco");
         expect(e.on_set_fan_mode).toHaveBeenCalledWith("auto");
         expect(e.on_set_swing_mode).toHaveBeenCalledWith("on");

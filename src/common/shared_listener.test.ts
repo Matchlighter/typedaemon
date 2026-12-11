@@ -21,7 +21,7 @@ describe('sharedListener', () => {
 
     it('delivers the event args to every subscriber, each subscription separately (even of the same cb)', () => {
         const em = new EventEmitter();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off1 = sharedListener(em, 'change', cb);
         sharedListener(em, 'change', cb);
         em.emit('change', 1, 'x');
@@ -34,7 +34,7 @@ describe('sharedListener', () => {
 
     it('keeps events and emitters apart', () => {
         const a = new EventEmitter(), b = new EventEmitter();
-        const onA = jest.fn(), onB = jest.fn(), onOther = jest.fn();
+        const onA = vi.fn(), onB = vi.fn(), onOther = vi.fn();
         sharedListener(a, 'change', onA);
         sharedListener(b, 'change', onB);
         sharedListener(a, 'other', onOther);
@@ -44,7 +44,7 @@ describe('sharedListener', () => {
 
     it('like a plain listener, calls everyone subscribed when the event fired, whoever unsubscribes meanwhile', () => {
         const em = new EventEmitter();
-        const second = jest.fn();
+        const second = vi.fn();
         let offSecond = () => { };
         sharedListener(em, 'change', () => offSecond());
         offSecond = sharedListener(em, 'change', second);

@@ -1,4 +1,4 @@
-jest.mock('./logging', () => ({ logMessage: jest.fn() }));
+vi.mock('./logging', () => ({ logMessage: vi.fn() }));
 
 import { DestroyerStore } from './destroyer';
 

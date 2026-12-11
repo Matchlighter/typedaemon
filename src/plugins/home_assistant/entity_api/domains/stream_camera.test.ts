@@ -11,7 +11,7 @@ function fakeWs() {
     const requests: any[] = [];
     const conn = {
         connected: true,
-        subscribeMessage: jest.fn(async (_cb: any, msg: any, options?: any) => {
+        subscribeMessage: vi.fn(async (_cb: any, msg: any, options?: any) => {
             const sub = { msg: { ...msg }, options, unsubscribed: false };
             subs.push(sub);
             return async () => { sub.unsubscribed = true };
@@ -23,7 +23,7 @@ function fakeWs() {
     };
     const plugin = {
         _ha_api: conn,
-        request: jest.fn(async (type: string, params: any) => { requests.push({ type, ...params }) }),
+        request: vi.fn(async (type: string, params: any) => { requests.push({ type, ...params }) }),
     };
     return { conn, plugin, subs, requests };
 }

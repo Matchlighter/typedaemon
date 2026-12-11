@@ -18,8 +18,8 @@ CI runs these, so run them before opening a PR:
 
 ```sh
 yarn tsc --noEmit                     # typecheck
-yarn test:types                       # typecheck the public API types
-yarn test                             # jest
+yarn test:types                       # typecheck tests, incl. the public API type tests
+yarn test                             # vitest
 yarn --cwd dashboard typecheck
 yarn --cwd dashboard test             # vitest
 (cd test/companion && pip install -r requirements.txt && pytest)   # `companion` job: custom_components tests
@@ -40,7 +40,7 @@ cd docs && yarn install --frozen-lockfile && yarn build
 - `custom_components/`: the Home Assistant integration.
 - `docs/`: the VitePress docs site, published at <https://matchlighter.github.io/typedaemon/>.
 - `skel/`: the starter config and example apps copied into new installs.
-- `test/`: jest tests.
+- `test/`: vitest tests.
 
 ## Branches and release notes
 

@@ -7,10 +7,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('../../src/hypervisor/logging', () => ({ ...jest.requireActual('../../src/hypervisor/logging'), createDomainLogger: () => ({ logMessage() { }, close() { } }), setFallbackLogger: jest.fn() }));
-jest.mock('../../src/hypervisor/sentry', () => ({ captureExceptionWithSourceMaps: jest.fn(), configureSentry: jest.fn() }));
-jest.mock('../../src/hypervisor/packages', () => ({ installDependencies: jest.fn(async () => { }), installConfigDependencies: jest.fn(async () => { }) }));
-jest.mock('../../src/dashboard/listener', () => ({ startDashboardListener: jest.fn(async () => ({ port: 0, dispose: async () => { } })) }));
+vi.mock('../../src/hypervisor/logging', async (importOriginal) => ({ ...await importOriginal<any>(), createDomainLogger: () => ({ logMessage() { }, close() { } }), setFallbackLogger: vi.fn() }));
+vi.mock('../../src/hypervisor/sentry', () => ({ captureExceptionWithSourceMaps: vi.fn(), configureSentry: vi.fn() }));
+vi.mock('../../src/hypervisor/packages', () => ({ installDependencies: vi.fn(async () => { }), installConfigDependencies: vi.fn(async () => { }) }));
+vi.mock('../../src/dashboard/listener', () => ({ startDashboardListener: vi.fn(async () => ({ port: 0, dispose: async () => { } })) }));
 
 import type { ApplicationInstance } from '../../src/hypervisor/application_instance';
 import { Hypervisor } from '../../src/hypervisor/hypervisor';
@@ -39,7 +39,7 @@ export function useRealHypervisor() {
     };
 
     beforeEach(() => {
-        jest.spyOn(process, 'on').mockImplementation((() => process) as any);
+        vi.spyOn(process, 'on').mockImplementation((() => process) as any);
         ctx.wd = fs.mkdtempSync(path.join(os.tmpdir(), 'td-hv-'));
         ctx.hv = new Hypervisor({ working_directory: ctx.wd, no_watching: true });
     });

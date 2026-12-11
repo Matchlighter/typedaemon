@@ -35,7 +35,7 @@ describe('hypervisorAppSchedulesSource.list', () => {
 describe('hypervisorAppSchedulesSource.onChange', () => {
     it('fires when the schedules change', () => {
         const { source, apps } = setup({ apps: ['a'] });
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange('a', cb);
         const s = apps.a.schedules.add({ expression: 'x', kind: 'cron', method: 'm' });
         s.armed(new Date(1));
@@ -47,7 +47,7 @@ describe('hypervisorAppSchedulesSource.onChange', () => {
 
     it('follows the app onto its next instance', () => {
         const { source, apps, lifecycle } = setup({ apps: ['a'] });
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         const next = { id: 'a', schedules: new ScheduleRegistry() };
         lifecycle.emit('app_lifecycle', next);
@@ -60,7 +60,7 @@ describe('hypervisorAppSchedulesSource.onChange', () => {
 
     it('ignores other apps lifecycle', () => {
         const { source, lifecycle } = setup({ apps: ['a'] });
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         lifecycle.emit('app_lifecycle', { id: 'b', schedules: new ScheduleRegistry() });
         expect(cb).not.toHaveBeenCalled();

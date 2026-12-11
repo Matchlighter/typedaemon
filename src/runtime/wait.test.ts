@@ -11,7 +11,7 @@ const NOW = 1_700_000_000_000;
 
 describe("wait(expr, { for })", () => {
     beforeEach(() => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         (current as any).application = {
             resumableStore: { track: () => { }, computeBatcher: { perform: (f: () => void) => f() } },
             invoke: (f: Function, ...args: any[]) => f(...args),
@@ -19,13 +19,13 @@ describe("wait(expr, { for })", () => {
         };
     });
     afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
         delete (current as any).application;
     });
 
     function start(forMs: number) {
         const flag = observable({ on: false });
-        const done = jest.fn();
+        const done = vi.fn();
         wait(() => flag.on, { for: forMs }).then(done);
         return { flag, done };
     }
@@ -33,49 +33,49 @@ describe("wait(expr, { for })", () => {
     it("resolves only after the condition held for the full duration", async () => {
         const { flag, done } = start(5000);
         runInAction(() => { flag.on = true; });
-        await jest.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(4999);
         expect(done).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         expect(done).toHaveBeenCalledTimes(1);
     });
 
     it("resets the hold when the condition goes false", async () => {
         const { flag, done } = start(5000);
         runInAction(() => { flag.on = true; });
-        await jest.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(3000);
         runInAction(() => { flag.on = false; });
-        await jest.advanceTimersByTimeAsync(3000);
+        await vi.advanceTimersByTimeAsync(3000);
         runInAction(() => { flag.on = true; });
-        await jest.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(4999);
         expect(done).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         expect(done).toHaveBeenCalledTimes(1);
     });
 
     it("holds from the start when the condition is already true", async () => {
         const flag = observable({ on: true });
-        const done = jest.fn();
+        const done = vi.fn();
         wait(() => flag.on, { for: 5000 }).then(done);
-        await jest.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(4999);
         expect(done).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         expect(done).toHaveBeenCalledTimes(1);
     });
 
     it("accepts duration strings for `for` and `timeout`", async () => {
         const flag = observable({ on: true });
-        const done = jest.fn();
+        const done = vi.fn();
         wait(() => flag.on, { for: "5s" }).then(done);
-        await jest.advanceTimersByTimeAsync(4999);
+        await vi.advanceTimersByTimeAsync(4999);
         expect(done).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         expect(done).toHaveBeenCalledTimes(1);
 
-        const rejected = jest.fn();
+        const rejected = vi.fn();
         wait(() => false, { timeout: "2s" }).then(undefined, rejected);
-        await jest.advanceTimersByTimeAsync(1999);
+        await vi.advanceTimersByTimeAsync(1999);
         expect(rejected).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
+        await vi.advanceTimersByTimeAsync(1);
         expect(rejected).toHaveBeenCalledTimes(1);
     });
 });
@@ -85,7 +85,7 @@ describe("wait(expr) timeouts", () => {
     const set = (on: boolean) => runInAction(() => { flag.on = on });
 
     beforeEach(() => {
-        jest.useFakeTimers({ now: NOW });
+        vi.useFakeTimers({ now: NOW });
         set(false);
         (current as any).application = {
             resumableStore: { track: () => { }, computeBatcher: { perform: (f: () => void) => f() } },
@@ -96,7 +96,7 @@ describe("wait(expr) timeouts", () => {
         };
     });
     afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
         delete (current as any).application;
     });
 
@@ -127,46 +127,46 @@ describe("wait(expr) timeouts", () => {
     it("wait(expr) resolves true", async () => {
         const r = observe(wait(() => flag.on));
         set(true);
-        await jest.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(0);
         expect(r).toEqual({ settled: "resolved", value: true });
     });
 
     it("rejects on timeout while holding `for`", async () => {
         const r = observe(wait(() => flag.on, { for: 60_000, timeout: 30_000 }));
         set(true);
-        await jest.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
         expect(r.settled).toBe("rejected");
     });
 
     describe("wait.within", () => {
         it("resolves true when the condition comes true in time", async () => {
             const r = observe(wait.within(() => flag.on, "1m"));
-            await jest.advanceTimersByTimeAsync(30_000);
+            await vi.advanceTimersByTimeAsync(30_000);
             set(true);
-            await jest.advanceTimersByTimeAsync(0);
+            await vi.advanceTimersByTimeAsync(0);
             expect(r).toEqual({ settled: "resolved", value: true });
         });
 
         it("resolves false on timeout", async () => {
             const r = observe(wait.within(() => flag.on, 60_000));
-            await jest.advanceTimersByTimeAsync(59_999);
+            await vi.advanceTimersByTimeAsync(59_999);
             expect(r.settled).toBeNull();
-            await jest.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(1);
             expect(r).toEqual({ settled: "resolved", value: false });
         });
 
         it("applies `for` within the timeout", async () => {
             const r = observe(wait.within(() => flag.on, 60_000, { for: 30_000 }));
-            await jest.advanceTimersByTimeAsync(40_000);
+            await vi.advanceTimersByTimeAsync(40_000);
             set(true);
-            await jest.advanceTimersByTimeAsync(20_000);
+            await vi.advanceTimersByTimeAsync(20_000);
             expect(r).toEqual({ settled: "resolved", value: false });
         });
 
         it("still resolves false after a restart", async () => {
             const original = wait.within(() => flag.on, 60_000);
             const r = restart(original);
-            await jest.advanceTimersByTimeAsync(60_000);
+            await vi.advanceTimersByTimeAsync(60_000);
             expect(r).toEqual({ settled: "resolved", value: false });
         });
     });
@@ -177,31 +177,31 @@ describe("wait(expr) timeouts", () => {
             ["with for", { for: 10_000 }],
         ])("keeps the original deadline (%s)", async (_, extra) => {
             const original = wait(() => flag.on, { timeout: 60_000, ...extra });
-            await jest.advanceTimersByTimeAsync(40_000);
+            await vi.advanceTimersByTimeAsync(40_000);
 
             const r = restart(original);
-            await jest.advanceTimersByTimeAsync(19_999);
+            await vi.advanceTimersByTimeAsync(19_999);
             expect(r.settled).toBeNull();
-            await jest.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(1);
             expect(r.settled).toBe("rejected");
         });
 
         it("times out promptly when the deadline passed while down", async () => {
             const original = wait(() => flag.on, { timeout: "1m" });
-            jest.setSystemTime(NOW + 120_000);
+            vi.setSystemTime(NOW + 120_000);
 
             const r = restart(original);
-            await jest.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(1);
             expect(r.settled).toBe("rejected");
         });
 
         it("resolves if the condition is already true when resumed past the deadline", async () => {
             const original = wait(() => flag.on, { timeout: 60_000 });
-            jest.setSystemTime(NOW + 120_000);
+            vi.setSystemTime(NOW + 120_000);
             set(true);
 
             const r = restart(original);
-            await jest.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(1);
             expect(r).toEqual({ settled: "resolved", value: true });
         });
 
@@ -211,25 +211,25 @@ describe("wait(expr) timeouts", () => {
                 data: { expr: "() => flag.on", timeout: 60_000 },
             }]);
             const r = observe(loaded["0"], awaiter());
-            await jest.advanceTimersByTimeAsync(59_999);
+            await vi.advanceTimersByTimeAsync(59_999);
             expect(r.settled).toBeNull();
-            await jest.advanceTimersByTimeAsync(1);
+            await vi.advanceTimersByTimeAsync(1);
             expect(r.settled).toBe("rejected");
         });
     });
 
     it("stops watching when cancelled", async () => {
-        const expr = jest.fn(() => flag.on);
+        const expr = vi.fn(() => flag.on);
         const w = wait(expr, { timeout: 60_000, for: 10_000 });
         const r = observe(w);
         (w as any).cancel();
-        await jest.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(0);
         expect(r.settled).toBe("rejected");
 
         expr.mockClear();
         set(true);
-        await jest.advanceTimersByTimeAsync(60_000);
+        await vi.advanceTimersByTimeAsync(60_000);
         expect(expr).not.toHaveBeenCalled();
-        expect(jest.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
     });
 });

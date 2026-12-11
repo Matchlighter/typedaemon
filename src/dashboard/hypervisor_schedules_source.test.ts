@@ -29,7 +29,7 @@ describe('hypervisorSchedulesSource', () => {
 
     it('follows per-app changes and apps joining/leaving the config; detaches on dispose', () => {
         const t = setup({ a: [] });
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = t.source.onChange(cb);
         expect([...t.listeners.keys()]).toEqual(['a']);
         t.listeners.get('a')!();

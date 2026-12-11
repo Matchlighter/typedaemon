@@ -21,7 +21,7 @@ describe("cancelling an unstarted (queued) executor", () => {
 });
 
 describe("ScriptStateStore restart limit", () => {
-    const item = (): any => ({ cancel: jest.fn(), start: jest.fn() });
+    const item = (): any => ({ cancel: vi.fn(), start: vi.fn() });
 
     it("defaults to 1: makeRoom cancels running and queued runs and frees the slot", () => {
         const store = new ScriptStateStore({ mode: "restart" });
@@ -64,8 +64,8 @@ describe("ScriptStateStore restart limit", () => {
 describe("ScriptStateStore dashboard hooks", () => {
     it("makeRoom emits change", () => {
         const store = new ScriptStateStore({ mode: "restart" });
-        store.trackPending({ cancel: jest.fn(), start: jest.fn() } as any); store.refill();
-        const onChange = jest.fn();
+        store.trackPending({ cancel: vi.fn(), start: vi.fn() } as any); store.refill();
+        const onChange = vi.fn();
         store.on("change", onChange);
         store.makeRoom();
         expect(onChange).toHaveBeenCalled();

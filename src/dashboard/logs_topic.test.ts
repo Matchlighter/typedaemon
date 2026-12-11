@@ -14,8 +14,8 @@ function setup(history: LogRow[] = [row(1), row(2)]) {
 }
 
 describe('logs topic', () => {
-    beforeEach(() => jest.useFakeTimers());
-    afterEach(() => jest.useRealTimers());
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
 
     it('snapshots history for the requested sources and limit', async () => {
         const { topic, calls } = setup();
@@ -30,10 +30,10 @@ describe('logs topic', () => {
         topic.subscribe({}, d => emitted.push(d));
         push(row(3)); push(row(4));
         expect(emitted).toEqual([]);
-        jest.advanceTimersByTime(50);
+        vi.advanceTimersByTime(50);
         expect(emitted).toEqual([{ append: [row(3), row(4)] }]);
         push(row(5));
-        jest.advanceTimersByTime(50);
+        vi.advanceTimersByTime(50);
         expect(emitted[1]).toEqual({ append: [row(5)] });
     });
 
@@ -45,7 +45,7 @@ describe('logs topic', () => {
         expect(calls).toEqual([['on', params]]);
         push(row(3));
         off();
-        jest.advanceTimersByTime(100);
+        vi.advanceTimersByTime(100);
         expect(emitted).toEqual([]);
         expect(subscribed()).toBe(false);
     });

@@ -52,7 +52,7 @@ describe('combinedEntitiesSource', () => {
 
     it('notifies when any app changes, and follows apps that join or leave', () => {
         const t = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         t.source.onChange(cb);
         t.fireApp('b');
         expect(cb).toHaveBeenCalledTimes(1);
@@ -79,7 +79,7 @@ describe('combinedEntitiesSource', () => {
 
     it('notifies on orphan changes, and stops everything on dispose', () => {
         const t = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = t.source.onChange(cb);
         t.setOrphans([]);
         expect(cb).toHaveBeenCalledTimes(1);

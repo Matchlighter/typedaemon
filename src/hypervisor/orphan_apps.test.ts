@@ -74,7 +74,7 @@ describe('destroyOrphan', () => {
         ['running', { live: ['old'] }],
     ])('refuses an app that is %s, touching nothing', async (_n, opts) => {
         mk('old');
-        const run = jest.fn();
+        const run = vi.fn();
         await expect(destroyOrphan(setup(opts).host, 'old', run)).rejects.toThrow(/not an orphan/i);
         expect(run).not.toHaveBeenCalled();
         expect(fs.existsSync(path.join(envs(), 'old', 'a.txt'))).toBe(true);
@@ -89,7 +89,7 @@ describe('destroyOrphan', () => {
 
     it('refuses invalid ids and ids without a leftover dir', async () => {
         mk('old');
-        const run = jest.fn();
+        const run = vi.fn();
         await expect(destroyOrphan(setup().host, '..', run)).rejects.toThrow(/Invalid app id/);
         await expect(destroyOrphan(setup().host, 'nothing', run)).rejects.toThrow(/No leftovers/);
         expect(run).not.toHaveBeenCalled();
@@ -102,7 +102,7 @@ describe('destroyOrphan', () => {
         fs.writeFileSync(path.join(outside, 'keep.txt'), 'keep');
         fs.mkdirSync(envs(), { recursive: true });
         fs.symlinkSync(outside, path.join(envs(), 'link'));
-        const run = jest.fn();
+        const run = vi.fn();
         await expect(destroyOrphan(setup().host, 'link', run)).rejects.toThrow(/No leftovers/);
         expect(run).not.toHaveBeenCalled();
         expect(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8')).toBe('keep');

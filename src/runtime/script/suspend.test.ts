@@ -3,8 +3,8 @@ import * as path from 'path';
 import * as fs from 'fs';
 
 const app: any = {};
-jest.mock('../../hypervisor/current', () => ({ current: { get application() { return app; } } }));
-jest.mock('../../hypervisor/logging', () => ({ logMessage: jest.fn(), logPluginClientMessage: jest.fn() }));
+vi.mock('../../hypervisor/current', () => ({ current: { get application() { return app; } } }));
+vi.mock('../../hypervisor/logging', () => ({ logMessage: vi.fn(), logPluginClientMessage: vi.fn() }));
 
 import { flushPluginAnnotations } from '../../plugins/base';
 import { script } from './index';
@@ -14,9 +14,9 @@ function setupApp() {
     const locals = new Map();
     Object.assign(app, {
         operating_directory: fs.mkdtempSync(path.join(os.tmpdir(), 'script-suspend-')),
-        cleanups: { append: jest.fn() },
+        cleanups: { append: vi.fn() },
         getLocalStore: (k: any, f: () => any) => { if (!locals.has(k)) locals.set(k, f()); return locals.get(k); },
-        scripts: { define: jest.fn(), attach: jest.fn(), detach: jest.fn() },
+        scripts: { define: vi.fn(), attach: vi.fn(), detach: vi.fn() },
     });
 }
 

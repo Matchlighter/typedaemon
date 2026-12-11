@@ -18,7 +18,7 @@ describe('HomeAssistantPlugin.observeAppEntities', () => {
     it('notifies only for its app, and many observers share one listener per emitter', () => {
         const { plugin, app, entityEvents } = setup();
         const apps = ['a', 'b', 'c', 'd', 'e', 'f'].map(app);
-        const cbs = apps.map(() => jest.fn());
+        const cbs = apps.map(() => vi.fn());
         const offs = [...apps, ...apps].map((a, i) => plugin.observeAppEntities(a, cbs[i % apps.length]));
         expect(entityEvents.listenerCount('change')).toBe(1);
         expect(apps[0].persistedStorage.listenerCount('change')).toBe(1);

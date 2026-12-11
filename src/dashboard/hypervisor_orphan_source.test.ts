@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('../hypervisor/logging', () => ({ logMessage: jest.fn() }));
+vi.mock('../hypervisor/logging', () => ({ logMessage: vi.fn() }));
 
 import { PersistentStorage } from '../hypervisor/persistent_storage';
 import { registerPluginManifests } from '../plugins/manifest';
@@ -54,7 +54,7 @@ function setup(opts: { configured?: string[]; live?: string[]; providers?: any[]
     return { host, source: hypervisorOrphanSource(host), events, destroyed, fireConfig: () => cfgWatch?.() };
 }
 
-const provider = (rows: any[]) => ({ appEntities: () => [], observeAppEntities: () => () => { }, deleteUnlinkedEntity: async () => { }, entityEvents: new EventEmitter(), storedEntities: jest.fn(() => rows) });
+const provider = (rows: any[]) => ({ appEntities: () => [], observeAppEntities: () => () => { }, deleteUnlinkedEntity: async () => { }, entityEvents: new EventEmitter(), storedEntities: vi.fn(() => rows) });
 
 describe('hypervisorOrphanSource.get', () => {
     it('has no leftovers for an app that is configured, running, unknown or oddly named', async () => {
@@ -118,7 +118,7 @@ describe('hypervisorOrphanSource.cleanup', () => {
 describe('hypervisorOrphanSource.onChange', () => {
     it('fires when an orphan was cleaned up, an app stopped or the config changed; stops after dispose', () => {
         const t = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = t.source.onChange('old', cb);
         t.events.emit('orphans_changed');
         t.events.emit('app_lifecycle', { id: 'old' }, 'stopped');
@@ -131,7 +131,7 @@ describe('hypervisorOrphanSource.onChange', () => {
 
     it('ignores lifecycle events of other apps', () => {
         const t = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         t.source.onChange('old', cb);
         t.events.emit('app_lifecycle', { id: 'other' }, 'stopped');
         expect(cb).not.toHaveBeenCalled();

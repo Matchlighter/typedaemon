@@ -29,12 +29,12 @@ describe("when resume", () => {
     const saved = (agoMs: number) => ({ active_timestamp: NOW - agoMs, last_timestamp: NOW - agoMs, count: 0 });
 
     beforeEach(() => {
-        jest.useFakeTimers({ now: NOW });
-        jest.spyOn(console, "warn").mockImplementation(() => { });
+        vi.useFakeTimers({ now: NOW });
+        vi.spyOn(console, "warn").mockImplementation(() => { });
     });
     afterEach(() => {
-        jest.useRealTimers();
-        jest.restoreAllMocks();
+        vi.useRealTimers();
+        vi.restoreAllMocks();
         delete (current as any).application;
     });
 
@@ -43,21 +43,21 @@ describe("when resume", () => {
         const { app, whens } = makeApp(initial);
         (current as any).application = app;
         const flag = observable({ on: true });
-        const cb = jest.fn();
+        const cb = vi.fn();
         const dispose = when(() => flag.on, { for: 30_000, resume })(cb) as () => void;
         return { cb, dispose, whens, flag };
     }
 
     it("resumes fresh state (timer fires from the saved timestamp)", () => {
         const { cb, dispose } = connect({ w: saved(60 * 60 * 1000) }, { id: "w", max: 24 * 60 * 60 * 1000 });
-        jest.advanceTimersByTime(1);
+        vi.advanceTimersByTime(1);
         expect(cb).toHaveBeenCalledTimes(1);
         dispose();
     });
 
     it("drops state older than an explicit max", () => {
         const { cb, whens, dispose } = connect({ w: saved(120_000) }, { id: "w", max: 60_000 });
-        jest.advanceTimersByTime(1);
+        vi.advanceTimersByTime(1);
         // stale state discarded
         expect(cb).not.toHaveBeenCalled();
         expect(whens.w).toBeUndefined();
@@ -67,19 +67,19 @@ describe("when resume", () => {
     it("applies the default max when resume has no max", () => {
         const r = { id: "w" };
         const stale = connect({ w: saved(WHEN_DEFAULT_RESUME_MAX + 60_000) }, r);
-        jest.advanceTimersByTime(1);
+        vi.advanceTimersByTime(1);
         expect(stale.cb).not.toHaveBeenCalled();
         stale.dispose();
 
         const fresh = connect({ w: saved(WHEN_DEFAULT_RESUME_MAX - 60_000) }, r);
-        jest.advanceTimersByTime(1);
+        vi.advanceTimersByTime(1);
         expect(fresh.cb).toHaveBeenCalledTimes(1);
         fresh.dispose();
     });
 
     it("accepts a duration string for max", () => {
         const { cb, dispose } = connect({ w: saved(120_000) }, { id: "w", max: "1m" });
-        jest.advanceTimersByTime(1);
+        vi.advanceTimersByTime(1);
         expect(cb).not.toHaveBeenCalled();
         dispose();
     });
@@ -90,7 +90,7 @@ describe("when resume", () => {
 
     it("max: null keeps no limit", () => {
         const { cb, dispose } = connect({ w: saved(WHEN_DEFAULT_RESUME_MAX * 10) }, { id: "w", max: null });
-        jest.advanceTimersByTime(1);
+        vi.advanceTimersByTime(1);
         expect(cb).toHaveBeenCalledTimes(1);
         dispose();
     });

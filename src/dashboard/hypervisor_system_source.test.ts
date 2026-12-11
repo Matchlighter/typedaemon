@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('../hypervisor/logging', () => ({ logMessage: jest.fn() }));
+vi.mock('../hypervisor/logging', () => ({ logMessage: vi.fn() }));
 
 import { PersistentStorage } from '../hypervisor/persistent_storage';
 import { SharedStorages } from '../hypervisor/persistent_storage';
@@ -105,7 +105,7 @@ describe('hypervisorSystemSource', () => {
 
     it('onChange fires for shared-store writes, call changes and app lifecycle; disposer detaches all', async () => {
         const { source, events, callChange } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange(cb);
         shared.primary.setValue('k', 1, NOW);
         expect(cb).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe('hypervisorSystemSource', () => {
         const instance = { haBaseUrl: undefined as string | undefined, connectionEvents };
         const { source } = setup({ plugins: [{ options: { type: 'home_assistant' }, instance }] });
         expect(await source.get(false)).not.toHaveProperty('haBaseUrl');
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange(cb);
         instance.haBaseUrl = 'https://ha.example.com';
         connectionEvents.emit('change');

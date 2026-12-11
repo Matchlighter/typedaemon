@@ -3,8 +3,8 @@ import { ScheduleRegistry } from './registry';
 const def = (over: object = {}) => ({ expression: "run_every('5m')", kind: 'interval' as const, method: 'poll', ...over });
 
 describe('ScheduleRegistry', () => {
-    beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(1_000_000) });
-    afterEach(() => { jest.useRealTimers() });
+    beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(1_000_000) });
+    afterEach(() => { vi.useRealTimers() });
 
     it('lists a schedule as soon as it is registered, with nothing pending or fired yet', () => {
         const reg = new ScheduleRegistry();
@@ -18,7 +18,7 @@ describe('ScheduleRegistry', () => {
         s.armed(new Date(1_300_000));
         expect(reg.list()[0]).toMatchObject({ nextAt: 1_300_000 });
 
-        jest.setSystemTime(1_300_000);
+        vi.setSystemTime(1_300_000);
         s.fired('ok');
         s.armed(new Date(1_600_000));
         expect(reg.list()[0]).toMatchObject({ nextAt: 1_600_000, lastAt: 1_300_000, lastResult: 'ok' });
@@ -33,7 +33,7 @@ describe('ScheduleRegistry', () => {
 
     it('announces every change, and nothing when the same thing is reported again', () => {
         const reg = new ScheduleRegistry();
-        const changes = jest.fn();
+        const changes = vi.fn();
         reg.on('change', changes);
         const s = reg.add(def());
         expect(changes).toHaveBeenCalledTimes(1);

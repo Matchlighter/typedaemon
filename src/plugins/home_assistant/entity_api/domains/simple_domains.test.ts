@@ -71,7 +71,7 @@ describe("discovery payloads of the simpler domains", () => {
 describe("command handling of the simpler domains", () => {
     it("lock routes LOCK/UNLOCK/OPEN to its handlers and ignores others", async () => {
         const e = new TDLock("uuid:ent1");
-        e.on_lock = jest.fn(); e.on_unlock = jest.fn(); e.on_open = jest.fn();
+        e.on_lock = vi.fn(); e.on_unlock = vi.fn(); e.on_open = vi.fn();
         const { subscriptions } = await discovered(e);
         for (const p of ["LOCK", "UNLOCK", "OPEN", "bogus"]) subscriptions[cmd](cmd, p);
         expect(e.on_lock).toHaveBeenCalledTimes(1);
@@ -88,7 +88,7 @@ describe("command handling of the simpler domains", () => {
 
     it("button fires on_pressed for PRESS only", async () => {
         const e = new TDButton("uuid:ent1");
-        e.on_pressed = jest.fn();
+        e.on_pressed = vi.fn();
         const { subscriptions } = await discovered(e);
         subscriptions[cmd](cmd, "other");
         expect(e.on_pressed).not.toHaveBeenCalled();

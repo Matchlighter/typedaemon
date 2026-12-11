@@ -31,7 +31,7 @@ describe("TDHumidifier", () => {
         expect(lastState(published)).toMatchObject({ state: "ON" });
         send("command", "OFF");
         expect(lastState(published)).toMatchObject({ state: "OFF" });
-        e.on_turn_on = jest.fn(); e.on_turn_off = jest.fn();
+        e.on_turn_on = vi.fn(); e.on_turn_off = vi.fn();
         send("command", "ON");
         send("command", "OFF");
         send("command", "bogus");
@@ -49,7 +49,7 @@ describe("TDHumidifier", () => {
         send("target_humidity_command", "90");
         send("target_humidity_command", "10");
         expect(e.target_humidity).toBe(55);
-        e.on_set_target_humidity = jest.fn();
+        e.on_set_target_humidity = vi.fn();
         send("target_humidity_command", "60");
         expect(e.on_set_target_humidity).toHaveBeenCalledWith(60);
         expect(e.target_humidity).toBe(55);
@@ -74,7 +74,7 @@ describe("TDHumidifier", () => {
             expect(lastState(published)).toMatchObject({ mode: "sleep" });
             send("mode_command", "nope");
             expect(e.mode).toBe("sleep");
-            e.on_set_mode = jest.fn();
+            e.on_set_mode = vi.fn();
             send("mode_command", "auto");
             expect(e.on_set_mode).toHaveBeenCalledWith("auto");
             expect(e.mode).toBe("sleep");

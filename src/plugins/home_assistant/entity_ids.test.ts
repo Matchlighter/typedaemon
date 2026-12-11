@@ -1,6 +1,9 @@
 // Load modules in the order the real app does (via the `@td` index), avoiding a pre-existing circular import
 import "../../index";
-import { collectEntities, generateEntityTypes } from "./entity_ids";
+import { observable, runInAction } from "mobx";
+import { saveGeneratedTypes } from "../../common/generate_tsconfig";
+import { HyperWrapper } from "../../hypervisor/managed_apps";
+import { collectEntities, generateEntityTypes, syncEntityTypes } from "./entity_ids";
 
 const area = { name: "Living Room" };
 const plugin = {
@@ -59,50 +62,46 @@ describe("generateEntityTypes", () => {
     });
 });
 
-jest.mock("../../common/generate_tsconfig", () => ({ saveGeneratedTypes: jest.fn(async () => { }) }));
+vi.mock("../../common/generate_tsconfig", () => ({ saveGeneratedTypes: vi.fn(async () => { }) }));
 
 describe("syncEntityTypes", () => {
-    const { observable, runInAction } = require("mobx");
-    const { saveGeneratedTypes } = require("../../common/generate_tsconfig");
-    const { HyperWrapper } = require("../../hypervisor/managed_apps");
-    const { syncEntityTypes } = require("./entity_ids");
 
-    beforeEach(() => jest.useFakeTimers({ now: 0 }));
-    afterEach(() => jest.useRealTimers());
+    beforeEach(() => vi.useFakeTimers({ now: 0 }));
+    afterEach(() => vi.useRealTimers());
 
     it("throttles, pauses while churning, and resumes once the rate drops", async () => {
         const state = observable({} as Record<string, any>);
-        const instance = { id: "ha", hypervisor: {}, logMessage: jest.fn(), raiseIssue: jest.fn(), clearIssue: jest.fn() };
+        const instance = { id: "ha", hypervisor: {}, logMessage: vi.fn(), raiseIssue: vi.fn(), clearIssue: vi.fn() };
         const fake = {
             state, entities: {}, labels: {},
             _synced_store: { isInitialized: true },
-            callService: jest.fn(async () => { }),
+            callService: vi.fn(async () => { }),
             [HyperWrapper]: instance,
         } as any;
         const services = () => fake.callService.mock.calls.map(c => c[0]);
-        const writes = () => saveGeneratedTypes.mock.calls.length;
+        const writes = () => vi.mocked(saveGeneratedTypes).mock.calls.length;
         const churn = (id: string) => runInAction(() => { state[id] = { entity_id: id, attributes: {} } });
 
         const dispose = syncEntityTypes(fake, { min_interval: 1000, rate_limit: { count: 2, window: 10_000 } });
-        await jest.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(0);
         expect(writes()).toBe(1);
 
         // Changes within min_interval coalesce into one write
         churn("sensor.a"); churn("sensor.b");
-        await jest.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         expect(writes()).toBe(2);
 
         // Third regeneration within the window: paused, flagged and notified
         churn("sensor.c");
-        await jest.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         expect(writes()).toBe(2);
         expect(instance.raiseIssue).toHaveBeenCalledWith("entity_types", "warn", expect.any(String));
         expect(services()).toContain("persistent_notification.create");
 
         // Once the rate drops, the latest entities are written and the warning cleared
-        await jest.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(10_000);
         expect(writes()).toBe(3);
-        expect(saveGeneratedTypes.mock.calls[2][2]).toContain(`"sensor.c": true;`);
+        expect(vi.mocked(saveGeneratedTypes).mock.calls[2][2]).toContain(`"sensor.c": true;`);
         expect(instance.clearIssue).toHaveBeenCalledTimes(2);
         expect(services().at(-1)).toBe("persistent_notification.dismiss");
 

@@ -92,7 +92,7 @@ describe('cross-app calls', () => {
             const now = Date.now();
             const result = call('add', [1, 2], { pending_timeout: 1000 });
             const assertion = expect(result).rejects.toThrow(/Timedout while pending/);
-            jest.spyOn(Date, 'now').mockReturnValue(now + 5000);
+            vi.spyOn(Date, 'now').mockReturnValue(now + 5000);
             await reviveDst();
             await assertion;
         });
