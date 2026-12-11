@@ -12,6 +12,7 @@ import { createMatchPath } from 'tsconfig-paths';
 
 import { APP_BABEL_CONFIG } from "../app_transformer";
 import { registerSourceMap } from "../app_transformer/source_maps";
+import { toMs, type Duration } from "../common/duration";
 import { parseYaml } from "../common/ha_yaml";
 import { TD_MODULES_PATH, TYPEDAEMON_PATH, patch } from "../common/util";
 import { ApplicationInstance } from "./application_instance";
@@ -188,6 +189,7 @@ module.exports._eval_in_module = ${_eval_in_module.toString()};
 
 /**
  * Timer globals for an app sandbox that track every live timer so they can all be cleared when the app shuts down.
+ * `delay` may also be a duration string (eg `"5m"`); see `gen.globals.d.ts` for the matching app typings.
  * Node's Timeout handles are interchangeable between clearTimeout/clearInterval, so one set tracks both kinds.
  */
 export function createSandboxTimers() {
@@ -199,18 +201,18 @@ export function createSandboxTimers() {
     }
 
     const globals = {
-        setTimeout: (callback: (...args: any[]) => void, delay?: number, ...args: any[]) => {
+        setTimeout: (callback: (...args: any[]) => void, delay?: Duration, ...args: any[]) => {
             const timer = setTimeout(() => {
                 // One-shot: no longer live once fired
                 live.delete(timer);
                 callback(...args);
-            }, delay);
+            }, toMs(delay));
             live.add(timer);
             return timer;
         },
-        setInterval: (callback: (...args: any[]) => void, delay?: number, ...args: any[]) => {
+        setInterval: (callback: (...args: any[]) => void, delay?: Duration, ...args: any[]) => {
             // Stays live until explicitly cleared (or app shutdown)
-            const timer = setInterval(callback, delay, ...args);
+            const timer = setInterval(callback, toMs(delay), ...args);
             live.add(timer);
             return timer;
         },

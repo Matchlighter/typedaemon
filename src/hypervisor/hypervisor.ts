@@ -1,4 +1,5 @@
 
+import { reportProcessError } from "./process_errors";
 import { captureExceptionWithSourceMaps, configureSentry } from "./sentry";
 import { isHaConnectionLost } from "../plugins/home_assistant/errors";
 
@@ -231,42 +232,14 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
             }
         });
 
-        process.on("uncaughtException", (err, origin) => {
-            const app = current.application;
-            if (app) {
-                console.error("Uncaught error in application")
-                console.error(err, err?.stack, origin)
-            } else {
-                console.error("Uncaught error in TypeDaemon")
-                console.error(err, err?.stack, origin)
-                // this.shutdown();
-            }
+        process.on("uncaughtException", (err) => {
+            reportProcessError("uncaughtException", err, { app: current.application, system: this });
             captureExceptionWithSourceMaps(err);
         })
 
-        process.on("unhandledRejection", (err: any, origin) => {
-            if (isHaConnectionLost(err)) {
-                // A request was in flight when the HA socket dropped; the plugin reconnects on its own
-                console.warn("Unhandled rejection: Home Assistant connection lost");
-                return;
-            }
-
-            const app = current.application;
-            if (app) {
-                if (app.state == "dead" || app.state == "stopped") {
-                    // Downgrade level of the error if it came in after death.
-                    // TODO Investigate such cases
-                    console.debug(`Unhandled rejection in ${app.state} application`)
-                    console.debug(err, err?.stack, origin)
-                } else {
-                    console.error(`Unhandled rejection in application`)
-                    console.error(err, err?.stack, origin)
-                }
-            } else {
-                console.error("Unhandled rejection in TypeDaemon")
-                console.error(err, err?.stack, origin)
-                // this.shutdown();
-            }
+        process.on("unhandledRejection", (err: any) => {
+            reportProcessError("unhandledRejection", err, { app: current.application, system: this });
+            if (isHaConnectionLost(err)) return;
             captureExceptionWithSourceMaps(err);
         })
 

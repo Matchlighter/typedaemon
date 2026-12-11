@@ -8,6 +8,7 @@ plugins: {
         type: "mqtt",
         // Only needed outside the add-on:
         // host: "mqtt.lan",
+        // port: 1883,
         // username: "",
         // password: "",
     },
@@ -84,7 +85,7 @@ export default class Bridge extends Application {
 - `http.handle.get(path)`, `.post`, `.put`, `.delete`, `.head`, `.options` and `.all` register a route, as a decorator or with a callback. `http.handle("GET", path)` takes the method as a string.
 - `http.serve_static(prefix, directory)` serves files from a directory relative to the app's source.
 
-The plugin listens on port **9000**, and each app's routes live under `/app/<app uuid>/`. The routes above are served at `http://<host>:9000/app/bridge/status` and so on. The add-on publishes port 9000 on the host. The app's **HTTP** tab in the [dashboard](./dashboard) lists its routes with copyable URLs. (The `port` option in the plugin config is not used yet.)
+The plugin listens on port **9000** by default (`port` in the plugin config changes it), and each app's routes live under `/app/<app uuid>/`. The routes above are served at `http://<host>:9000/app/bridge/status` and so on. The add-on publishes port 9000 on the host, so with the add-on keep the default (a different port is not published). The dashboard is not served by this plugin, so its ingress is unaffected. The app's **HTTP** tab in the [dashboard](./dashboard) lists its routes with copyable URLs.
 
 Routes are removed when the app stops, and open connections to it are closed.
 

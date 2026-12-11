@@ -65,7 +65,7 @@ export const trackAutocleanEntity = (store: EntityStore, entity: TDEntity<any>) 
         cleaner_opts: cleaner.make_entry(entity),
         cleaner_key: cleaner.key,
     }
-    application.persistedStorage.objectSet(autocleanKey, cleanerUUID(entity), entry, { min_time_to_disk: 5, max_time_to_disk: 15 });
+    application.persistedStorage.objectSet(autocleanKey, cleanerUUID(entity), entry, { min_time_to_disk: 5000, max_time_to_disk: 15_000 });
 }
 
 /**
@@ -105,7 +105,7 @@ export const autocleanEntities = async (store: EntityStore) => {
             }
         }
     }
-    application.persistedStorage.setValue(autocleanKey, keepEntriesByCUID, { min_time_to_disk: 0, max_time_to_disk: 10 });
+    application.persistedStorage.setValue(autocleanKey, keepEntriesByCUID, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
     return failures;
 }
 
@@ -122,7 +122,7 @@ export const destroyUnlinkedEntity = async (store: EntityStore, cuid: string) =>
 
     logPluginClientMessage(plugin, "debug", `Deleting unlinked entity '${entry.uuid}'`);
     await getAutocleaner(entry.cleaner_key).destroy_entity(entry.cleaner_opts, store);
-    application.persistedStorage.objectSet(autocleanKey, cuid, undefined, { min_time_to_disk: 0, max_time_to_disk: 10 });
+    application.persistedStorage.objectSet(autocleanKey, cuid, undefined, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
     plugin.entityEvents.emit('change', application);
 }
 

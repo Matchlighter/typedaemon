@@ -116,9 +116,9 @@ export class DestroyerStore {
 
     protected setEntry(uuid: string, entry: DestroyerEntry) {
         if (this.persist) {
-            this.persist.setValue(uuid, entry, { min_time_to_disk: 0, max_time_to_disk: 10 });
+            this.persist.setValue(uuid, entry, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
         } else {
-            this.application.persistedStorage.objectSet("_destroyers", uuid, entry, { min_time_to_disk: 0, max_time_to_disk: 10 });
+            this.application.persistedStorage.objectSet("_destroyers", uuid, entry, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
         }
     }
 

@@ -7,7 +7,7 @@ describe("when typing", () => {
         class A {
             notify() { }
             setup() {
-                return when<A>(() => true, { for: 600 })(() => this.notify());
+                return when<A>(() => true, { for: 600_000 })(() => this.notify());
             }
         }
         const f: () => void = when<A>(() => true)(() => { });

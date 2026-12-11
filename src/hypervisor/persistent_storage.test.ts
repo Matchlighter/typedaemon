@@ -17,7 +17,7 @@ import { PersistentEntryOptions, PersistentStorage, SharedStorages, StorageChang
 const policy = (min_time_to_disk: number, max_time_to_disk: number): PersistentEntryOptions => ({ min_time_to_disk, max_time_to_disk });
 const IMMEDIATE = policy(0, 0);
 const OPTS = IMMEDIATE;
-const LATER = policy(3600, 3600);
+const LATER = policy(3_600_000, 3_600_000);
 
 describe("PersistentStorage", () => {
     const tmp = useTempDir("td-persist-");
@@ -208,7 +208,7 @@ describe("PersistentStorage", () => {
         it("does not write before min_time_to_disk", async () => {
             const s = storage();
             const flushes = trackFlushes(s);
-            s.setValue("a", 1, policy(1, 3));
+            s.setValue("a", 1, policy(1000, 3000));
 
             await jest.advanceTimersByTimeAsync(900);
             await flushes.settled();
@@ -220,7 +220,7 @@ describe("PersistentStorage", () => {
         it("writes by max_time_to_disk", async () => {
             const s = storage();
             const flushes = trackFlushes(s);
-            s.setValue("a", 1, policy(1, 3));
+            s.setValue("a", 1, policy(1000, 3000));
 
             await jest.advanceTimersByTimeAsync(3000);
             await flushes.settled();
@@ -229,11 +229,25 @@ describe("PersistentStorage", () => {
             expect(journal()).toEqual([["MRG", { a: 1 }]]);
         });
 
+        it("accepts duration strings", async () => {
+            const s = storage();
+            const flushes = trackFlushes(s);
+            s.setValue("a", 1, { min_time_to_disk: "1s", max_time_to_disk: "3s" });
+
+            await jest.advanceTimersByTimeAsync(2999);
+            await flushes.settled();
+            expect(flushes.count).toBe(0);
+
+            await jest.advanceTimersByTimeAsync(1);
+            await flushes.settled();
+            expect(journal()).toEqual([["MRG", { a: 1 }]]);
+        });
+
         it("batches entries that are past min_time_to_disk into the next due write", async () => {
             const s = storage();
             const flushes = trackFlushes(s);
-            s.setValue("lazy", 1, policy(1, 60));
-            s.setValue("urgent", 2, policy(1, 3));
+            s.setValue("lazy", 1, policy(1000, 60_000));
+            s.setValue("urgent", 2, policy(1000, 3000));
 
             await jest.advanceTimersByTimeAsync(3000);
             await flushes.settled();
@@ -244,8 +258,8 @@ describe("PersistentStorage", () => {
         it("defers entries that are not yet past min_time_to_disk", async () => {
             const s = storage();
             const flushes = trackFlushes(s);
-            s.setValue("urgent", 1, policy(0, 1));
-            s.setValue("lazy", 2, policy(5, 60));
+            s.setValue("urgent", 1, policy(0, 1000));
+            s.setValue("lazy", 2, policy(5000, 60_000));
 
             await jest.advanceTimersByTimeAsync(1000);
             await flushes.settled();
@@ -258,7 +272,7 @@ describe("PersistentStorage", () => {
 
         it("flushes everything when forced", async () => {
             const s = storage();
-            s.setValue("a", 1, policy(30, 60));
+            s.setValue("a", 1, policy(30_000, 60_000));
             await s.flushToDisk(true);
             expect(journal()).toEqual([["MRG", { a: 1 }]]);
         });
@@ -299,7 +313,7 @@ describe("PersistentStorage", () => {
 
         it("does not re-apply operations already captured by compaction", async () => {
             const s = storage();
-            s.arrayPush("arr", 1, policy(30, 60));
+            s.arrayPush("arr", 1, policy(30_000, 60_000));
             await s.fullWriteToDisk();
             await s.flushToDisk(true);
 
@@ -373,8 +387,8 @@ describe("PersistentStorage", () => {
 
         it("round-trips through a clean shutdown", async () => {
             const s = storage();
-            s.setValue("a", { deep: [1, { x: "y" }] }, policy(30, 60));
-            s.objectSet("o", "k", 1, policy(30, 60));
+            s.setValue("a", { deep: [1, { x: "y" }] }, policy(30_000, 60_000));
+            s.objectSet("o", "k", 1, policy(30_000, 60_000));
             await s.dispose();
 
             const r = await reload();

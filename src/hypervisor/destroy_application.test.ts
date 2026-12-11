@@ -18,7 +18,7 @@ describe("Hypervisor.destroyApplication", () => {
 
     const writeAppPersistence = async (id: string, data: Record<string, any>) => {
         const storage = new PersistentStorage(path.join(hypervisor.defaultAppOperatingDirectory(id), ".persistence.jkv"));
-        for (let [k, v] of Object.entries(data)) storage.setValue(k, v, { min_time_to_disk: 0, max_time_to_disk: 10 });
+        for (let [k, v] of Object.entries(data)) storage.setValue(k, v, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
         await storage.dispose();
     }
 

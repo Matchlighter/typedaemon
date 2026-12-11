@@ -16,6 +16,7 @@ export { sleep, sleep_until } from "./sleep";
 export { script } from "./script";
 export { when } from "./when";
 export { wait } from "./wait";
+export type { Duration } from "../common/duration";
 
 /**
  * Retrieve a handle to an application instance for the given Application id

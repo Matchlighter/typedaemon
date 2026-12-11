@@ -78,14 +78,18 @@ const cancel = schedule.run_in("2h").persisted("porch_light_on");
 
 For anything longer than one call, write a [`@resumable`](./resumable) method that uses `sleep`.
 
+## Durations
+
+Every TypeDaemon option that takes a length of time (`wait`'s `for`/`timeout`, `when`'s `for`/`repeat`/`resume.max`, `@persistent`'s `min_time_to_disk`/`max_time_to_disk`) accepts either milliseconds or a duration string such as `"30s"`, `"5m"` or `"1h 30m"`. So do `setTimeout` and `setInterval` inside apps: `setTimeout(check, "5m")`. An invalid string throws instead of firing immediately.
+
 ## Sleeping and waiting
 
 In async code, [`sleep(ms)`](/api/functions/sleep) and [`sleep_until(date)`](/api/functions/sleep_until) pause for a while. [`wait`](/api/functions/wait) is more flexible. It takes:
 
-- seconds: `wait(30)`
+- milliseconds: `wait(30_000)`
 - a duration: `wait("5m")`
 - a time of day: `wait("10:00 PM")`, `wait("sunset")`
-- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: 600 })`. This resolves once the condition is true. With `timeout` (seconds), it rejects if the condition doesn't come true in time.
+- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: "10m" })`. This resolves once the condition is true. With `timeout`, it rejects if the condition doesn't come true in time. With `for`, the condition must stay true for that long before it resolves; if it turns false in the meantime, the hold starts over. `timeout` still applies to the whole wait.
 
 ```ts
 import { Application, ha, resumable, sleep, wait } from "@td";
@@ -98,7 +102,7 @@ export default class Doorbell extends Application {
             await sleep(1000);
         }
         await wait("5m");
-        await wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: 600 });
+        await wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: "10m" });
     }
 }
 ```
