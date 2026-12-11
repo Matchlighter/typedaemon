@@ -357,6 +357,17 @@ export class W {
             expect(code).not.toMatch(/_env/);
         });
 
+        it.each([
+            ["object literal", `const o = { a: await Deferred.get("d"), m() { return x; } };`],
+            ["class", `const C = class { [await Deferred.get("d")]() { return x; } };`],
+        ])("an %s with an await and a method capturing a loop binding is a compile error (td-2vi)", (what, stmt) => {
+            expect(() => compiled(`for (const x of [1]) { ${stmt} }`)).toThrow(new RegExp(`this ${what} has a method capturing a per-iteration loop variable`));
+        });
+
+        it("an object literal with an await in a method capturing a loop binding compiles (td-2vi)", () => {
+            expect(compiled(`for (const x of [1]) { const o = { async m() { return x + await Deferred.get("d"); } }; await o.m(); }`)).toMatch(/_env/);
+        });
+
         it("a closure capturing only non-loop bindings gets no per-iteration env", () => {
             const code = compiled(`const k = 1; const r = []; for (const x of [1]) { await Deferred.get("d"); r.push(() => k); }`);
             expect(code).not.toMatch(/_env/);

@@ -7,6 +7,7 @@ import { onAppLifecycle } from "./follow_app";
 import { hypervisorHaBaseUrl } from "./hypervisor_ha_base_url";
 import { observePluginConnections } from "./hypervisor_plugins_source";
 import { redactConfig } from "./redact_config";
+import { sharedListener } from "../common/shared_listener";
 
 /** What the dashboard needs from the hypervisor (public API only) */
 export type SystemHost = Pick<Hypervisor, 'state' | 'configFile' | 'working_directory' | 'currentConfig' | 'sharedStorages' | 'crossCallStore' | 'listApplications' | 'listPlugins' | 'on' | 'off'>;
@@ -61,14 +62,14 @@ export function hypervisorSystemSource(host: SystemHost): SystemSource & { value
 
         onChange(cb) {
             const offCalls = host.crossCallStore.onChange(cb);
-            host.sharedStorages.on('change', cb);
+            const offShared = sharedListener(host.sharedStorages, 'change', cb);
             const offLifecycle = onAppLifecycle(host, undefined, cb);
             // The HA plugin learns its base URL once connected
             const offPlugins = observePluginConnections(host, cb);
             return () => {
                 offPlugins();
                 offCalls();
-                host.sharedStorages.off('change', cb);
+                offShared();
                 offLifecycle();
             };
         },

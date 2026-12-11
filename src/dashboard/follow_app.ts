@@ -1,10 +1,14 @@
 import type { AppLifecycle } from "../common/shared_types";
 import type { ApplicationInstance } from "../hypervisor/application_instance";
 import type { Hypervisor } from "../hypervisor/hypervisor";
+import { sharedListener } from "../common/shared_listener";
 
 export type FollowAppHost = Pick<Hypervisor, 'getApplication' | 'on' | 'off'>;
 
-/** `cb` on every lifecycle step of app `id` (of any app when omitted). Returns the unsubscribe */
+/**
+ * `cb` on every lifecycle step of app `id` (of any app when omitted). Returns the unsubscribe.
+ * All subscribers share one host listener: there is one per dashboard client × app, which is not a leak.
+ */
 export function onAppLifecycle(
     host: Pick<Hypervisor, 'on' | 'off'>,
     id: string | undefined,
@@ -13,8 +17,7 @@ export function onAppLifecycle(
     const listener = (app: ApplicationInstance, state: AppLifecycle) => {
         if (id === undefined || app.id === id) cb(app, state);
     };
-    host.on('app_lifecycle', listener);
-    return () => { host.off('app_lifecycle', listener) };
+    return sharedListener(host, 'app_lifecycle', listener);
 }
 
 /**
@@ -62,8 +65,8 @@ export function followAppEmitter(
 ): () => void {
     return followAppInstance(host, appId, app => {
         const emitters = emittersOf(app).filter((e): e is ChangeEmitter => !!e);
-        emitters.forEach(e => e.on('change', cb));
-        return () => emitters.forEach(e => e.off('change', cb));
+        const offs = emitters.map(e => sharedListener(e, 'change', cb));
+        return () => offs.forEach(off => off());
     }, cb);
 }
 

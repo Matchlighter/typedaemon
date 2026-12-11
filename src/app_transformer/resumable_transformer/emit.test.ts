@@ -118,6 +118,91 @@ const cases: Case[] = [
         body: `const fs = []; for (const x of [1, 2]) { await gate(x - 1); function f() { return x; } fs.push(f); } this.out = fs.map(f => f());`,
         values: [0, 0], expected: [1, 2],
     },
+    // --- per-iteration captures by methods, switch-scoped bindings and catch params (td-2vi) ---
+    {
+        name: "object method captures per-iteration binding",
+        suspendFails: /state\.fs\[0\]\.get is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { await gate(x - 1); fs.push({ get() { return x; } }); } this.out = fs.map(o => o.get());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "object getter captures per-iteration binding",
+        // (Nothing held across the await: the persister would snapshot the getters)
+        body: `await gate(0); const fs = []; for (let i = 0; i < 2; i++) { fs.push({ get v() { return i; } }); } this.out = fs.map(o => o.v);`,
+        values: [0], expected: [0, 1],
+    },
+    {
+        name: "object method and arrow property capture the same iteration's binding",
+        suspendFails: /state\.os\[0\]\.inc is a function/,
+        body: `const os = []; for (const x of [1, 2]) { let c = x; await gate(x - 1); os.push({ inc() { c += 10; return this; }, get: () => c }); } this.out = os.map(o => o.inc().get());`,
+        values: [0, 0], expected: [11, 12],
+    },
+    {
+        name: "class expression method captures per-iteration binding",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { await gate(x - 1); fs.push(class { m() { return x; } }); } this.out = fs.map(C => new C().m());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "class declaration method captures per-iteration binding",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { await gate(x - 1); class C { static s() { return x; } } fs.push(C); } this.out = fs.map(C => C.s());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "class field initializer captures per-iteration binding",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { await gate(x - 1); fs.push(class { v = x; }); } this.out = fs.map(C => new C().v);`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "switch-scoped let in loop captured per iteration",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const k of [1, 2]) { await gate(k - 1); switch (k) { case 1: case 2: let y = k * 10; fs.push(() => y); } } this.out = fs.map(f => f());`,
+        values: [0, 0], expected: [10, 20],
+    },
+    {
+        name: "switch-scoped let: switch as loop body, labeled, assigned in another case",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const k of [1, 2, 3]) s: switch (k) { case 1: let y = k; fs.push(() => y); break s; default: y = k * 10; fs.push(() => y); } await gate(0); this.out = fs.map(f => f());`,
+        values: [0], expected: [1, 20, 30],
+    },
+    {
+        name: "function declaration in switch case in loop captures per iteration",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { await gate(x - 1); switch (x) { default: fs.push(f); function f() { return x; } } } this.out = fs.map(f => f());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "catch param in loop captured per iteration (await in try)",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { try { await gate(x - 1); throw x; } catch (e) { fs.push(() => e); } } this.out = fs.map(f => f());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "destructured catch param in loop captured per iteration (await in catch)",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { try { throw { v: x }; } catch ({ v }) { await gate(x - 1); fs.push(() => v); } } this.out = fs.map(f => f());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "closure mutates captured catch param, seen by catch body",
+        suspendFails: /state\.inc is a function/,
+        body: `const r = []; for (const x of [1, 2]) { try { await gate(x - 1); throw x; } catch (e) { const inc = () => { e += 10; }; inc(); r.push(e); } } this.out = r;`,
+        values: [0, 0], expected: [11, 12],
+    },
+    {
+        name: "catch param in loop captured per iteration (no await in try)",
+        suspendFails: /state\.fs\[0\] is a function/,
+        body: `const fs = []; for (const x of [1, 2]) { try { throw x; } catch (e) { fs.push(() => e); } await gate(x - 1); } this.out = fs.map(f => f());`,
+        values: [0, 0], expected: [1, 2],
+    },
+    {
+        name: "per-iteration envs (method, switch let, catch param) persist across a suspend",
+        // No closure held across the awaits: only the envs' values
+        body: `const r = []; for (const x of [1, 2]) { r.push({ m() { return x; } }.m()); switch (x) { default: let y = x * 10; r.push((() => y)()); try { throw x * 100; } catch (e) { r.push((() => e)()); await gate(x - 1); r.push(x + y + e); } } } this.out = r;`,
+        values: [0, 0], expected: [1, 10, 100, 111, 2, 20, 200, 222],
+    },
     {
         name: "nested for-of with labeled continue",
         body: `const r = []; let i = 0; outer: for (const a of [1, 2]) { for (const b of [1, 2]) { if (b == 2) continue outer; r.push(a * 10 + b + await gate(i++)); } } this.out = r;`,
