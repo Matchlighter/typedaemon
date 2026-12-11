@@ -341,10 +341,11 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
          * Current state of every entity, by entity id. MobX-observable: reading it in a derivation (`@computed`, `when()`,
          * `wait()`, ...) re-runs it when the state changes
          */
-        get states(): HassEntityRecord<HomeAssistantPlugin["state"][string]> { return _plugin().state },
+        // The store is keyed by entity ID; asserted, as a `Record<string, V>` doesn't prove the generated IDs are present
+        get states() { return _plugin().state as HassEntityRecord<HomeAssistantPlugin["state"][string]> },
 
         /** Entity registry entries, by entity id. Observable */
-        get entities(): HassEntityRecord<HomeAssistantPlugin["entities"][string]> { return _plugin().entities },
+        get entities() { return _plugin().entities as HassEntityRecord<HomeAssistantPlugin["entities"][string]> },
         /** Device registry entries, by device id. Observable */
         get devices() { return _plugin().devices },
         /** Floor registry entries, by floor id. Observable */

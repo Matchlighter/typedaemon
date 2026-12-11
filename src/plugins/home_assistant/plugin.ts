@@ -138,8 +138,8 @@ export interface HomeAssistantPluginConfig {
     mqtt_plugin?: string;
 
     /**
-     * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...).
-     * Enabled (for all entities) by default; set to `false` to disable.
+     * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...) and its areas, floors and
+     * labels (`HassAreaRef`, ...), via ha-typegen. Enabled (for all entities) by default; set to `false` to disable.
      */
     entity_types?: EntityTypesConfig | false;
 }

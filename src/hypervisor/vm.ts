@@ -55,6 +55,9 @@ export const TYPE_ALIASES = {
     ...PATH_ALIASES,
     "mobx": "@SYS_NODE_MODULES/mobx",
     "axios": "@SYS_NODE_MODULES/axios",
+    // The generated entity types augment ha-typegen, and @td re-exports it: both must resolve to this one copy (with
+    // TD's own sources in developer mode, they'd otherwise reach TD's node_modules copy, and the augmentation is lost)
+    "ha-typegen": "@SYS_NODE_MODULES/ha-typegen",
 }
 
 export async function loadPathMaps(entrypoint: string) {

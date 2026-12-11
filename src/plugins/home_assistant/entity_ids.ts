@@ -1,139 +1,16 @@
-import { comparer, reaction, untracked } from "mobx";
+import { generate } from "ha-typegen/generate";
+import type { HassSnapshot } from "ha-typegen";
+import { reaction, untracked } from "mobx";
 
 import { toMs, type Duration } from "../../common/duration";
 import { saveGeneratedTypes } from "../../common/generate_tsconfig";
 import { SlidingWindowCounter } from "../../common/rate_window";
 import { HyperWrapper } from "../../hypervisor/managed_apps";
-import type { HassServiceTarget } from "home-assistant-js-websocket";
 
 import type { HomeAssistantPlugin } from "./plugin";
 
-/**
- * Entity IDs of the user's Home Assistant, keyed by entity ID.
- *
- * Empty here; augmented by the `.d.ts` that the HA plugin generates from the live entity list.
- */
-export interface HassEntityIdRegistry { }
-
-/** @internal */
-export type KnownHassEntityIds = keyof HassEntityIdRegistry & string;
-
-/** All known entity IDs (any `string` until entity types have been generated) */
-export type HassEntityIds = [KnownHassEntityIds] extends [never] ? string : KnownHassEntityIds;
-
-/** Known entity IDs of domain `D` (any `D.*` until entity types have been generated) */
-export type HassEntityIdsOf<D extends string> = [KnownHassEntityIds] extends [never] ? `${D}.${string}` : Extract<KnownHassEntityIds, `${D}.${string}`>;
-
-/** An entity ID; known IDs are suggested, but any string is accepted (eg for entities excluded from generation) */
-export type HassEntityIdLike = HassEntityIds | (string & {});
-
-/** `HassServiceTarget`, with entity IDs suggested */
-export type HassEntityServiceTarget = Omit<HassServiceTarget, "entity_id"> & {
-    /** One or more entity IDs */
-    entity_id?: HassEntityIdLike | HassEntityIdLike[]
-};
-
-/** A record keyed by entity ID. Known IDs are suggested (with their generated docs), but any string may be used */
-export type HassEntityRecord<V> = { readonly [K in keyof HassEntityIdRegistry]: V } & { readonly [entity_id: string]: V };
-
-/** Known `alarm_control_panel` entity IDs (any `alarm_control_panel.*` until entity types have been generated) */
-export type HassAlarmControlPanelIds = HassEntityIdsOf<"alarm_control_panel">;
-/** Known `automation` entity IDs (any `automation.*` until entity types have been generated) */
-export type HassAutomationIds = HassEntityIdsOf<"automation">;
-/** Known `binary_sensor` entity IDs (any `binary_sensor.*` until entity types have been generated) */
-export type HassBinarySensorIds = HassEntityIdsOf<"binary_sensor">;
-/** Known `button` entity IDs (any `button.*` until entity types have been generated) */
-export type HassButtonIds = HassEntityIdsOf<"button">;
-/** Known `calendar` entity IDs (any `calendar.*` until entity types have been generated) */
-export type HassCalendarIds = HassEntityIdsOf<"calendar">;
-/** Known `camera` entity IDs (any `camera.*` until entity types have been generated) */
-export type HassCameraIds = HassEntityIdsOf<"camera">;
-/** Known `climate` entity IDs (any `climate.*` until entity types have been generated) */
-export type HassClimateIds = HassEntityIdsOf<"climate">;
-/** Known `counter` entity IDs (any `counter.*` until entity types have been generated) */
-export type HassCounterIds = HassEntityIdsOf<"counter">;
-/** Known `cover` entity IDs (any `cover.*` until entity types have been generated) */
-export type HassCoverIds = HassEntityIdsOf<"cover">;
-/** Known `date` entity IDs (any `date.*` until entity types have been generated) */
-export type HassDateIds = HassEntityIdsOf<"date">;
-/** Known `datetime` entity IDs (any `datetime.*` until entity types have been generated) */
-export type HassDateTimeIds = HassEntityIdsOf<"datetime">;
-/** Known `device_tracker` entity IDs (any `device_tracker.*` until entity types have been generated) */
-export type HassDeviceTrackerIds = HassEntityIdsOf<"device_tracker">;
-/** Known `event` entity IDs (any `event.*` until entity types have been generated) */
-export type HassEventIds = HassEntityIdsOf<"event">;
-/** Known `fan` entity IDs (any `fan.*` until entity types have been generated) */
-export type HassFanIds = HassEntityIdsOf<"fan">;
-/** Known `group` entity IDs (any `group.*` until entity types have been generated) */
-export type HassGroupIds = HassEntityIdsOf<"group">;
-/** Known `humidifier` entity IDs (any `humidifier.*` until entity types have been generated) */
-export type HassHumidifierIds = HassEntityIdsOf<"humidifier">;
-/** Known `image` entity IDs (any `image.*` until entity types have been generated) */
-export type HassImageIds = HassEntityIdsOf<"image">;
-/** Known `input_boolean` entity IDs (any `input_boolean.*` until entity types have been generated) */
-export type HassInputBooleanIds = HassEntityIdsOf<"input_boolean">;
-/** Known `input_button` entity IDs (any `input_button.*` until entity types have been generated) */
-export type HassInputButtonIds = HassEntityIdsOf<"input_button">;
-/** Known `input_datetime` entity IDs (any `input_datetime.*` until entity types have been generated) */
-export type HassInputDateTimeIds = HassEntityIdsOf<"input_datetime">;
-/** Known `input_number` entity IDs (any `input_number.*` until entity types have been generated) */
-export type HassInputNumberIds = HassEntityIdsOf<"input_number">;
-/** Known `input_select` entity IDs (any `input_select.*` until entity types have been generated) */
-export type HassInputSelectIds = HassEntityIdsOf<"input_select">;
-/** Known `input_text` entity IDs (any `input_text.*` until entity types have been generated) */
-export type HassInputTextIds = HassEntityIdsOf<"input_text">;
-/** Known `lawn_mower` entity IDs (any `lawn_mower.*` until entity types have been generated) */
-export type HassLawnMowerIds = HassEntityIdsOf<"lawn_mower">;
-/** Known `light` entity IDs (any `light.*` until entity types have been generated) */
-export type HassLightIds = HassEntityIdsOf<"light">;
-/** Known `lock` entity IDs (any `lock.*` until entity types have been generated) */
-export type HassLockIds = HassEntityIdsOf<"lock">;
-/** Known `media_player` entity IDs (any `media_player.*` until entity types have been generated) */
-export type HassMediaPlayerIds = HassEntityIdsOf<"media_player">;
-/** Known `notify` entity IDs (any `notify.*` until entity types have been generated) */
-export type HassNotifyIds = HassEntityIdsOf<"notify">;
-/** Known `number` entity IDs (any `number.*` until entity types have been generated) */
-export type HassNumberIds = HassEntityIdsOf<"number">;
-/** Known `person` entity IDs (any `person.*` until entity types have been generated) */
-export type HassPersonIds = HassEntityIdsOf<"person">;
-/** Known `remote` entity IDs (any `remote.*` until entity types have been generated) */
-export type HassRemoteIds = HassEntityIdsOf<"remote">;
-/** Known `scene` entity IDs (any `scene.*` until entity types have been generated) */
-export type HassSceneIds = HassEntityIdsOf<"scene">;
-/** Known `schedule` entity IDs (any `schedule.*` until entity types have been generated) */
-export type HassScheduleIds = HassEntityIdsOf<"schedule">;
-/** Known `script` entity IDs (any `script.*` until entity types have been generated) */
-export type HassScriptIds = HassEntityIdsOf<"script">;
-/** Known `select` entity IDs (any `select.*` until entity types have been generated) */
-export type HassSelectIds = HassEntityIdsOf<"select">;
-/** Known `sensor` entity IDs (any `sensor.*` until entity types have been generated) */
-export type HassSensorIds = HassEntityIdsOf<"sensor">;
-/** Known `siren` entity IDs (any `siren.*` until entity types have been generated) */
-export type HassSirenIds = HassEntityIdsOf<"siren">;
-/** Known `sun` entity IDs (any `sun.*` until entity types have been generated) */
-export type HassSunIds = HassEntityIdsOf<"sun">;
-/** Known `switch` entity IDs (any `switch.*` until entity types have been generated) */
-export type HassSwitchIds = HassEntityIdsOf<"switch">;
-/** Known `text` entity IDs (any `text.*` until entity types have been generated) */
-export type HassTextIds = HassEntityIdsOf<"text">;
-/** Known `time` entity IDs (any `time.*` until entity types have been generated) */
-export type HassTimeIds = HassEntityIdsOf<"time">;
-/** Known `timer` entity IDs (any `timer.*` until entity types have been generated) */
-export type HassTimerIds = HassEntityIdsOf<"timer">;
-/** Known `todo` entity IDs (any `todo.*` until entity types have been generated) */
-export type HassTodoIds = HassEntityIdsOf<"todo">;
-/** Known `update` entity IDs (any `update.*` until entity types have been generated) */
-export type HassUpdateIds = HassEntityIdsOf<"update">;
-/** Known `vacuum` entity IDs (any `vacuum.*` until entity types have been generated) */
-export type HassVacuumIds = HassEntityIdsOf<"vacuum">;
-/** Known `valve` entity IDs (any `valve.*` until entity types have been generated) */
-export type HassValveIds = HassEntityIdsOf<"valve">;
-/** Known `water_heater` entity IDs (any `water_heater.*` until entity types have been generated) */
-export type HassWaterHeaterIds = HassEntityIdsOf<"water_heater">;
-/** Known `weather` entity IDs (any `weather.*` until entity types have been generated) */
-export type HassWeatherIds = HassEntityIdsOf<"weather">;
-/** Known `zone` entity IDs (any `zone.*` until entity types have been generated) */
-export type HassZoneIds = HassEntityIdsOf<"zone">;
+// Entity/area/floor/label/service types live in ha-typegen; the generated `.d.ts` augments its registries
+export type * from "ha-typegen";
 
 /** `entity_types` options of the `home_assistant` plugin config */
 export interface EntityTypesConfig {
@@ -158,75 +35,72 @@ export interface EntityTypesConfig {
     notify?: boolean;
 }
 
-interface EntityIdEntry {
-    entity_id: string;
-    /** JSDoc lines */
-    docs: string[];
-}
-
-function describeEntity(plugin: HomeAssistantPlugin, entity_id: string, reg?: HomeAssistantPlugin["entities"][string]) {
-    // Attributes are read untracked, so that state changes don't trigger a recompute (they're picked up on the next one)
-    const attrs = untracked(() => plugin.state[entity_id]?.attributes) || {};
-    const name = attrs.friendly_name || reg?.name || reg?.original_name;
-
-    const docs: string[] = [];
-    if (name) docs.push(`**${name}**`, "");
-    const details: [string, any][] = [
-        ["Area", reg?.area?.name],
-        ["Device", reg?.device && (reg.device.name_by_user || reg.device.name)],
-        ["Integration", reg?.platform],
-        ["Labels", reg?.labels?.map(l => l.name).join(", ")],
-        ["Device class", attrs.device_class],
-        ["Unit", attrs.unit_of_measurement],
-    ];
-    for (const [k, v] of details) {
-        if (v) docs.push(`- ${k}: ${v}`);
-    }
-    return docs;
-}
-
 /**
- * List the entities to include in the generated types, sorted by entity ID
- * @internal
+ * The plugin's (reactive, already loaded) registries as a ha-typegen snapshot. Registry fields are read tracked, so a
+ * reaction over this reruns when they change; states are read untracked (except which entities exist), so state and
+ * attribute changes are picked up on the next regeneration rather than triggering one.
  */
-export function collectEntities(plugin: HomeAssistantPlugin, config: EntityTypesConfig): EntityIdEntry[] {
-    let entity_ids = Object.values(plugin.state).map(s => s.entity_id);
-    const registry = new Map(Object.values(plugin.entities).map(e => [e.entity_id, e]));
-
-    if (config.labels?.length) {
-        const wanted = new Set(config.labels);
-        const label_ids = new Set(Object.values(plugin.labels).filter(l => wanted.has(l.label_id) || wanted.has(l.name)).map(l => l.label_id));
-        entity_ids = entity_ids.filter(id => registry.get(id)?.label_ids?.some(l => label_ids.has(l)));
-    }
-
-    return entity_ids.sort().map(entity_id => ({
-        entity_id,
-        docs: describeEntity(plugin, entity_id, registry.get(entity_id)),
-    }));
+function pluginSnapshot(plugin: HomeAssistantPlugin): HassSnapshot {
+    return {
+        states: Object.values(plugin.state).map(s => untracked(() => ({
+            entity_id: s.entity_id,
+            state: s.state,
+            attributes: { ...s.attributes },
+            last_changed: s.last_changed,
+            last_updated: s.last_updated,
+            context: s.context,
+        }))),
+        entities: Object.values(plugin.entities).map(e => ({
+            entity_id: e.entity_id,
+            name: e.name ?? null,
+            original_name: e.original_name ?? null,
+            platform: e.platform,
+            device_id: e.device_id ?? null,
+            area_id: e.area_id ?? null,
+            labels: e.label_ids ?? [],
+            // Not modelled by the store (the registry list it syncs from omits disabled entities)
+            disabled_by: null,
+            hidden_by: null,
+            entity_category: null,
+        })),
+        devices: Object.values(plugin.devices).map(d => ({
+            id: d.id,
+            name: d.name ?? null,
+            name_by_user: d.name_by_user ?? null,
+            area_id: d.area_id ?? null,
+            labels: d.label_ids ?? [],
+            disabled_by: d.disabled_by ?? null,
+        })),
+        areas: Object.values(plugin.areas).map(a => ({
+            area_id: a.area_id,
+            name: a.name,
+            aliases: a.aliases ?? [],
+            floor_id: a.floor_id ?? null,
+        })),
+        floors: Object.values(plugin.floors).map(f => ({
+            floor_id: f.floor_id,
+            name: f.name,
+            aliases: f.aliases ?? [],
+            level: f.level ?? null,
+        })),
+        labels: Object.values(plugin.labels).map(l => ({
+            label_id: l.label_id,
+            name: l.name,
+            description: l.description ?? null,
+        })),
+        services: {},
+    };
 }
 
-/** @internal */
-export function generateEntityTypes(entities: EntityIdEntry[]) {
-    const lines: string[] = [];
-    for (const { entity_id, docs } of entities) {
-        if (docs.length) {
-            lines.push(`        /**`);
-            for (const d of docs) lines.push(`         * ${String(d).replaceAll("*/", "*\\/")}`.trimEnd());
-            lines.push(`         */`);
-        }
-        lines.push(`        ${JSON.stringify(entity_id)}: true;`);
-    }
-    return [
-        "// Generated by TypeDaemon. Do not edit.",
-        // Makes this file a module, so the `declare module` below augments rather than declares
-        `export {};`,
-        `declare module "@td" {`,
-        `    interface HassEntityIdRegistry {`,
-        ...lines,
-        `    }`,
-        `}`,
-        "",
-    ].join("\n");
+/** The `.d.ts` text for the plugin's current entities/registries */
+function generateEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypesConfig) {
+    return generate(pluginSnapshot(plugin), {
+        labels: config.labels,
+        // Service types come with typed callService (td-whq.2)
+        services: false,
+        // Unknown entity IDs/refs stay accepted, as they always have been in TD
+        loose: true,
+    });
 }
 
 const ISSUE_KEY = "entity_types";
@@ -246,7 +120,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
     const window = config.rate_limit?.window ?? "15m";
     const counter = new SlidingWindowCounter(toMs(window));
 
-    let pending: EntityIdEntry[] = null;
+    let pending: string = null;
     let paused = false;
     let resume_timer: ReturnType<typeof setTimeout>;
 
@@ -281,24 +155,24 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
         }
 
         if (!pending) return;
-        const entities = pending;
+        const text = pending;
         pending = null;
         try {
-            await saveGeneratedTypes(instance.hypervisor, `ha_entities.${instance.id}`, generateEntityTypes(entities));
+            await saveGeneratedTypes(instance.hypervisor, `ha_entities.${instance.id}`, text);
         } catch (ex) {
             instance.logMessage("warn", `Failed to write entity types:`, ex);
         }
     }
 
     const dispose = reaction(
-        () => plugin._synced_store.isInitialized ? collectEntities(plugin, config) : null,
-        (entities) => {
-            if (!entities) return;
+        () => plugin._synced_store.isInitialized ? generateEntityTypes(plugin, config) : null,
+        (text) => {
+            if (!text) return;
             counter.record();
-            pending = entities;
+            pending = text;
             flush();
         },
-        { fireImmediately: true, delay: toMs(config.min_interval ?? "30s"), equals: comparer.structural },
+        { fireImmediately: true, delay: toMs(config.min_interval ?? "30s") },
     );
 
     return () => {

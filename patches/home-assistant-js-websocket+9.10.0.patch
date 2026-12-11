@@ -1,5 +1,5 @@
 diff --git a/node_modules/home-assistant-js-websocket/package.json b/node_modules/home-assistant-js-websocket/package.json
-index 9d0f049..522ecc6 100644
+index 92accda..181a151 100644
 --- a/node_modules/home-assistant-js-websocket/package.json
 +++ b/node_modules/home-assistant-js-websocket/package.json
 @@ -1,6 +1,5 @@
@@ -7,9 +7,9 @@ index 9d0f049..522ecc6 100644
    "name": "home-assistant-js-websocket",
 -  "type": "module",
    "sideEffects": false,
-   "version": "9.4.0",
+   "version": "9.10.0",
    "description": "Home Assistant websocket client",
-@@ -8,16 +7,6 @@
+@@ -8,17 +7,6 @@
    "types": "dist/index.d.ts",
    "main": "dist/haws.umd.js",
    "module": "dist/index.js",
@@ -21,7 +21,8 @@ index 9d0f049..522ecc6 100644
 -    },
 -    "./haws.cjs": "./dist/haws.cjs",
 -    "./haws.umd.js": "./dist/haws.umd.js",
--    "./dist/*": "./dist/*"
+-    "./dist/*": "./dist/*",
+-    "./package.json": "./package.json"
 -  },
    "repository": {
      "url": "https://github.com/home-assistant/home-assistant-js-websocket.git",
