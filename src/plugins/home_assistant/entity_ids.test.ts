@@ -78,10 +78,13 @@ describe("syncEntityTypes", () => {
         expect(out).toContain(`        "sensor.yaml_only": true;`);
     });
 
-    it("filters entities by label ID or name", async () => {
-        const ids = async (labels: string[]) => [...(await generated({ labels })).matchAll(/^ {8}"([\w.]+)": true;$/gm)].map(m => m[1]);
+    it("filters entities by label ref: ID, name, `id:` / `name:`", async () => {
+        const ids = async (labels: EntityTypesConfig["labels"]) => [...(await generated({ labels })).matchAll(/^ {8}"([\w.]+)": true;$/gm)].map(m => m[1]);
         expect(await ids(["climate"])).toEqual(["sensor.humidity"]);
         expect(await ids(["Climate Stuff"])).toEqual(["sensor.humidity"]);
+        expect(await ids(["id:climate"])).toEqual(["sensor.humidity"]);
+        expect(await ids(["name:Climate Stuff"])).toEqual(["sensor.humidity"]);
+        expect(await ids(["name:climate"])).toEqual([]);
         expect(await ids(["nope"])).toEqual([]);
     });
 

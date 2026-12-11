@@ -1,5 +1,5 @@
 import { generate } from "ha-typegen/generate";
-import type { HassSnapshot } from "ha-typegen";
+import type { HassLabelRefLike, HassSnapshot } from "ha-typegen";
 import { reaction, untracked } from "mobx";
 
 import { toMs, type Duration } from "../../common/duration";
@@ -8,14 +8,15 @@ import { SlidingWindowCounter } from "../../common/rate_window";
 import { HyperWrapper } from "../../hypervisor/managed_apps";
 
 import type { HomeAssistantPlugin } from "./plugin";
+import { labelRefEntries, resolveRegistryRefs } from "./refs";
 
 // Entity/area/floor/label/service types live in ha-typegen; the generated `.d.ts` augments its registries
 export type * from "ha-typegen";
 
 /** `entity_types` options of the `home_assistant` plugin config */
 export interface EntityTypesConfig {
-    /** Only include entities with at least one of these labels (by label ID or name) */
-    labels?: string[];
+    /** Only include entities with at least one of these labels (by ID or name; `id:` / `name:` force one) */
+    labels?: HassLabelRefLike[];
 
     /** Minimum time between regenerations. Duration string (eg `"30s"`) or milliseconds. Default `"30s"` */
     min_interval?: Duration;
@@ -95,7 +96,8 @@ function pluginSnapshot(plugin: HomeAssistantPlugin): HassSnapshot {
 /** The `.d.ts` text for the plugin's current entities/registries */
 function generateEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypesConfig) {
     return generate(pluginSnapshot(plugin), {
-        labels: config.labels,
+        // ha-typegen matches label IDs and names, but not `id:` / `name:` refs
+        labels: config.labels && resolveRegistryRefs(config.labels, labelRefEntries(plugin.labels)),
         // Service types come with typed callService (td-whq.2)
         services: false,
         // Unknown entity IDs/refs stay accepted, as they always have been in TD

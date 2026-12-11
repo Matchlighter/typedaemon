@@ -13,6 +13,7 @@ import { EventDataFilter, matchEventData } from "./event_filter";
 import { domain_entities } from "./entity_api/domains";
 import type { HassEntityIdLike, HassEntityRecord } from "./entity_ids";
 import { EntityClassOptions } from "./entity_api/domains/base";
+import { toStoreSearch, type HassEntitySearch } from "./entity_search";
 import { HomeAssistantPlugin } from "./plugin";
 
 /** An entity state with its attributes */
@@ -356,9 +357,10 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         get labels() { return _plugin().labels },
 
         /** Find entity registry entries by criteria (area, device, label, domain, ...) */
-        searchEntities: ((...args) => {
-            return _plugin()._synced_store.searchEntities(...args);
-        }) as HomeAssistantPlugin['_synced_store']['searchEntities'],
+        searchEntities: (criteria: HassEntitySearch) => {
+            const plugin = _plugin();
+            return plugin._synced_store.searchEntities(toStoreSearch(plugin, criteria));
+        },
 
         /** Start a websocket subscription with Home Assistant (a passthrough of `subscribeMessage` from `home-assistant-js-websocket`). Ends when the app stops */
         subscribe_message,

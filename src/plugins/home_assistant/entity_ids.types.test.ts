@@ -13,6 +13,9 @@ declare module "ha-typegen" {
     interface HassAreaRegistry {
         "living_room": { name: "Living Room"; aliases: ["Lounge"] };
     }
+    interface HassLabelRegistry {
+        "climate": { name: "Climate Stuff" };
+    }
 }
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -34,5 +37,18 @@ describe("@td entity types", () => {
         const states = {} as TD.HassEntityRecord<number>;
         const n: number = states["light.kitchen"] + states["sensor.other"];
         void [known, unknown, target, n];
+    });
+
+    typeTest("take area/label refs where TD filters by area/label", () => {
+        assert<Equal<TD.HassLabelRef, "climate" | "Climate Stuff" | "id:climate" | "name:Climate Stuff">>();
+        assert<Equal<TD.EntityTypesConfig["labels"], TD.HassLabelRefLike[]>>();
+
+        const search = (criteria: TD.HassEntitySearch) => criteria;
+        search({ area: "Lounge", labels: ["id:climate", ["Climate Stuff", "unknown_label"], /night/] });
+        search({ area: ["living_room", "name:Living Room"], domain: "light" });
+        search({ area: /^Liv/, labels: [(label: string) => label.length > 3] });
+        search("light.*[area=Living Room]");
+        // @ts-expect-error not a ref, regex or predicate
+        search({ area: 42 });
     });
 });
