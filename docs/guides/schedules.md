@@ -89,7 +89,15 @@ In async code, [`sleep(ms)`](/api/functions/_td.sleep) and [`sleep_until(date)`]
 - milliseconds: `wait(30_000)`
 - a duration: `wait("5m")`
 - a time of day: `wait("10:00 PM")`, `wait("sunset")`
-- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: "10m" })`. This resolves once the condition is true. With `timeout`, it rejects if the condition doesn't come true in time. With `for`, the condition must stay true for that long before it resolves; if it turns false in the meantime, the hold starts over. `timeout` still applies to the whole wait.
+- a condition: `wait(() => ha.states["binary_sensor.front_door"]?.state == "off", { timeout: "10m" })`. This resolves `true` once the condition is true. With `timeout`, it rejects if the condition doesn't come true in time. With `for`, the condition must stay true for that long before it resolves; if it turns false in the meantime, the hold starts over. `timeout` still applies to the whole wait.
+
+To branch on a timeout instead of catching an error, use [`wait.within(condition, timeout, { for })`](/api/functions/_td.wait). It resolves `true` if the condition came true in time and `false` if not:
+
+```ts
+if (!await wait.within(() => ha.states["binary_sensor.front_door"]?.state == "off", "10m")) {
+    await ha.callService("notify.notify", { message: "The front door has been open for 10 minutes" });
+}
+```
 
 ```ts
 import { Application, ha, resumable, sleep, wait } from "@td";

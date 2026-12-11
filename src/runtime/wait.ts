@@ -25,14 +25,15 @@ export function wait(time: string): ResumablePromise<any>;
 /** Wait `ms` milliseconds. Resumable */
 export function wait(ms: number): ResumablePromise<any>;
 /**
- * Wait until `expr` returns true. `expr` is tracked with MobX, so it re-runs when the observables it reads change
- * (eg `ha.states`). Resolves at once if it is already true.
+ * Wait until `expr` returns true, resolving `true`. `expr` is tracked with MobX, so it re-runs when the observables it
+ * reads change (eg `ha.states`). Resolves at once if it is already true. See `wait.within` to get `false` on timeout instead of an error.
  *
  * Resumable: inside a `@resumable` method, `expr` is saved as its source text and evaluated again after a restart.
- * It may use `this`, the method's parameters and module-level imports, but not other local variables.
+ * It may use `this`, the method's parameters and module-level imports, but not other local variables. A `timeout`
+ * keeps its original deadline across a restart.
  */
-export function wait(expr: (() => boolean), options?: WaitOptions): ResumablePromise<any>;
-export function wait(a, b?) {
+export function wait(expr: (() => boolean), options?: WaitOptions): ResumablePromise<true>;
+export function wait(a, b?): ResumablePromise<any> {
     if (typeof a == 'function') {
         return new StateWaiter(a, b || {});
     } else if (typeof a == 'number') {
@@ -47,18 +48,44 @@ export function wait(a, b?) {
     }
 }
 
-class StateWaiter extends ResumablePromise<void> {
-    constructor(private expr: (() => boolean) | string, private options: WaitOptions = {}) {
+/**
+ * Wait until `expr` returns true, for at most `timeout`. Resolves `true` if it came true in time, `false` if not (where
+ * `wait(expr, { timeout })` would reject). Resumable, like `wait(expr)`.
+ *
+ * ```ts
+ * if (await wait.within(() => ha.states["binary_sensor.door"]?.state == "on", "30m")) return;
+ * ```
+ */
+function within(expr: (() => boolean), timeout: Duration, options?: Omit<WaitOptions, "timeout">): ResumablePromise<boolean> {
+    return new StateWaiter(expr, { ...options, timeout }, { timeout_result: false });
+}
+
+wait.within = within;
+
+interface WaiterState {
+    /** Absolute deadline (epoch ms), so a resumed wait keeps its original timeout rather than restarting it */
+    timeout_at?: number;
+    /** Resolve with this on timeout instead of rejecting */
+    timeout_result?: false;
+}
+
+class StateWaiter extends ResumablePromise<boolean> {
+    private readonly state: WaiterState;
+
+    constructor(private expr: (() => boolean) | string, private options: WaitOptions = {}, state: WaiterState = {}) {
         super();
         this.options ??= {};
+        const timeoutMs = toMs(this.options.timeout);
+        this.state = { ...state, timeout_at: state.timeout_at ?? (timeoutMs ? Date.now() + timeoutMs : undefined) };
     }
 
     static {
         ResumablePromise.defineClass({
             type: 'wait',
             resumer: (data) => {
-                const { expr, ...rest } = data;
-                return new StateWaiter(expr, rest);
+                // State saved before `timeout_at` has a relative `timeout`, which restarts from now
+                const { expr, timeout_at, timeout_result, ...options } = data;
+                return new StateWaiter(expr, options, { timeout_at, timeout_result });
             },
         })
     }
@@ -92,45 +119,68 @@ class StateWaiter extends ResumablePromise<void> {
         return true;
     }
 
-    private _initialized = false;
+    protected _cancel(reason?: any) {
+        this.teardown?.();
+        super._cancel(reason);
+    }
 
-    then<TResult1 = void, TResult2 = never>(onfulfilled?: (value: void) => TResult1 | PromiseLike<TResult1>, onrejected?: (reason: any) => TResult2 | PromiseLike<TResult2>, resumable?: ResumablePromise<any> | boolean): Promise<TResult1 | TResult2> {
+    private _initialized = false;
+    /** Stops watching (the reaction and timers); set while the wait is live */
+    private teardown?: () => void;
+
+    then<TResult1 = boolean, TResult2 = never>(onfulfilled?: (value: boolean) => TResult1 | PromiseLike<TResult1>, onrejected?: (reason: any) => TResult2 | PromiseLike<TResult2>, resumable?: ResumablePromise<any> | boolean): Promise<TResult1 | TResult2> {
         if (!this._initialized && resumable !== true) {
             this._initialized = true;
-            const strexec_context = resumable instanceof ResumableMethod ? resumable : undefined;
-            const forMs = toMs(this.options.for);
-            const timeoutMs = toMs(this.options.timeout);
-            if (!forMs) {
-                appmobx.when(() => this.evaluate_expression(strexec_context), {
-                    timeout: timeoutMs || undefined,
-                }).then(this._resolve, this._reject);
-            } else {
-                let tmr: any;
-
-                const reaction = appmobx.reaction(() => this.evaluate_expression(strexec_context), (value) => {
-                    if (value) {
-                        tmr ??= setTimeout(() => {
-                            reaction();
-                            this._resolve();
-                        }, forMs);
-                    } else {
-                        tmr && clearTimeout(tmr);
-                        tmr = null;
-                    }
-                }, { fireImmediately: true });
-
-                if (timeoutMs) {
-                    const cancelTimer = setTimeout(() => {
-                        tmr && clearTimeout(tmr);
-                        tmr = null;
-                        reaction();
-                        this._reject(new Error("Timeout"));
-                    }, timeoutMs);
-                    this.finally(() => clearTimeout(cancelTimer));
-                }
-            }
+            this.watch(resumable instanceof ResumableMethod ? resumable : undefined);
         }
         return super.then(onfulfilled, onrejected, resumable);
+    }
+
+    private watch(strexec_context: ResumableMethod<any> | undefined) {
+        const forMs = toMs(this.options.for);
+        const { timeout_at, timeout_result } = this.state;
+
+        let hold: any;
+        let deadline: any;
+        let dispose: () => void;
+        let done = false;
+
+        const finish = (settle: () => void) => {
+            if (done) return;
+            done = true;
+            this.teardown = undefined;
+            clearTimeout(hold);
+            clearTimeout(deadline);
+            // Unset when the condition holds at once (no `for`): disposed below, once `reaction` returns
+            dispose?.();
+            settle();
+        }
+
+        dispose = appmobx.reaction(() => this.evaluate_expression(strexec_context), (value) => {
+            if (!value) {
+                clearTimeout(hold);
+                hold = null;
+            } else if (!forMs) {
+                finish(() => this._resolve(true));
+            } else {
+                hold ??= setTimeout(() => finish(() => this._resolve(true)), forMs);
+            }
+        }, { fireImmediately: true });
+
+        if (done) {
+            dispose();
+            return;
+        }
+
+        if (timeout_at != null) {
+            // At least 1ms, so a wait resumed past its deadline still gets one evaluation (above) before timing out
+            deadline = setTimeout(() => finish(() => {
+                if (timeout_result === false) this._resolve(false);
+                else this._reject(new Error("Timeout"));
+            }), Math.max(1, timeout_at - Date.now()));
+        }
+
+        this.teardown = () => finish(() => { });
     }
 
     serialize(ctx: SerializeContext) {
@@ -138,9 +188,8 @@ class StateWaiter extends ResumablePromise<void> {
         ctx.side_effects(false);
         return {
             expr: typeof this.expr === "string" ? this.expr : this.expr.toString(),
-            // TODO: timeout should be converted to a timestamp
-            timeout: this.options.timeout,
             for: this.options.for,
+            ...this.state,
         }
     }
 }

@@ -3,7 +3,11 @@ import "../../test/helpers/mock_hypervisor";
 import { observable, runInAction } from "mobx";
 
 import { current } from "../hypervisor/current";
+import { ResumableMethod } from "./resumable/resumable_method";
+import { ResumablePromise } from "./resumable/resumable_promise";
 import { wait } from "./wait";
+
+const NOW = 1_700_000_000_000;
 
 describe("wait(expr, { for })", () => {
     beforeEach(() => {
@@ -73,5 +77,159 @@ describe("wait(expr, { for })", () => {
         expect(rejected).not.toHaveBeenCalled();
         await jest.advanceTimersByTimeAsync(1);
         expect(rejected).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("wait(expr) timeouts", () => {
+    const flag = observable({ on: false });
+    const set = (on: boolean) => runInAction(() => { flag.on = on });
+
+    beforeEach(() => {
+        jest.useFakeTimers({ now: NOW });
+        set(false);
+        (current as any).application = {
+            resumableStore: { track: () => { }, computeBatcher: { perform: (f: () => void) => f() } },
+            invoke: (f: Function, ...args: any[]) => f(...args),
+            cleanups: { unorderedGroup: () => ({ addExposed: (f: any) => f }) },
+            // Resumed waits carry their condition as source; evaluate it against `flag`
+            appModule: { _eval_in_module: () => () => flag.on },
+        };
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+        delete (current as any).application;
+    });
+
+    /** Attach to `p` (starting the wait), recording how it settled */
+    function observe(p: PromiseLike<any>, awaiter?: ResumableMethod<any>) {
+        const r = { settled: null as null | "resolved" | "rejected", value: undefined as any };
+        (p.then as Function)(
+            (v: any) => { r.settled = "resolved"; r.value = v },
+            (e: any) => { r.settled = "rejected"; r.value = e },
+            awaiter,
+        );
+        return r;
+    }
+
+    /** The awaiting method a resumed (string) condition is evaluated in */
+    const awaiter = () => Object.assign(Object.create(ResumableMethod.prototype), {
+        executor: { options: { parameter_scope: {}, context_name: "_context" } },
+        scope: { owner: {} },
+    }) as ResumableMethod<any>;
+
+    /** Serialize a wait and load it back, as a restart would, then attach to it */
+    function restart(p: ResumablePromise<any>) {
+        const data = (p as any).serialize({ ref: () => null, side_effects: () => { }, set_type: () => { } });
+        const loaded = ResumablePromise.resumePromises([{ id: "0", type: "wait", dependencies: [], sideeffect_free: true, data }]);
+        return observe(loaded["0"], awaiter());
+    }
+
+    it("wait(expr) resolves true", async () => {
+        const r = observe(wait(() => flag.on));
+        set(true);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(r).toEqual({ settled: "resolved", value: true });
+    });
+
+    it("rejects on timeout while holding `for`", async () => {
+        const r = observe(wait(() => flag.on, { for: 60_000, timeout: 30_000 }));
+        set(true);
+        await jest.advanceTimersByTimeAsync(30_000);
+        expect(r.settled).toBe("rejected");
+    });
+
+    describe("wait.within", () => {
+        it("resolves true when the condition comes true in time", async () => {
+            const r = observe(wait.within(() => flag.on, "1m"));
+            await jest.advanceTimersByTimeAsync(30_000);
+            set(true);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(r).toEqual({ settled: "resolved", value: true });
+        });
+
+        it("resolves false on timeout", async () => {
+            const r = observe(wait.within(() => flag.on, 60_000));
+            await jest.advanceTimersByTimeAsync(59_999);
+            expect(r.settled).toBeNull();
+            await jest.advanceTimersByTimeAsync(1);
+            expect(r).toEqual({ settled: "resolved", value: false });
+        });
+
+        it("applies `for` within the timeout", async () => {
+            const r = observe(wait.within(() => flag.on, 60_000, { for: 30_000 }));
+            await jest.advanceTimersByTimeAsync(40_000);
+            set(true);
+            await jest.advanceTimersByTimeAsync(20_000);
+            expect(r).toEqual({ settled: "resolved", value: false });
+        });
+
+        it("still resolves false after a restart", async () => {
+            const original = wait.within(() => flag.on, 60_000);
+            const r = restart(original);
+            await jest.advanceTimersByTimeAsync(60_000);
+            expect(r).toEqual({ settled: "resolved", value: false });
+        });
+    });
+
+    describe("across a restart", () => {
+        it.each([
+            ["without for", {}],
+            ["with for", { for: 10_000 }],
+        ])("keeps the original deadline (%s)", async (_, extra) => {
+            const original = wait(() => flag.on, { timeout: 60_000, ...extra });
+            await jest.advanceTimersByTimeAsync(40_000);
+
+            const r = restart(original);
+            await jest.advanceTimersByTimeAsync(19_999);
+            expect(r.settled).toBeNull();
+            await jest.advanceTimersByTimeAsync(1);
+            expect(r.settled).toBe("rejected");
+        });
+
+        it("times out promptly when the deadline passed while down", async () => {
+            const original = wait(() => flag.on, { timeout: "1m" });
+            jest.setSystemTime(NOW + 120_000);
+
+            const r = restart(original);
+            await jest.advanceTimersByTimeAsync(1);
+            expect(r.settled).toBe("rejected");
+        });
+
+        it("resolves if the condition is already true when resumed past the deadline", async () => {
+            const original = wait(() => flag.on, { timeout: 60_000 });
+            jest.setSystemTime(NOW + 120_000);
+            set(true);
+
+            const r = restart(original);
+            await jest.advanceTimersByTimeAsync(1);
+            expect(r).toEqual({ settled: "resolved", value: true });
+        });
+
+        it("restarts a legacy relative `timeout` from now", async () => {
+            const loaded = ResumablePromise.resumePromises([{
+                id: "0", type: "wait", dependencies: [], sideeffect_free: true,
+                data: { expr: "() => flag.on", timeout: 60_000 },
+            }]);
+            const r = observe(loaded["0"], awaiter());
+            await jest.advanceTimersByTimeAsync(59_999);
+            expect(r.settled).toBeNull();
+            await jest.advanceTimersByTimeAsync(1);
+            expect(r.settled).toBe("rejected");
+        });
+    });
+
+    it("stops watching when cancelled", async () => {
+        const expr = jest.fn(() => flag.on);
+        const w = wait(expr, { timeout: 60_000, for: 10_000 });
+        const r = observe(w);
+        (w as any).cancel();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(r.settled).toBe("rejected");
+
+        expr.mockClear();
+        set(true);
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(expr).not.toHaveBeenCalled();
+        expect(jest.getTimerCount()).toBe(0);
     });
 });
