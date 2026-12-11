@@ -54,6 +54,22 @@ export interface EntityTypesConfig {
     service_domains?: string[];
 }
 
+type ResolvedEntityTypesConfig = Omit<EntityTypesConfig, "rate_limit" | "notify" | "services" | "min_interval"> &
+    Required<Pick<EntityTypesConfig, "notify" | "services" | "min_interval">> & {
+        rate_limit: Required<EntityTypesConfig["rate_limit"]>;
+    };
+
+/** `config` with defaults filled in */
+function resolveConfig(config: EntityTypesConfig): ResolvedEntityTypesConfig {
+    return {
+        ...config,
+        min_interval: config.min_interval ?? "30s",
+        rate_limit: { count: config.rate_limit?.count ?? 10, window: config.rate_limit?.window ?? "15m" },
+        notify: config.notify ?? true,
+        services: config.services ?? true,
+    };
+}
+
 /**
  * The plugin's (reactive, already loaded) registries as a ha-typegen snapshot. Registry fields are read tracked, so a
  * reaction over this reruns when they change; states are read untracked (except which entities exist), so state and
@@ -112,11 +128,11 @@ function pluginSnapshot(plugin: HomeAssistantPlugin, services: HassServices): Ha
 }
 
 /** The `.d.ts` text for the plugin's current entities/registries/services */
-function generateEntityTypes(plugin: HomeAssistantPlugin, services: HassServices, config: EntityTypesConfig) {
+function generateEntityTypes(plugin: HomeAssistantPlugin, services: HassServices, config: ResolvedEntityTypesConfig) {
     return generate(pluginSnapshot(plugin, services), {
         // ha-typegen matches label IDs and names, but not `id:` / `name:` refs
         labels: config.labels && resolveRegistryRefs(config.labels, labelRefEntries(plugin.labels)),
-        services: config.services ?? true,
+        services: config.services,
         serviceDomains: config.service_domains,
         // Unknown entity IDs/refs stay accepted, as they always have been in TD
         loose: true,
@@ -131,13 +147,11 @@ const ISSUE_KEY = "entity_types";
  * Returns a disposer.
  * @internal
  */
-export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypesConfig) {
+export function syncEntityTypes(plugin: HomeAssistantPlugin, user_config: EntityTypesConfig) {
+    const config = resolveConfig(user_config);
     const instance = plugin[HyperWrapper];
     const notification_id = `typedaemon_entity_types_${instance.id}`;
-    const notify = config.notify ?? true;
-
-    const max_count = config.rate_limit?.count ?? 10;
-    const window = config.rate_limit?.window ?? "15m";
+    const { notify, rate_limit: { count: max_count, window } } = config;
     const counter = new SlidingWindowCounter(toMs(window));
 
     let pending: string = null;
@@ -186,7 +200,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
 
     // HA's services (kept current through service_registered/service_removed); `null` until loaded
     const services = observable.box<HassServices>(null, { deep: false });
-    const with_services = config.services ?? true;
+    const with_services = config.services;
     const unsubscribeServices = with_services ? plugin.subscribeServices(s => services.set(s)) : null;
     const servicesReady = () => !with_services || !!services.get();
 
@@ -198,7 +212,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, config: EntityTypes
             pending = text;
             flush();
         },
-        { fireImmediately: true, delay: toMs(config.min_interval ?? "30s") },
+        { fireImmediately: true, delay: toMs(config.min_interval) },
     );
 
     return () => {
