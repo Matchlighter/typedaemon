@@ -32,6 +32,12 @@ export interface WhenOptions {
 
     /** Indicates that the `for`/`repeat` timer should be maintained across restarts */
     resume?: boolean | ResumeConfig;
+
+    /**
+     * Treat `expr` already being true when the watch starts as becoming true: the `for`/`repeat` timer starts then.
+     * Default `false` (only a false-to-true change counts). A saved `resume` timer carries on either way.
+     */
+    fireImmediately?: boolean;
 }
 
 /** What {@link when} returns: use it as a method decorator, or call it with a callback */
@@ -76,6 +82,7 @@ function normalizeOptions(options: WhenOptions) {
         for: forMs ?? 0,
         repeat,
         resume,
+        fireImmediately: !!options.fireImmediately,
     }
 }
 
@@ -85,7 +92,7 @@ function normalizeOptions(options: WhenOptions) {
  * `expr` is tracked with MobX: it re-runs when the observables it reads (eg `ha.states`) change, and the callback
  * runs when the result changes from false to true. If `expr` is already true when the watch starts (at app start,
  * for a decorator), that doesn't count: the callback first runs after `expr` has been false and become true again.
- * (A saved `resume` timer is the exception: it carries on.) If `expr` turns false before `for` has passed, nothing runs.
+ * (A saved `resume` timer is the exception: it carries on.) Pass `fireImmediately: true` to count an already-true `expr` as becoming true. If `expr` turns false before `for` has passed, nothing runs.
  *
  * As a decorator, `expr` gets the app instance: `@when((self) => self.foo > 2)`.
  */
@@ -200,7 +207,7 @@ export function when<S>(
 
             schedule_next();
 
-        }, { fireImmediately: !!state });
+        }, { fireImmediately: opts.fireImmediately || !!state });
 
         return () => {
             dispose();

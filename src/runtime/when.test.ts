@@ -3,7 +3,7 @@ import "../../test/helpers/mock_hypervisor";
 import { observable } from "mobx";
 
 import { current } from "../hypervisor/current";
-import { when, WHEN_DEFAULT_RESUME_MAX } from "./when";
+import { when, WHEN_DEFAULT_RESUME_MAX, type WhenOptions } from "./when";
 
 const WHENS_KEY = "td:whens";
 const NOW = 1_700_000_000_000;
@@ -103,5 +103,78 @@ describe("when repeat options", () => {
 
     it("rejects a non-positive repeat interval", () => {
         expect(() => when(() => true, { repeat: { interval: 0 } })).toThrow(/Interval must be greater than 0/);
+    });
+});
+
+describe("when fireImmediately", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW });
+        (current as any).application = makeApp().app;
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        delete (current as any).application;
+    });
+
+    function connect(on: boolean, options: WhenOptions) {
+        const flag = observable({ on });
+        const cb = vi.fn();
+        const dispose = when(() => flag.on, options)(cb) as () => void;
+        return { cb, dispose, flag };
+    }
+
+    it("by default ignores an already-true expr until it goes false and true again", () => {
+        const { cb, dispose, flag } = connect(true, {});
+        vi.advanceTimersByTime(1);
+        expect(cb).not.toHaveBeenCalled();
+        flag.on = false;
+        flag.on = true;
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("runs for an already-true expr at connect", () => {
+        const { cb, dispose } = connect(true, { fireImmediately: true });
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("starts the `for` timer at connect", () => {
+        const { cb, dispose } = connect(true, { fireImmediately: true, for: 30_000 });
+        vi.advanceTimersByTime(29_999);
+        expect(cb).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("starts `repeat` from connect", async () => {
+        const { cb, dispose } = connect(true, { fireImmediately: true, for: 10_000, repeat: true });
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(cb).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(cb).toHaveBeenCalledTimes(2);
+        dispose();
+    });
+
+    it("keeps a saved `resume` timer rather than restarting it at connect", () => {
+        const { app } = makeApp({ w: { active_timestamp: NOW - 20_000, last_timestamp: NOW - 20_000, count: 0 } });
+        (current as any).application = app;
+        const { cb, dispose } = connect(true, { fireImmediately: true, for: 30_000, resume: { id: "w" } });
+        vi.advanceTimersByTime(10_000);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("waits for a rising edge when expr is false at connect", () => {
+        const { cb, dispose, flag } = connect(false, { fireImmediately: true });
+        vi.advanceTimersByTime(1);
+        expect(cb).not.toHaveBeenCalled();
+        flag.on = true;
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
     });
 });
