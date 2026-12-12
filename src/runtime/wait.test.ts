@@ -186,6 +186,33 @@ describe("wait(expr) timeouts", () => {
             expect(r.settled).toBe("rejected");
         });
 
+        it("continues a `for` hold that was in progress", async () => {
+            set(true);
+            const original = wait(() => flag.on, { for: 10_000 });
+            observe(original);
+            await vi.advanceTimersByTimeAsync(6_000);
+
+            const r = restart(original);
+            await vi.advanceTimersByTimeAsync(3_999);
+            expect(r.settled).toBeNull();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(r).toEqual({ settled: "resolved", value: true });
+        });
+
+        it("starts the `for` hold over if the condition is false when resumed", async () => {
+            set(true);
+            const original = wait(() => flag.on, { for: 10_000 });
+            observe(original);
+            await vi.advanceTimersByTimeAsync(6_000);
+            set(false);
+            const r = restart(original);
+            set(true);
+            await vi.advanceTimersByTimeAsync(9_999);
+            expect(r.settled).toBeNull();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(r.settled).toBe("resolved");
+        });
+
         it("times out promptly when the deadline passed while down", async () => {
             const original = wait(() => flag.on, { timeout: "1m" });
             vi.setSystemTime(NOW + 120_000);
