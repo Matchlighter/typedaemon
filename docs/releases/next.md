@@ -2,6 +2,8 @@
 
 ## Changes
 
+- Changing the `http` plugin's `port` now takes effect right away: the server listens on the new port and apps keep their routes. Before, it needed a restart.
+
 - An MQTT plugin with `system_topic: false` no longer opens an extra broker connection of its own that it never used.
 
 - `ApplicationReference.uuid` (from `get_app(id)`) is renamed to `id`. It always held the app's id, its key in `apps`, not the app's configured `uuid`.

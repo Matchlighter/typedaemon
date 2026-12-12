@@ -26,6 +26,16 @@ describe('HTTP plugin server', () => {
         vi.spyOn(console, 'error').mockImplementation(() => { }); // Express logs 500s
     });
 
+    it('re-listens on a new port when the config changes, keeping app routes', async () => {
+        asApp(() => plugin.api.handle.get('/hello')((req, resp) => { resp.send('hi') }));
+        const port = await new Promise<number>(resolve => {
+            const probe = require('net').createServer().listen(0, () => { const p = probe.address().port; probe.close(() => resolve(p)) });
+        });
+        await plugin.configuration_updated({ type: 'http', port }, { type: 'http', port: 0 });
+        await vi.waitFor(() => expect((plugin as any).server.address()?.port).toBe(port));
+        expect(await (await fetch(appUrl('/hello'))).text()).toBe('hi');
+    });
+
     it('reports status and version', async () => {
         const body = await (await fetch(url('/status'))).json();
         expect(body).toMatchObject({ status: 'up' });
