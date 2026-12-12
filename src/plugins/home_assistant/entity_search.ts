@@ -1,4 +1,4 @@
-import type { SearchParameter } from "@matchlighter/ha-mobx-store/search";
+import type { SearchParameter } from "ha-mobx-store/search";
 import type { HassAreaRefLike, HassLabelRefLike, RegistryRefIndex } from "ha-typegen";
 
 import type { HomeAssistantPlugin } from "./plugin";

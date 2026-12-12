@@ -1,7 +1,7 @@
-jest.mock('../../hypervisor/current', () => ({ current: {} }));
-jest.mock('../../hypervisor/logging', () => ({ logMessage: jest.fn(), logPluginClientMessage: jest.fn() }));
+vi.mock('../../hypervisor/current', () => ({ current: {} }));
+vi.mock('../../hypervisor/logging', () => ({ logMessage: vi.fn(), logPluginClientMessage: vi.fn() }));
 
-import { EntityPattern } from "@matchlighter/ha-mobx-store/search";
+import { EntityPattern } from "ha-mobx-store/search";
 
 import { homeAssistantApi } from './api';
 
