@@ -39,5 +39,3 @@ export default {
 - `@script` now defaults to `shutdown: "wait"`. Before, a script without `shutdown` was abandoned when its app stopped: its runs were neither cancelled nor saved, and a run waiting on `sleep` or `wait` never continued. Set `shutdown: "kill"` to keep a fast stop.
 
 - A call to a `kill` or `wait` script while its app is stopping still returns `false`, and now also logs a warning saying the call was dropped.
-
-- `ha.webhook` now uses the TypeDaemon companion integration instead of the Node-RED companion integration. [Install](https://matchlighter.github.io/typedaemon/guides/home-assistant#companion-integration) or update the TypeDaemon integration in HA; Node-RED's is no longer needed for webhooks. New `local_only` option limits a webhook to requests from the local network.
