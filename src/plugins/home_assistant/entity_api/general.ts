@@ -301,6 +301,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         });
     }
 
+    /** @internal */
     protected get mqttConn() {
         return this._bound_store.mqttConnection();
     }

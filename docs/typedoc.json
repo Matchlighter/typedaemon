@@ -8,19 +8,23 @@
   "out": "./api",
   "plugin": [
     "typedoc-plugin-markdown",
-    "typedoc-vitepress-theme"
+    "typedoc-vitepress-theme",
+    "./typedoc-hide-underscore.mjs"
   ],
   "docsRoot": ".",
   "readme": "./.vitepress/api-intro.md",
   "name": "typedaemon",
   "excludePrivate": true,
   "excludeInternal": true,
-  "excludeProtected": true,
+  "excludeProtected": false,
   "intentionallyNotExported": [
     "AppConfigurationFor",
     "AppProxyValue",
     "AsFunc",
     "BuiltinPluginConfig",
+    "COD2ReturnSignatureBase",
+    "COD2ReturnSignatureDirect",
+    "COD2ReturnSignatureWithDirect",
     "ConsoleMethod",
     "domain_entities",
     "homeAssistantApi",

@@ -32,6 +32,7 @@ export class TDDevice {
 /** Base class of every entity TypeDaemon manages. Register one with `ha.registerEntity()` */
 abstract class TDEntity<T> {
     protected _bound_store: EntityStore;
+    /** @internal */
     protected get application() {
         return this._bound_store?.application;
     }
