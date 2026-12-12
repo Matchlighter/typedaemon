@@ -52,17 +52,19 @@ export type SunConfig = {
  * - a {@link SunConfig}
  *
  * An `ha:` source that gives nothing (no such plugin configured) falls back to `"td"`.
+ * Unset: `"td"` when `location.latitude`/`location.longitude` are set in the TypeDaemon config, else `"ha:default"`.
  */
 export type SunOptions = "td" | `ha:${string}` | SunConfig
 
 /** Timezone and location options of the schedule helpers */
 export interface ScheduleOpts {
-    /** Location for sun-relative times. Default `"ha:default"`; see {@link SunOptions} */
+    /** Location for sun-relative times; see {@link SunOptions} */
     sun?: SunOptions;
     /**
      * Timezone of the times. An IANA name (`"America/Denver"`), `"td"` for `location.timezone` in the TypeDaemon config,
-     * or `"ha:default"`/`"ha:<plugin id>"` for Home Assistant's. Default `"ha:default"` (falling back to `"td"` when there
-     * is no HA plugin). A timezone written in the schedule string wins. If none is found, one is guessed and a warning logged.
+     * or `"ha:default"`/`"ha:<plugin id>"` for Home Assistant's. Unset: `"td"` when `location.timezone` is set in the
+     * TypeDaemon config, else `"ha:default"` (which itself falls back to `"td"` when there is no HA plugin).
+     * A timezone written in the schedule string wins. If none is found, one is guessed and a warning logged.
      */
     timezone?: string;
 }
@@ -97,11 +99,9 @@ export interface ScheduleOpts {
  * - `sunrise-1:00:30`
  *
  * Durations such as `"5m"` are rejected: use {@link run_every} or {@link run_in}.
- * Times use Home Assistant's timezone and location by default; see {@link ScheduleOpts}.
+ * Times use TypeDaemon's `location` when configured, else Home Assistant's; see {@link ScheduleOpts}.
  */
 export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: Schedule, options?: ScheduleOpts) => {
-    options = withDefaults(options);
-
     if (typeof sched == "string") {
         if (sched.match(/\d+ ?(h|m|s|d|w)/)) {
             // TODO Is it run_every or run_in? Should it just not be supported here?
@@ -136,13 +136,6 @@ export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: S
     }
 })
 
-/** `options` with the documented defaults filled in (Home Assistant's timezone and location) */
-const withDefaults = (options?: ScheduleOpts): ScheduleOpts => ({
-    ...options,
-    sun: options?.sun ?? "ha:default",
-    timezone: options?.timezone ?? "ha:default",
-});
-
 const isHASource = (token: any): token is `ha:${string}` => typeof token == 'string' && token.startsWith('ha:');
 
 function getHAConfig(token: any) {
@@ -157,15 +150,17 @@ function getHAConfig(token: any) {
     return null;
 }
 
+/** Resolution order: written in the schedule string, then passed, then the TypeDaemon config, then Home Assistant */
 function resolveTimezone(opts: { parsed?: any, passed?: string }) {
     const tdcfg = current.hypervisor?.currentConfig;
 
     let tz = opts.parsed;
 
-    if (!tz && opts.passed) {
-        const hacfg = getHAConfig(opts.passed);
+    if (!tz) {
+        const source = opts.passed ?? (tdcfg?.location?.timezone ? "td" : "ha:default");
+        const hacfg = getHAConfig(source);
         // An `ha:` source that gives nothing (e.g. no home_assistant plugin) falls back to the TypeDaemon location
-        tz = hacfg ? hacfg.time_zone : isHASource(opts.passed) ? undefined : opts.passed;
+        tz = hacfg ? hacfg.time_zone : isHASource(source) ? undefined : source;
     }
 
     if (!tz || tz == "td") {
@@ -185,7 +180,11 @@ function resolveTimezone(opts: { parsed?: any, passed?: string }) {
     return tz;
 }
 
-function resolveSunConfig(sun_options: SunOptions): SunConfig {
+/** Resolution order: passed, then the TypeDaemon config, then Home Assistant */
+function resolveSunConfig(sun_options: SunOptions | undefined): SunConfig {
+    const tdcfg = current.hypervisor?.currentConfig;
+    sun_options ??= tdcfg?.location?.latitude != null && tdcfg?.location?.longitude != null ? "td" : "ha:default";
+
     const hacfg = getHAConfig(sun_options);
     if (hacfg) {
         sun_options = {
@@ -196,9 +195,7 @@ function resolveSunConfig(sun_options: SunOptions): SunConfig {
     }
 
     // An `ha:` source that gives nothing (e.g. no home_assistant plugin) falls back to the TypeDaemon location
-    if (sun_options == "td" || !sun_options || isHASource(sun_options)) {
-        const tdcfg = current.hypervisor?.currentConfig;
-
+    if (sun_options == "td" || isHASource(sun_options)) {
         sun_options = {
             lat: tdcfg?.location?.latitude,
             long: tdcfg?.location?.longitude,
@@ -217,7 +214,7 @@ function resolveSunConfig(sun_options: SunOptions): SunConfig {
  * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-0:30"`) falls at today, as a moment.
  *
  * "Today" is taken in the same timezone the time is read in: one written in `sched`, else the one described in
- * {@link ScheduleOpts} (Home Assistant's by default).
+ * {@link ScheduleOpts}.
  */
 export const parseTimeOfDay = (sched: string, options?: ScheduleOpts) => {
     // 16:23:00
@@ -283,8 +280,6 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
     // */{*}/10 MON,THU 4:23:00 PM -07:00
     // */{*}/10 sunset+4:23:00
 
-    options = withDefaults(options);
-
     const parser = new ne.Parser(grammar);
     parser.feed(sched.toUpperCase());
     const parsed = parser.results[0];
@@ -292,7 +287,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
     parsed.date ||= { year: '*', month: '*', day: '*' };
     parsed.day_of_week ||= '*';
 
-    const tz = resolveTimezone({ parsed: parsed.time?.tz, passed: options.timezone });
+    const tz = resolveTimezone({ parsed: parsed.time?.tz, passed: options?.timezone });
 
     // Sun-relative time
     if (parsed.time?.ref) {
@@ -312,7 +307,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
             const mdt = dt.clone().tz(tz);
             const dtStart = mdt.clone().startOf('day');
             const dtEnd = mdt.clone().endOf('day');
-            const sun_config = resolveSunConfig(options.sun);
+            const sun_config = resolveSunConfig(options?.sun);
 
             let chosen: moment.Moment;
 
