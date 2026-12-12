@@ -282,7 +282,12 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
             this.emit("app_lifecycle", instance, levent);
         });
         this.appInstances.on("override_changed", id => this.emit("app_override_changed", id));
-        await this.appInstances.sync(this.currentConfig.apps || {});
+        // Boot doesn't wait for apps: each start runs in the background and logs its own failure. Only flag slow ones
+        this.appInstances.sync(this.currentConfig.apps || {});
+        setTimeout(() => {
+            const slow = this.appInstances.listInstances().filter(app => STARTING_STATES.has(app.state));
+            if (slow.length) this.logMessage("warn", `Apps still starting after ${APP_START_WARN_MS / 1000}s: ${slow.map(app => app.id).join(", ")}`);
+        }, APP_START_WARN_MS).unref();
         let knownApps = new Set(Object.keys(this.currentConfig.apps || {}));
         this.watchConfigEntry("apps", () => {
             const now = new Set(Object.keys(this.currentConfig.apps || {}));
@@ -649,6 +654,10 @@ export class UtilityHypervisor extends Hypervisor {
         await this.cleanupTasks.cleanup();
     }
 }
+
+/** Boot warns about apps not started this long after it began starting them */
+const APP_START_WARN_MS = 30_000;
+const STARTING_STATES: ReadonlySet<AppLifecycle> = new Set(['initializing', 'compiling', 'starting']);
 
 function startShutdownTimer() {
     setTimeout(() => {
