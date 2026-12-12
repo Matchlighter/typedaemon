@@ -117,6 +117,7 @@ await ha.callService("notify.mobile_app_phone", { message: "Washer is done" });
 Some features need the TypeDaemon integration installed in Home Assistant:
 
 - [custom actions](#custom-actions)
+- [webhooks](#webhooks)
 - [stream cameras](./entities#cameras)
 
 To install it:
@@ -150,7 +151,7 @@ ha.action("count_open_doors")(() => {
 
 ## Webhooks
 
-`ha.webhook(id)` receives HA webhooks at `/api/webhook/<id>` on your HA URL. It currently relies on the webhook support in the [Node-RED companion integration](https://github.com/zachowj/hass-node-red), which has to be installed in HA.
+`ha.webhook(id)` receives HA webhooks at `/api/webhook/<id>` on your HA URL. It needs the [companion integration](#companion-integration). Webhook ids are global in HA: an id already in use by another integration or TypeDaemon instance fails to register, and an error is logged. Pass `local_only: true` to accept requests only from your local network.
 
 ```ts
 @ha.webhook("garage_opener", { allowed_methods: ["POST"] })

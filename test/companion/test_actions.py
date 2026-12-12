@@ -5,23 +5,8 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import async_get_all_descriptions
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 DOMAIN = "typedaemon"
-
-
-@pytest.fixture
-async def setup(hass: HomeAssistant):
-    entry = MockConfigEntry(domain=DOMAIN)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
-
-
-@pytest.fixture
-async def ws(hass: HomeAssistant, setup, hass_ws_client):
-    return await hass_ws_client(hass)
 
 
 async def register(ws, service="greet", **extra):

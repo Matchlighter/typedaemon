@@ -16,7 +16,7 @@ export type { ResumablePromise, ICancellablePromise, CancellableResumablePromise
 export type { CrosscallConfig, CrossqueryConfig } from "./hypervisor/cross_call";
 export type { PersistentEntryOptions } from "./hypervisor/persistent_storage";
 
-export type { HomeAssistantApi, FullState, ActionField, ActionOptions, ActionCall, ActionResponse, WebhookMethods, WebhookPayload, HassEntities, HassEntity, HassEvent, HassService, HassServiceTarget, HassBoolean, EventDataFilter, EntityClass, EntityClassConstructor, EntityClassOptions, EntityDomain, EntityClassForDomain, EntityOptionsForDomain } from "./plugins/home_assistant/api"
+export type { HomeAssistantApi, FullState, ActionField, ActionOptions, ActionCall, ActionResponse, WebhookMethods, WebhookOptions, WebhookPayload, HassEntities, HassEntity, HassEvent, HassService, HassServiceTarget, HassBoolean, EventDataFilter, EntityClass, EntityClassConstructor, EntityClassOptions, EntityDomain, EntityClassForDomain, EntityOptionsForDomain } from "./plugins/home_assistant/api"
 export type { EntityRegistrationOptions } from "./plugins/home_assistant/api_entities"
 export type { HomeAssistantPluginConfig } from "./plugins/home_assistant/plugin"
 export type { TDDevice, TDEntity, EntityOptions, InputEntity, InputButton, InputSelect, InputOptions, HelperOptions as InputHelperOptions, NumberInputOptions, ButtonOptions as InputButtonOptions, SelectOptions as InputSelectOptions } from "./plugins/home_assistant/entity_api"

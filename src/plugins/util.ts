@@ -73,14 +73,19 @@ export function int_callback_or_decorator<F extends (...params: any[]) => any, R
 }
 
 /**
+ * The result of calling a registering function with its parameters: use it as a decorator, or call it with a callback (returning `R`)
+ * @internal
+ */
+export type COD2Executor<F extends (...params: any[]) => any, R> = {
+    (decoratee: F, ctx: DecoratorContext): void
+    (callback: F): R
+}
+/**
  * A registering function taking `P`: call it with `P`, then use the result as a decorator or call it with a callback (returning `R`)
  * @internal
  */
 export type COD2ReturnSignatureBase<P extends any[], F extends (...params: any[]) => any, R> = {
-    (...params: P): {
-        (decoratee: F, ctx: DecoratorContext): void
-        (callback: F): R
-    }
+    (...params: P): COD2Executor<F, R>
 }
 /**
  * A registering function: use it as a decorator, or call it with a callback (returning `R`)

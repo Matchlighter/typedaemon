@@ -1,13 +1,16 @@
 """Websocket API for TypeDaemon."""
 
 import asyncio
+import json
 import logging
+from collections.abc import Callable
 from typing import Any
 import uuid
 
+from aiohttp.web import Request
 import voluptuous as vol
 
-from homeassistant.components import websocket_api
+from homeassistant.components import webhook, websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_DESCRIPTION, CONF_ID, CONF_NAME, CONF_TYPE
 from homeassistant.core import (
@@ -23,19 +26,23 @@ from homeassistant.helpers.service import async_set_service_schema
 
 from .camera import async_remove_camera, async_upsert_camera
 from .const import (
+    CONF_ALLOWED_METHODS,
     CONF_ATTRIBUTES,
     CONF_CALL_ID,
     CONF_DEVICE,
     CONF_ERROR,
     CONF_FIELDS,
+    CONF_LOCAL_ONLY,
     CONF_RESPONSE,
     CONF_SERVICE,
     CONF_STILL_IMAGE_URL,
     CONF_STREAM_SOURCE,
     CONF_UNIQUE_ID,
+    CONF_WEBHOOK_ID,
     DATA_CAMERAS,
     DATA_PENDING_CALLS,
     DATA_SERVICES,
+    DATA_WEBHOOKS,
     DOMAIN,
 )
 
@@ -50,13 +57,53 @@ def register_websocket_handlers(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_register_camera)
     websocket_api.async_register_command(hass, websocket_update_camera)
     websocket_api.async_register_command(hass, websocket_remove_camera)
+    websocket_api.async_register_command(hass, websocket_register_webhook)
 
 
 @callback
-def unregister_all_actions(hass: HomeAssistant) -> None:
-    """Remove all actions registered by TypeDaemon connections."""
-    for remove in list(hass.data[DOMAIN][DATA_SERVICES].values()):
-        remove()
+def unregister_all(hass: HomeAssistant) -> None:
+    """Remove all actions and webhooks registered by TypeDaemon connections."""
+    for key in (DATA_SERVICES, DATA_WEBHOOKS):
+        for remove in list(hass.data[DOMAIN][key].values()):
+            remove()
+
+
+def _domain_data(hass: HomeAssistant, key: str) -> dict | None:
+    """One of the integration's registries, or None if it isn't loaded."""
+    return hass.data.get(DOMAIN, {}).get(key)
+
+
+def _require_loaded(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any], key: str
+) -> dict | None:
+    """Like `_domain_data`, but replies with a `not_loaded` error if the integration isn't loaded."""
+    data = _domain_data(hass, key)
+    if data is None:
+        connection.send_error(msg[CONF_ID], "not_loaded", f"{DOMAIN} is not loaded")
+    return data
+
+
+@callback
+def _bind_to_subscription(
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    registry: dict[str, Callable[[], None]],
+    key: str,
+    teardown: Callable[[], None],
+) -> None:
+    """Keep a registration in `registry` until its subscription ends, the connection closes or the integration unloads; then `teardown`. Sends the result."""
+
+    @callback
+    def remove() -> None:
+        # May be called both on integration unload and on connection close
+        if registry.get(key) is not remove:
+            return
+        del registry[key]
+        teardown()
+
+    registry[key] = remove
+    connection.subscriptions[msg[CONF_ID]] = remove
+    connection.send_result(msg[CONF_ID])
 
 
 @websocket_api.require_admin
@@ -75,7 +122,9 @@ def websocket_register_action(
 ) -> None:
     """Register an action and forward calls to this connection until unsubscribed."""
     service = msg[CONF_SERVICE]
-    services: dict = hass.data[DOMAIN][DATA_SERVICES]
+    services = _require_loaded(hass, connection, msg, DATA_SERVICES)
+    if services is None:
+        return
     pending_calls: dict[str, asyncio.Future] = hass.data[DOMAIN][DATA_PENDING_CALLS]
 
     if hass.services.has_service(DOMAIN, service):
@@ -118,10 +167,6 @@ def websocket_register_action(
 
     @callback
     def remove_action() -> None:
-        # May be called both on integration unload and on connection close
-        if services.get(service) is not remove_action:
-            return
-        del services[service]
         hass.services.async_remove(DOMAIN, service)
 
         for call_id in list(own_calls):
@@ -151,11 +196,8 @@ def websocket_register_action(
             CONF_FIELDS: msg[CONF_FIELDS],
         },
     )
-    services[service] = remove_action
-
     _LOGGER.info("Action registered: %s.%s", DOMAIN, service)
-    connection.subscriptions[msg[CONF_ID]] = remove_action
-    connection.send_result(msg[CONF_ID])
+    _bind_to_subscription(connection, msg, services, service, remove_action)
 
 
 @websocket_api.require_admin
@@ -202,7 +244,7 @@ def _camera_config(msg: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cameras(hass: HomeAssistant) -> dict | None:
-    return hass.data.get(DOMAIN, {}).get(DATA_CAMERAS)
+    return _domain_data(hass, DATA_CAMERAS)
 
 
 @websocket_api.require_admin
@@ -221,8 +263,7 @@ def websocket_register_camera(
 
     Re-registering an existing unique_id (e.g. after a reconnect) updates it and moves ownership to the new registration.
     """
-    if _cameras(hass) is None:
-        connection.send_error(msg[CONF_ID], "not_loaded", f"{DOMAIN} is not loaded")
+    if _require_loaded(hass, connection, msg, DATA_CAMERAS) is None:
         return
 
     unique_id = msg[CONF_UNIQUE_ID]
@@ -280,8 +321,81 @@ async def websocket_remove_camera(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Remove a stream camera and its entity registry entry. Succeeds if it doesn't exist."""
-    if _cameras(hass) is None:
-        connection.send_error(msg[CONF_ID], "not_loaded", f"{DOMAIN} is not loaded")
+    if _require_loaded(hass, connection, msg, DATA_CAMERAS) is None:
         return
     await async_remove_camera(hass, msg[CONF_UNIQUE_ID])
     connection.send_result(msg[CONF_ID])
+
+
+WEBHOOK_METHODS = ("GET", "HEAD", "POST", "PUT")
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/webhook/register",
+        vol.Required(CONF_WEBHOOK_ID): cv.string,
+        vol.Optional(CONF_NAME): cv.string,
+        vol.Optional(CONF_ALLOWED_METHODS): vol.All(
+            cv.ensure_list,
+            [vol.All(vol.Upper, vol.In(WEBHOOK_METHODS))],
+            vol.Unique(),
+        ),
+        vol.Optional(CONF_LOCAL_ONLY, default=False): cv.boolean,
+    }
+)
+@callback
+def websocket_register_webhook(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Register an HA webhook and forward its requests to this connection until unsubscribed.
+
+    Each request is sent as an event `{payload, headers, params}`; `payload` is the body parsed as JSON, else the raw text.
+    """
+    webhooks = _require_loaded(hass, connection, msg, DATA_WEBHOOKS)
+    if webhooks is None:
+        return
+
+    webhook_id = msg[CONF_WEBHOOK_ID]
+
+    async def handle_webhook(
+        hass: HomeAssistant, webhook_id: str, request: Request
+    ) -> None:
+        body = await request.text()
+        try:
+            payload = json.loads(body) if body else {}
+        except ValueError:
+            payload = body
+
+        connection.send_message(
+            websocket_api.event_message(
+                msg[CONF_ID],
+                {
+                    "payload": payload,
+                    "headers": dict(request.headers),
+                    "params": dict(request.query),
+                },
+            )
+        )
+
+    try:
+        webhook.async_register(
+            hass,
+            DOMAIN,
+            msg.get(CONF_NAME, webhook_id),
+            webhook_id,
+            handle_webhook,
+            local_only=msg[CONF_LOCAL_ONLY],
+            allowed_methods=msg.get(CONF_ALLOWED_METHODS),
+        )
+    except ValueError as err:
+        connection.send_error(msg[CONF_ID], "already_registered", str(err))
+        return
+
+    @callback
+    def remove_webhook() -> None:
+        webhook.async_unregister(hass, webhook_id)
+        _LOGGER.info("Webhook removed: %s", webhook_id)
+
+    _LOGGER.info("Webhook registered: %s", webhook_id)
+    _bind_to_subscription(connection, msg, webhooks, webhook_id, remove_webhook)
