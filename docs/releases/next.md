@@ -2,6 +2,8 @@
 
 ## Changes
 
+- Schedule strings now accept timezone names with underscores or three parts, such as `"7:00 AM America/Los_Angeles"` or `"7:00 AM America/Argentina/Buenos_Aires"`. Before, they failed to parse.
+
 - Changing the `http` plugin's `port` now takes effect right away: the server listens on the new port and apps keep their routes. Before, it needed a restart.
 
 - An MQTT plugin with `system_topic: false` no longer opens an extra broker connection of its own that it never used.
