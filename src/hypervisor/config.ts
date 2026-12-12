@@ -30,6 +30,8 @@ export interface Configuration {
             app_source?: boolean;
             // app_debounce?: number;
         },
+        /** Default for each app's `script_wait_timeout`: seconds an app's stop waits for `@script({ shutdown: "wait" })` runs. Default 30 */
+        script_wait_timeout?: number;
     },
 
     /**
@@ -118,6 +120,9 @@ export type NormalizedConfiguration = Omit<Configuration, "apps"> & {
     apps: Record<string, AppConfiguration>;
 }
 
+/** Seconds, see `daemon.script_wait_timeout` */
+export const DEFAULT_SCRIPT_WAIT_TIMEOUT = 30;
+
 export const defaultConfig: NormalizedConfiguration = {
     daemon: {
         watch: {
@@ -125,7 +130,8 @@ export const defaultConfig: NormalizedConfiguration = {
             app_configs: true,
             app_source: true,
             // app_debounce: 2000,
-        }
+        },
+        script_wait_timeout: DEFAULT_SCRIPT_WAIT_TIMEOUT,
     },
     logging: {
         application: "info",

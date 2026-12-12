@@ -72,14 +72,20 @@ export function int_callback_or_decorator<F extends (...params: any[]) => any, R
     }) as any
 }
 
-/** A registering function taking `P`: call it with `P`, then use the result as a decorator or call it with a callback (returning `R`) */
+/**
+ * A registering function taking `P`: call it with `P`, then use the result as a decorator or call it with a callback (returning `R`)
+ * @internal
+ */
 export type COD2ReturnSignatureBase<P extends any[], F extends (...params: any[]) => any, R> = {
     (...params: P): {
         (decoratee: F, ctx: DecoratorContext): void
         (callback: F): R
     }
 }
-/** A registering function: use it as a decorator, or call it with a callback (returning `R`) */
+/**
+ * A registering function: use it as a decorator, or call it with a callback (returning `R`)
+ * @internal
+ */
 export type COD2ReturnSignatureDirect<P extends any[], F extends (...params: any[]) => any, R> = {
     // Decorator overload must come first: TS resolves decorator calls against the first applicable overload,
     // and would otherwise check the callback overload's return type (R) against the method (TS1270)
@@ -89,7 +95,10 @@ export type COD2ReturnSignatureDirect<P extends any[], F extends (...params: any
 
 /** @internal */
 export type COD2ReturnSignature<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & (P['length'] extends 0 ? COD2ReturnSignatureDirect<P,F,R> : {})
-/** A registering function: like {@link COD2ReturnSignatureBase}, or used directly as a decorator/with a callback without parameters */
+/**
+ * A registering function: like {@link COD2ReturnSignatureBase}, or used directly as a decorator/with a callback without parameters
+ * @internal
+ */
 export type COD2ReturnSignatureWithDirect<P extends any[], F extends (...params: any[]) => any, R> = COD2ReturnSignatureBase<P,F,R> & COD2ReturnSignatureDirect<P,F,R>
 
 /**

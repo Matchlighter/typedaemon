@@ -120,6 +120,25 @@ describe("resumable transformer: hoisting", () => {
         });
     });
 
+    describe("function declarations (td-eeq)", () => {
+        it("keep their name", async () => {
+            const r = await run(`@resumable async m() { function helper() { return 1 } const v = await Deferred.get("d"); return [helper.name, helper() + v]; }`, [], 1);
+            expect(r).toEqual(["helper", 2]);
+        });
+
+        it("recurse and see reassignments of their binding", async () => {
+            const r = await run(`@resumable async m() {
+                function fact(n) { return n <= 1 ? 1 : n * fact(n - 1) }
+                const first = fact(4);
+                const orig = fact;
+                fact = () => 100;
+                const v = await Deferred.get("d");
+                return [first, orig(3), v];
+            }`, [], 0);
+            expect(r).toEqual([24, 300, 0]);
+        });
+    });
+
     describe("identifiers that are not references (td-1im)", () => {
         it("non-computed object key matching a hoisted var", async () => {
             const r = await run(`@resumable async m() { const type = await Deferred.get("d"); return { type: 1, t: type }; }`, [], "T");
