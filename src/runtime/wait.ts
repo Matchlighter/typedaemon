@@ -30,7 +30,8 @@ export function wait(ms: number): ResumablePromise<any>;
  *
  * Resumable: inside a `@resumable` method, `expr` is saved as its source text and evaluated again after a restart.
  * It may use `this`, the method's parameters and module-level imports, but not other local variables. A `timeout`
- * keeps its original deadline across a restart.
+ * keeps its original deadline across a restart. So does a `for` hold: if the condition is still true when resumed, the
+ * time it held before the restart counts (it is assumed to have held while TypeDaemon was down).
  */
 export function wait(expr: (() => boolean), options?: WaitOptions): ResumablePromise<true>;
 export function wait(a, b?): ResumablePromise<any> {
@@ -67,6 +68,8 @@ interface WaiterState {
     timeout_at?: number;
     /** Resolve with this on timeout instead of rejecting */
     timeout_result?: false;
+    /** When (epoch ms) the condition last became true, while holding `for`; saved so a resumed hold continues */
+    held_since?: number;
 }
 
 class StateWaiter extends ResumablePromise<boolean> {
@@ -84,8 +87,8 @@ class StateWaiter extends ResumablePromise<boolean> {
             type: 'wait',
             resumer: (data) => {
                 // State saved before `timeout_at` has a relative `timeout`, which restarts from now
-                const { expr, timeout_at, timeout_result, ...options } = data;
-                return new StateWaiter(expr, options, { timeout_at, timeout_result });
+                const { expr, timeout_at, timeout_result, held_since, ...options } = data;
+                return new StateWaiter(expr, options, { timeout_at, timeout_result, held_since });
             },
         })
     }
@@ -160,10 +163,12 @@ class StateWaiter extends ResumablePromise<boolean> {
             if (!value) {
                 clearTimeout(hold);
                 hold = null;
+                this.state.held_since = undefined;
             } else if (!forMs) {
                 finish(() => this._resolve(true));
-            } else {
-                hold ??= setTimeout(() => finish(() => this._resolve(true)), forMs);
+            } else if (hold == null) {
+                const held_since = this.state.held_since ??= Date.now();
+                hold = setTimeout(() => finish(() => this._resolve(true)), Math.max(0, held_since + forMs - Date.now()));
             }
         }, { fireImmediately: true });
 
