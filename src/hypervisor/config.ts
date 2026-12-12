@@ -36,8 +36,7 @@ export interface Configuration {
 
     /**
      * TypeDaemon's own location. Used by the schedule helpers when Home Assistant's can't be used
-     * (no `home_assistant` plugin, or `{ timezone: "td" }`/`{ sun: "td" }` passed), and by
-     * `parseTimeOfDay`/`nowIsBetween` to decide which day is "today".
+     * (no `home_assistant` plugin, or `{ timezone: "td" }`/`{ sun: "td" }` passed).
      */
     location?: {
         /** Degrees */

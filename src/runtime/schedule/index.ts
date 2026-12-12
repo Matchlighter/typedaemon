@@ -100,11 +100,7 @@ export interface ScheduleOpts {
  * Times use Home Assistant's timezone and location by default; see {@link ScheduleOpts}.
  */
 export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: Schedule, options?: ScheduleOpts) => {
-    options = {
-        sun: "ha:default",
-        timezone: "ha:default",
-        ...options,
-    }
+    options = withDefaults(options);
 
     if (typeof sched == "string") {
         if (sched.match(/\d+ ?(h|m|s|d|w)/)) {
@@ -139,6 +135,13 @@ export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: S
         return scheduleOnce(sched, func, { expression: sched.toISOString(), kind: 'at', method: callbackName(func) });
     }
 })
+
+/** `options` with the documented defaults filled in (Home Assistant's timezone and location) */
+const withDefaults = (options?: ScheduleOpts): ScheduleOpts => ({
+    ...options,
+    sun: options?.sun ?? "ha:default",
+    timezone: options?.timezone ?? "ha:default",
+});
 
 const isHASource = (token: any): token is `ha:${string}` => typeof token == 'string' && token.startsWith('ha:');
 
@@ -213,9 +216,8 @@ function resolveSunConfig(sun_options: SunOptions): SunConfig {
 /**
  * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-0:30"`) falls at today, as a moment.
  *
- * "Today" is taken in `options.timezone` if given, else in `location.timezone` from the TypeDaemon config, while the
- * time itself is read in the timezone described in {@link ScheduleOpts} (Home Assistant's by default). When those two
- * timezones differ, the result may be on a different day than expected: set them to the same zone.
+ * "Today" is taken in the same timezone the time is read in: one written in `sched`, else the one described in
+ * {@link ScheduleOpts} (Home Assistant's by default).
  */
 export const parseTimeOfDay = (sched: string, options?: ScheduleOpts) => {
     // 16:23:00
@@ -223,8 +225,7 @@ export const parseTimeOfDay = (sched: string, options?: ScheduleOpts) => {
     // 4:23 PM
     // sunset+4:23:00
     const parsed = _parseTDFormatInternal(sched, options);
-    const tz = resolveTimezone({ parsed: null, passed: options?.timezone });
-    return parsed.nextAfter(moment().tz(tz).startOf('day').unix() * 1000);
+    return parsed.nextAfter(nowIn(parsed.tz).startOf('day').valueOf());
 }
 
 /**
@@ -282,9 +283,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
     // */{*}/10 MON,THU 4:23:00 PM -07:00
     // */{*}/10 sunset+4:23:00
 
-    options ??= {};
-    options["sun"] ??= "ha:default";
-    options["timezone"] ??= "ha:default";
+    options = withDefaults(options);
 
     const parser = new ne.Parser(grammar);
     parser.feed(sched.toUpperCase());
@@ -343,6 +342,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
         }
 
         return {
+            tz,
             sunRelative: true,
             nextAfter(date: number) {
                 srel_cron.reset(date);
@@ -391,6 +391,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
         // TODO In Cron, day-of-month w/ day-of-week is OR. Here, AND is wanted. Need to handle that here.
 
         return {
+            tz,
             sunRelative: false,
             nextAfter(date: number) {
                 cron_time.reset(date);
@@ -413,6 +414,9 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
         }
     }
 }
+
+/** The current time in `tz`: an IANA name or a `±HH:MM` offset, as `resolveTimezone` returns */
+const nowIn = (tz: string) => /^[+-]\d{2}:\d{2}$/.test(tz) ? moment().utcOffset(tz) : moment().tz(tz);
 
 const toMoment = (date: cron.CronDate | Date) => {
     if (date instanceof Date) {

@@ -45,7 +45,7 @@ Duration strings like `"5m"` are rejected because they are ambiguous here. Use `
 
 ### Timezone and location
 
-Times and sun positions use Home Assistant's timezone and location by default, or `location` from the TypeDaemon config when there is no `home_assistant` plugin. `parseTimeOfDay` and `nowIsBetween` also use `location.timezone` from the config to decide which day is today. Set `location.timezone`, `latitude` and `longitude` in the config to match Home Assistant so both agree. Most of these functions take `{ timezone, sun }` options to override this per call. If no timezone can be found, TypeDaemon guesses one and logs a warning.
+Times and sun positions use Home Assistant's timezone and location by default, or `location` from the TypeDaemon config when there is no `home_assistant` plugin. `parseTimeOfDay` and `nowIsBetween` decide which day is today in that same timezone. Most of these functions take `{ timezone, sun }` options to override this per call. If no timezone can be found, TypeDaemon guesses one and logs a warning.
 
 ## One-off and repeating timers
 
