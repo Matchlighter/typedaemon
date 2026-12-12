@@ -52,6 +52,7 @@ const isShuttingDown = () => SHUTTING_DOWN_STATES.has(current.application?.state
  * ```
  */
 export function script(options: ScriptOptions) {
+    options = { ...options, shutdown: options.shutdown ?? "wait" };
     // Typed generically over the decorated method so TS accepts it on async methods (TS1270).
     // NB: at runtime a rejected single/queued invocation returns `false`; that can't be expressed
     // while remaining assignable to the original method type.

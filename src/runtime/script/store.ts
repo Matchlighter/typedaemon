@@ -33,10 +33,8 @@ export interface ScriptOptions {
      * What happens to runs when the app stops:
      * - `suspend`: running and queued runs are saved and continue after a restart, like a `@resumable`. Decorator only
      * - `kill`: running and queued runs are cancelled
-     * - `wait`: the app's shutdown waits for running runs to finish; queued runs are cancelled. Runs still going after the
-     *   app's `script_wait_timeout` (default 30s) are cancelled like `kill`. Cancellation is cooperative, as with `restart`
-     * - omitted: nothing is done. Runs are neither cancelled nor saved, and are left to finish on their own; timers they wait on
-     *   (`sleep`, `wait`) are cleared, so a run waiting on one never continues
+     * - `wait` (default): the app's shutdown waits for running runs to finish; queued runs are cancelled. Runs still going
+     *   after the app's `script_wait_timeout` (default 30s) are cancelled like `kill`. Cancellation is cooperative, as with `restart`
      */
     shutdown?: 'suspend' | 'kill' | 'wait';
     // TODO Direct debounce and throttle support?
