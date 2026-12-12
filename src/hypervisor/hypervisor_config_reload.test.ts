@@ -127,3 +127,19 @@ describe('Hypervisor dashboard config', () => {
         }
     });
 });
+
+describe('Hypervisor app config normalization', () => {
+    const daemonCfg = (script_wait_timeout?: number) => ({ daemon: { watch: {}, script_wait_timeout }, logging: {} });
+
+    it('script_wait_timeout defaults from daemon.script_wait_timeout, and an app entry overrides it', async () => {
+        const { h } = setup([]);
+        expect((await h.normalizeAppConfig(daemonCfg(45), 'a', { source: 'apps/a.ts' })).script_wait_timeout).toBe(45);
+        expect((await h.normalizeAppConfig(daemonCfg(45), 'a', { source: 'apps/a.ts', script_wait_timeout: 5 })).script_wait_timeout).toBe(5);
+    });
+
+    it('daemon.script_wait_timeout defaults to 30', async () => {
+        const { h, file } = setup([]);
+        await h.readAndWatchConfig(file);
+        expect(h.currentConfig.daemon.script_wait_timeout).toBe(30);
+    });
+});

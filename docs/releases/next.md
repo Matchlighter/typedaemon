@@ -1,0 +1,17 @@
+# Next release
+
+## Changes
+
+- `@script({ shutdown: "wait" })` no longer holds an app's stop forever. A run still going after `script_wait_timeout` seconds (default 30) is cancelled like `kill`, with a warning in the app's log. Set it per app entry, or for every app with `daemon.script_wait_timeout`. Before this, one hung run left the app stuck in `stopping`, which also blocked hot reload and restarts after a config change.
+
+```ts
+// typedaemon_config.ts
+export default {
+  daemon: { script_wait_timeout: 60 },
+  apps: {
+    slow_shutdown: { source: "apps/slow.ts", script_wait_timeout: 120 },
+  },
+};
+```
+
+- A call to a `kill` or `wait` script while its app is stopping still returns `false`, and now also logs a warning saying the call was dropped.

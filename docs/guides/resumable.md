@@ -110,7 +110,7 @@ export default class Laundry extends Application {
 
 - `mode`: `single` ignores calls while one is running, `restart` cancels the running one, `queued` runs them one after another, `parallel` runs them side by side. `limit` caps how many can be running and queued.
 - `mode_key`: a function of the arguments that splits runs into independent groups, for example one queue per room.
-- `shutdown`: `suspend` saves running and queued runs like a `@resumable`; `kill` cancels them; `wait` holds the app's shutdown until the running one finishes.
+- `shutdown`: `suspend` saves running and queued runs like a `@resumable`; `kill` cancels them; `wait` holds the app's shutdown until the running one finishes, or cancels it after `script_wait_timeout` seconds (default 30, set per app entry or globally under `daemon`). A call to a `kill` or `wait` script while its app is stopping is refused: it returns `false` and logs a warning.
 
 ## Saved state on disk
 

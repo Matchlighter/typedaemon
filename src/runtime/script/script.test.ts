@@ -186,7 +186,7 @@ describe("@script shutdown: 'wait' once shutting down", () => {
     let app: any;
 
     beforeEach(async () => {
-        app = { operating_directory: tmp.dir, scripts: { define: () => { }, attach: () => { }, detach: () => { } }, cleanups: new LifecycleHelper(), state: "started" };
+        app = { operating_directory: tmp.dir, scripts: { define: () => { }, attach: () => { }, detach: () => { } }, cleanups: new LifecycleHelper(), state: "started", logMessage: () => { } };
         (current as any).application = app;
         await h.boot();
     });

@@ -10,7 +10,9 @@ export interface ScriptOptions {
     /**
      * What a call does while earlier runs are running, like a Home Assistant script's `mode`:
      * - `single`: a call while one runs is ignored
-     * - `restart`: a call cancels the oldest runs to stay within `limit` (by default, the running one) and starts
+     * - `restart`: a call cancels the oldest runs to stay within `limit` (by default, the running one) and starts.
+     *   The new run starts without waiting for the cancelled ones: cancellation is cooperative (it lands at the run's next
+     *   `await`), so a run that catches the cancellation error keeps going alongside the new one
      * - `queued`: a call waits for earlier runs to finish
      * - `parallel`: a call runs alongside earlier runs
      *
@@ -31,7 +33,8 @@ export interface ScriptOptions {
      * What happens to runs when the app stops:
      * - `suspend`: running and queued runs are saved and continue after a restart, like a `@resumable`. Decorator only
      * - `kill`: running and queued runs are cancelled
-     * - `wait`: the app's shutdown waits (with no time limit) for running runs to finish; queued runs are cancelled
+     * - `wait`: the app's shutdown waits for running runs to finish; queued runs are cancelled. Runs still going after the
+     *   app's `script_wait_timeout` (default 30s) are cancelled like `kill`. Cancellation is cooperative, as with `restart`
      * - omitted: nothing is done. Runs are neither cancelled nor saved, and are left to finish on their own; timers they wait on
      *   (`sleep`, `wait`) are cleared, so a run waiting on one never continues
      */

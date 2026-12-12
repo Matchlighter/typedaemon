@@ -2,7 +2,9 @@ import { randomUUID } from "crypto";
 
 import { ControlledPromise } from "@matchlighter/common_library/promises";
 
+import { timeoutPromise } from "../../common/util";
 import type { AppLifecycle } from "../../hypervisor/application_instance";
+import { DEFAULT_SCRIPT_WAIT_TIMEOUT } from "../../hypervisor/config";
 import { current } from "../../hypervisor/current";
 import { notePluginAnnotation } from "../../plugins/base";
 import { Executor } from "../regen_executor";
@@ -12,17 +14,25 @@ import { ICancellablePromise, PromiseCancelled } from "../resumable/resumable_pr
 import { hookScriptCallback, ResumableScriptStoreManager } from "./resumable";
 import { ScriptOptions, ScriptStateStore } from "./store";
 
-type ShutdownCleanerFactory = (executor: Executor<any>, store: ScriptStateStore, complete: PromiseLike<any>) => () => Promise<void>;
+type ShutdownCleanerFactory = (sid: string, executor: Executor<any>, store: ScriptStateStore, complete: PromiseLike<any>) => () => Promise<void>;
 
 /** Per-`shutdown` mode cleaner, registered on the app for each non-resumable run */
 const SHUTDOWN_CLEANERS: Partial<Record<ScriptOptions["shutdown"], ShutdownCleanerFactory>> = {
-    kill: (executor) => async () => {
+    kill: (_sid, executor) => async () => {
         executor.cancel(new Error("Script killed due to application shutdown"));
     },
-    // Hold shutdown until the run completes (no timeout). Queued runs are cancelled rather than started.
-    wait: (_executor, store, complete) => async () => {
+    // Hold shutdown until the run completes, up to the app's `script_wait_timeout`, then cancel it like `kill` (without
+    // waiting: cancellation is cooperative). Queued runs are cancelled rather than started.
+    wait: (sid, executor, store, complete) => async () => {
         store.cancelPending(new PromiseCancelled("Script cancelled due to application shutdown"));
-        await complete.then(() => { }, () => { });
+
+        const app = current.application;
+        const seconds = app.options?.script_wait_timeout ?? DEFAULT_SCRIPT_WAIT_TIMEOUT;
+        const timedOut = await timeoutPromise(seconds * 1000, Promise.resolve(complete).then(() => false, () => false), () => true);
+        if (timedOut) {
+            app.logMessage("warn", `Script '${sid}' still running ${seconds}s after the app began stopping (script_wait_timeout). Cancelling it`);
+            executor.cancel(new Error(`Script killed: still running ${seconds}s after application shutdown began`));
+        }
     },
 };
 
@@ -89,7 +99,10 @@ export function script(options: ScriptOptions) {
             const store = lookupStore(ukey);
 
             // Don't start work that shutdown handling would miss
-            if (SHUTDOWN_CLEANERS[options.shutdown] && isShuttingDown()) return false;
+            if (SHUTDOWN_CLEANERS[options.shutdown] && isShuttingDown()) {
+                current.application.logMessage("warn", `Script '${sid}' (shutdown: '${options.shutdown}') was called while the app is stopping. The call was dropped`);
+                return false;
+            }
 
             if (store.configuration.mode == "restart") {
                 store.makeRoom(new PromiseCancelled("The Script has been called again, aborting this previous run."));
@@ -128,7 +141,7 @@ export function script(options: ScriptOptions) {
                     }
                 };
 
-                const script_cleaner = SHUTDOWN_CLEANERS[options.shutdown]?.(executor, store, complete_promise);
+                const script_cleaner = SHUTDOWN_CLEANERS[options.shutdown]?.(sid, executor, store, complete_promise);
                 if (script_cleaner) {
                     const cleanups = current.application.cleanups.unorderedGroup(`script:${options.shutdown}`);
                     cleanups.push(script_cleaner);
