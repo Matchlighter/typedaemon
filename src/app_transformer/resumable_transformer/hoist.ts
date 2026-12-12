@@ -112,7 +112,9 @@ export function hoist(funPath: NodePath<Function>, contextId) {
           "=",
           assignId,
           t.functionExpression(
-            path.scope.generateUidIdentifierBasedOnNode(node),
+            // Keep the declared name: `f.name` stays "f". Uses of `f` inside still reach the hoisted binding, not
+            // this expression's own name, since hoisted refs are rewritten by node (see resolveHoistedRefs)
+            t.identifier(node.id.name),
             node.params,
             node.body,
             node.generator,

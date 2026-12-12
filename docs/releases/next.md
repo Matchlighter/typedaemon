@@ -2,6 +2,8 @@
 
 ## Changes
 
+- Function declarations inside a `@resumable` method keep their `name` (it used to come out as `_name`).
+
 - `wait(expr, { for })` inside a `@resumable` now keeps its progress across a restart: if the condition is still true when resumed, the time it already held counts. Before, the hold started over.
 
 - `light` entities accept `color_temp_kelvin`, `min_kelvin` and `max_kelvin`. With `color_temp_kelvin: true`, `color_temp` is in Kelvin in commands and state.
