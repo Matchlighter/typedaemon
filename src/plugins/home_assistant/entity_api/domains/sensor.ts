@@ -1,5 +1,6 @@
 
-import { RawStatePayload } from "..";
+import { action, observable } from "mobx";
+
 import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
 
 type SensorDeviceClass = string;
@@ -40,6 +41,12 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
 
     static { this._defaultAutocleaner(); }
 
+    /**
+     * Start of the current meter cycle, published as HA's `last_reset` (`state_class: "total"` only).
+     * Unset: HA keeps the `last_reset` it already has. Set it with {@link updateWithReset}.
+     */
+    @observable accessor last_reset: Date | undefined;
+
     protected discovery_data() {
         const dd = super.discovery_data();
         const non_numeric = NON_NUMERIC_DEVICE_CLASSES.includes(this.options?.device_class);
@@ -62,8 +69,15 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
         return dd;
     }
 
-    protected _publishState(state: RawStatePayload<number | string | Date | null>) {
-        // TODO last_reset
-        return super._publishState({ ...state, last_reset: null })
+    /** Set the value and start a new meter cycle at `at` (`state_class: "total"` sensors), in one state update */
+    @action
+    updateWithReset(value: number, at = new Date()) {
+        this.state = value;
+        this.last_reset = at;
+    }
+
+    protected getStateFields() {
+        // Read by last_reset_value_template; null falls back to HA's current last_reset
+        return { last_reset: this.last_reset?.toISOString() ?? null };
     }
 }
