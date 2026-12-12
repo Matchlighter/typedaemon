@@ -315,6 +315,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         this.reject(reason);
     }
 
+    /** @internal */
     protected cancel(reason: any = new PromiseCancelled()) {
         if (!this.isCancellable()) {
             throw new Error("Cannot cancel a ResumablePromise that is not cancellable");
@@ -346,26 +347,31 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
     /** @internal */
     get promise_value() { return this._promise_result }
 
+    /** @internal */
     protected resolve(arg: T) {
         this._promise_state = "accepted";
         this._promise_result = arg;
         return this._resolve(arg);
     }
 
+    /** @internal */
     protected reject(reason: any) {
         this._promise_state = "rejected";
         this._promise_result = reason;
         return this._reject(reason);
     }
 
+    /** @internal */
     protected awaited_by() {
         return this.resumable_awaiters;
     }
 
+    /** @internal */
     protected awaiting_for(): Iterable<PromiseLike<any>> {
         return [];
     }
 
+    /** @internal */
     protected can_suspend() {
         return true;
     }
@@ -387,7 +393,10 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         if (!this.can_suspend()) return this.cannot_suspend_reason();
     }
 
-    /** Why `can_suspend()` says no */
+    /**
+     * Why `can_suspend()` says no
+     * @internal
+     */
     protected cannot_suspend_reason() {
         return "it can't be suspended";
     }
@@ -399,6 +408,7 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
     /** @internal */
     get suspended() { return this._suspended }
 
+    /** @internal */
     protected full_tree(history?: Set<PromiseLike<any>>) {
         history ||= new Set();
         if (history.has(this)) return;
@@ -423,7 +433,9 @@ export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
         return history;
     }
 
+    /** @internal */
     protected do_suspend() { }
+    /** @internal */
     protected do_unsuspend() { }
 
     private _force_suspended = false;

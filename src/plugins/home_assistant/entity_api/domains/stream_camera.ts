@@ -27,6 +27,7 @@ export class TDStreamCamera extends EntityClass<string | undefined, {}, StreamCa
 
     static { this._defaultAutocleaner(); }
 
+    /** @internal */
     protected get ws() {
         return this._bound_store.plugin._ha_api;
     }
