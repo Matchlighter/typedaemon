@@ -46,7 +46,9 @@ cd docs && yarn install --frozen-lockfile && yarn build
 
 Name branches `feat/...`, `fix/...` or `docs/...`. Changes are merged with a merge commit, and `script/release_notes.ts` groups the release notes by the branch prefix: `feat/` under Features, `fix/` under Fixes, `docs/` under Documentation, anything else under Other.
 
-Major and minor releases can have hand-written notes in `docs/releases/<version>.md`; see `.claude/skills/release-notes/SKILL.md` for the format. You don't need to write these in a PR.
+Describe user-facing changes under a `## Release notes` heading in the MR/PR description (the templates include it). The section ends at the next heading of the same level. The merge commit carries the description (GitLab's merge commit template includes it; GitHub uses the PR title and description), and `script/release_notes.ts` collects these sections under "Changes", above the generated list. Edit the description before merging: after the merge it's fixed in history.
+
+Major and minor releases can also have hand-written notes in `docs/releases/<version>.md`, printed above everything else; see `.claude/skills/release-notes/SKILL.md` for the format.
 
 ## License
 

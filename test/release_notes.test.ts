@@ -1,16 +1,20 @@
 import {
   assertNotesPresent,
   Change,
+  collectReleaseNotes,
   composeNotes,
+  extractReleaseNotes,
   groupChanges,
   parseMergeSubject,
   renderNotes,
+  renderReleaseNotes,
   requiresHandWrittenNotes,
   sectionForBranch,
 } from "../script/release_notes";
 
 const merge = (subject: string, ...children: string[]): Change => ({ subject, isMerge: true, children });
 const direct = (subject: string): Change => ({ subject, isMerge: false, children: [] });
+const withBody = (change: Change, body: string): Change => ({ ...change, body });
 
 describe("parseMergeSubject", () => {
   it("parses GitLab merges", () => {
@@ -91,7 +95,62 @@ describe("assertNotesPresent", () => {
   });
 });
 
+describe("extractReleaseNotes", () => {
+  it("returns the Release notes section, up to the next heading of the same level", () => {
+    const body = [
+      "Title", "", "## Summary", "", "Stuff", "",
+      "## Release notes", "", "- Added x.", "", "### Detail", "", "More.", "",
+      "## Evidence", "", "Tests",
+    ].join("\n");
+    expect(extractReleaseNotes(body)).toBe("- Added x.\n\n### Detail\n\nMore.");
+  });
+
+  it("runs to the end when it is the last section, and matches any heading level and case", () => {
+    expect(extractReleaseNotes("Title\n\n### release Notes\n\n- y\n")).toBe("- y");
+  });
+
+  it("ends at a higher-level heading", () => {
+    expect(extractReleaseNotes("### Release notes\n- y\n## Other\n- z")).toBe("- y");
+  });
+
+  it("ignores headings inside fenced code", () => {
+    const body = ["## Release notes", "- y", "```sh", "# not a heading", "```", "## Evidence"].join("\n");
+    expect(extractReleaseNotes(body)).toBe("- y\n```sh\n# not a heading\n```");
+  });
+
+  it("strips HTML comments, and returns undefined when nothing is left", () => {
+    expect(extractReleaseNotes("## Release notes\n<!-- what users see -->\n- y")).toBe("- y");
+    expect(extractReleaseNotes("## Release notes\n<!--\n  none\n-->\n\n## Evidence")).toBeUndefined();
+  });
+
+  it("returns undefined without the section", () => {
+    expect(extractReleaseNotes("Title\n\n## Summary\n- y")).toBeUndefined();
+    expect(extractReleaseNotes("")).toBeUndefined();
+  });
+});
+
+describe("collectReleaseNotes / renderReleaseNotes", () => {
+  it("collects notes from merge and direct commit bodies, oldest first", () => {
+    const notes = collectReleaseNotes([
+      withBody(merge("Merge branch 'feat/x' into 'master'", "Add x"), "Add x\n\n## Release notes\n\n- X."),
+      merge("Merge branch 'fix/y' into 'master'", "Fix y"),
+      withBody(direct("Tweak"), "Tweak\n\n## Release notes\n- Tweaked."),
+    ]);
+    expect(notes).toEqual(["- X.", "- Tweaked."]);
+    expect(renderReleaseNotes(notes)).toBe("## Changes\n\n- X.\n\n- Tweaked.");
+  });
+
+  it("renders no notes as empty string", () => {
+    expect(renderReleaseNotes([])).toBe("");
+  });
+});
+
 describe("composeNotes", () => {
+  it("joins hand-written notes, collected notes and the generated list, skipping empty parts", () => {
+    expect(composeNotes("# 0.9\n", "## Changes\n\n- X.", "### Fixes\n\n- x")).toBe("# 0.9\n\n## Changes\n\n- X.\n\n### Fixes\n\n- x");
+    expect(composeNotes(undefined, "", "### Fixes\n\n- x")).toBe("### Fixes\n\n- x");
+  });
+
   it("prepends hand-written notes above the generated list", () => {
     expect(composeNotes("# 0.8\n\nHi\n", "### Fixes\n\n- x")).toBe("# 0.8\n\nHi\n\n### Fixes\n\n- x");
   });
