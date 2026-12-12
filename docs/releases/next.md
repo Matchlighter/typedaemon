@@ -2,6 +2,10 @@
 
 ## Changes
 
+- `light` entities accept `color_temp_kelvin`, `min_kelvin` and `max_kelvin`. With `color_temp_kelvin: true`, `color_temp` is in Kelvin in commands and state.
+
+- A `light`'s published brightness is clamped to `0..brightness_scale` (default 255).
+
 - Schedule strings now accept timezone names with underscores or three parts, such as `"7:00 AM America/Los_Angeles"` or `"7:00 AM America/Argentina/Buenos_Aires"`. Before, they failed to parse.
 
 - Changing the `http` plugin's `port` now takes effect right away: the server listens on the new port and apps keep their routes. Before, it needed a restart.
