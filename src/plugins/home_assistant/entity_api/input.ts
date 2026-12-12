@@ -129,6 +129,7 @@ class InputEntity<T> extends TDEntity<T> {
         this.plugin.callService(service, service_params).catch(console.error)
     }
 
+    /** @internal */
     protected get plugin() { return this._bound_store.plugin }
 
     protected _unlink() { }
@@ -156,6 +157,7 @@ class InputEntity<T> extends TDEntity<T> {
         );
     }
 
+    /** @internal */
     protected async ensureExists(pl: HomeAssistantPlugin) {
         const entity_id = this.uuid;
         const domain = this.domain;
