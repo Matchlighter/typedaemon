@@ -158,6 +158,18 @@ describe('MQTT plugin and API (broker faked)', () => {
             expect(c.publish).not.toHaveBeenCalledWith(expect.stringContaining('status'), 'online', expect.anything());
         });
 
+        it('opens no plugin connection when the system topic is off, even on a config update', async () => {
+            await boot({ system_topic: false });
+            expect(FakeClient.all.filter(c => c.options.clientId.endsWith('|PLUGIN'))).toHaveLength(0);
+            plugin.configuration_updated({ type: 'mqtt', url: 'mqtt://broker' } as any, {} as any);
+            expect(FakeClient.all.filter(c => c.options.clientId.endsWith('|PLUGIN'))).toHaveLength(0);
+        });
+
+        it('opens the plugin connection at start when the system topic is on', async () => {
+            await boot({ system_topic: 'sys' });
+            expect(FakeClient.all.filter(c => c.options.clientId.endsWith('|PLUGIN'))).toHaveLength(1);
+        });
+
         it('passes the configured broker details to the client', async () => {
             await boot({ username: 'u', password: 'p' });
             asApp(() => plugin.api.publish('a', '1'));
