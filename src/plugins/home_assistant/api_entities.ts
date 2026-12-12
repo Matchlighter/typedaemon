@@ -3,7 +3,6 @@ import { entityStateKey } from "./storage_keys";
 import { action, computed, observable } from "mobx";
 
 import { ClassAccessorDecorator, ClassGetterDecorator, ClassMethodDecorator } from "@matchlighter/common_library/decorators/20223fills";
-import { optional_config_decorator } from "@matchlighter/common_library/decorators/utils";
 
 import { funcOrNew } from "../../common/alternative_calls";
 import { chainedDecorators, dec_once } from "../../common/decorators";
@@ -416,19 +415,9 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         button: funcOrNew(_inputButtonDecorator, InputButton),
     }
 
-    const entity = optional_config_decorator([{}], (options: EntityRegistrationOptions) => (target, context: ClassFieldDecoratorContext) => {
-        notePluginAnnotation(context, async (self) => {
-            const ent = self[context.name];
-            if (ent) await registerEntity(ent)
-        })
-    })
-
     return {
         entities,
         input,
-
-        /** Field decorator to automatically register the Entity after `initialize` */
-        entity,
 
         _entity_store,
         registerEntity,
