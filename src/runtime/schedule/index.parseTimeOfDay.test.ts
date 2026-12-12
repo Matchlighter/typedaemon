@@ -156,6 +156,12 @@ describe("parseTimeOfDay", () => {
       expect(localResult.minute()).toBe(23);
     });
 
+    it.each(["America/Los_Angeles", "America/Argentina/Buenos_Aires"])("should handle a timezone with '_' or three parts in the time string (%s)", (tz) => {
+      const localResult = parseTimeOfDay(`4:23:00 PM ${tz}`, {}).tz(tz);
+      expect(localResult.hour()).toBe(16);
+      expect(localResult.minute()).toBe(23);
+    });
+
     it("should handle UTC offset in the time string", () => {
       const result = parseTimeOfDay("4:23:00 PM -07:00", {});
       expect(result).toBeInstanceOf(moment);
