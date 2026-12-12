@@ -28,6 +28,8 @@ import { HyperWrapper } from '../../hypervisor/managed_apps';
 import { sharedListener } from '../../common/shared_listener';
 import { ResumablePromise } from "../../runtime/resumable";
 import { CancellableResumablePromise, SerializeContext } from '../../runtime/resumable/resumable_promise';
+import { defineReferenceType } from '../../runtime/resumable/references';
+import { current } from '../../hypervisor/current';
 import { startHeartbeat } from './heartbeat';
 import { internal_sleep } from '../../util';
 import { Plugin, get_plugin, handle_client_error, type PluginConnectionState } from '../base';
@@ -430,3 +432,30 @@ class EventAwaiter extends CancellableResumablePromise<any> {
         }
     }
 }
+
+/** A model from an HA plugin's store (`ha.states[...]`, `ha.devices[...]`, ...), saved in a resumable by reference */
+interface HaModelReference {
+    plugin: string;
+    type: string;
+    id: string;
+}
+
+// A resumable holding eg `ha.states["light.kitchen"]` gets the live entity back when it resumes, not a stale copy
+defineReferenceType<HaModelReference>("ha", {
+    identify(value) {
+        for (const pl of current.hypervisor?.listPlugins() ?? []) {
+            const store = (pl.instance as HomeAssistantPlugin)?._synced_store;
+            if (!store) continue;
+            const found = store.identify(value);
+            if (found) return { plugin: pl.id, ...found };
+        }
+        return undefined;
+    },
+    resolve({ plugin, type, id }) {
+        const store = (current.hypervisor?.getPlugin(plugin)?.instance as HomeAssistantPlugin)?._synced_store;
+        if (!store) throw new Error(`Can't resume a reference to HA ${type} '${id}': Home Assistant plugin '${plugin}' isn't running`);
+        const model = store.get(type as any, id) as object;
+        if (!model) throw new Error(`Can't resume a reference to HA ${type} '${id}' (plugin '${plugin}'): it no longer exists, or isn't loaded yet`);
+        return model;
+    },
+});

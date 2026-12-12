@@ -4,6 +4,7 @@ import { InvertedWeakMap } from "@matchlighter/common_library/data/inverted_weak
 import { AsyncLocalStorage } from "async_hooks";
 import { Executor } from "../regen_executor";
 import { decodeGraph, encodeGraph, findUnencodable, type EncodedGraph, type GraphExternals } from "../../common/graph_json";
+import { resolveReference, saveReference } from "./references";
 import { CancellableResumablePromise, ResumablePromise, SerializeContext, type ResumableDescription } from "./resumable_promise";
 
 const RESUMABLE_CONTEXT_ID = Symbol("resumable_serialized_id");
@@ -33,12 +34,26 @@ interface ExecutionFrame {
 
 const isResumablePromise = (v: object) => v instanceof ResumablePromise;
 
+/** Frame objects saved out-of-band: ResumablePromises (as a dependency index) and registered references (see `references.ts`) */
+const isFrameExternal = (v: object) => isResumablePromise(v) || saveReference(v) !== undefined;
+const frameExternals = (context: SerializeContext): GraphExternals => ({
+    is: isFrameExternal,
+    encode: (v) => isResumablePromise(v) ? context.ref(v as ResumablePromise) : saveReference(v),
+});
+
 /**
  * The persisted frame of a `@resumable`, including from data written before frames were a single graph.
- * `requireDependency` gives the dependency (by its index) that a ResumablePromise of the frame was persisted as.
+ * `requireDependency` gives the dependency (by its index) that a ResumablePromise of the frame was persisted as;
+ * registered references (see `references.ts`) are looked up again.
  */
 export function decodeResumableFrame(data: any, requireDependency?: (index: number) => any): ExecutionFrame {
-    if (data.frame) return decodeGraph(data.frame as EncodedGraph, requireDependency);
+    if (data.frame) {
+        return decodeGraph(data.frame as EncodedGraph, (token) => {
+            if (typeof token != "number") return resolveReference(token);
+            if (!requireDependency) throw new Error("Frame has promise dependencies, but no way to resolve them was given");
+            return requireDependency(token);
+        });
+    }
     // Legacy: each part was serialized independently (plain JSON)
     return {
         parameters: data.scope.parameters,
@@ -208,7 +223,7 @@ export class ResumableMethod<T> extends CancellableResumablePromise<T> {
             restarts: this.restarts,
             script: this.is_script,
 
-            frame: encodeGraph(this.frame(), { is: isResumablePromise, encode: (p) => context.ref(p as ResumablePromise) } satisfies GraphExternals),
+            frame: encodeGraph(this.frame(), frameExternals(context)),
             actionType: exc.actionType,
 
             marked_locations: exc.options.marked_locs,
@@ -236,7 +251,7 @@ export class ResumableMethod<T> extends CancellableResumablePromise<T> {
 
     /** The first part of the frame (eg. `state.fn`) that can't be persisted, as a message */
     private unpersistable() {
-        const bad = findUnencodable(this.frame(), undefined, isResumablePromise);
+        const bad = findUnencodable(this.frame(), undefined, isFrameExternal);
         return bad && `${bad.path} is ${bad.what}, which can't be persisted`;
     }
 
@@ -303,7 +318,8 @@ export class ResumableMethod<T> extends CancellableResumablePromise<T> {
  * Calling it returns a {@link ResumablePromise}.
  *
  * NB: All variables must be JSON serializable (Errors are kept as their name, message and stack; ResumablePromises, eg. a
- * `sleep()` not awaited yet, are persisted with the method). One that holds anything else
+ * `sleep()` not awaited yet, are persisted with the method; Home Assistant store objects, eg. `ha.states[id]`, are saved
+ * as references and resolved to the live object). Getters are saved as their current values. One that holds anything else
  * (eg. a function) at shutdown is given up on: it will not resume (it is listed as failed until discarded), and the shutdown
  * reports why (see `ResumableStore.save`).
  */
