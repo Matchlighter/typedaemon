@@ -2,7 +2,7 @@
 // Limit the packages we include in the dev environment
 export const dev_types = [
     "@matchlighter/common_library",
-    "@matchlighter/ha-mobx-store",
+    "ha-mobx-store",
     "express",
     "home-assistant-js-websocket",
     "mobx",
