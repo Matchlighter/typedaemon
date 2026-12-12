@@ -231,13 +231,14 @@ export class MqttPlugin extends Plugin<MQTTPluginConfig> {
             this.establishOwnConnection();
         }
 
+        // `_ownConnection`, not the lazy `ownConnection` getter: these must not open a connection that wasn't needed
         this.addCleanup(() => {
-            return this.ownConnection?.shutdown();
+            return this._ownConnection?.shutdown();
         })
 
-        if (this.ownConnection) {
+        if (this._ownConnection) {
             await new Promise((resolve, reject) => {
-                this.ownConnection.once("connect", () => resolve(undefined));
+                this._ownConnection.once("connect", () => resolve(undefined));
             })
         }
     }
@@ -249,7 +250,7 @@ export class MqttPlugin extends Plugin<MQTTPluginConfig> {
     }
 
     configuration_updated(new_config: MQTTPluginConfig, old_config: MQTTPluginConfig) {
-        for (let conn of [this.ownConnection, ...this.applicationConnections.values()]) {
+        for (let conn of [this._ownConnection, ...this.applicationConnections.values()].filter(Boolean)) {
             Object.assign(conn.options, this.resolveConnectionConfig(new_config));
             conn.reconnect();
         }

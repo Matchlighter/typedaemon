@@ -46,15 +46,15 @@ export type AppProxy<T> = {
  * The target is looked up on each use, so it may be stopped, restarted or not yet started.
  */
 export class ApplicationReference<A> {
-    /** @param uuid The target app's id (its key in `apps`) */
-    constructor(readonly uuid: string) {
+    /** @param id The target app's id (its key in `apps`) */
+    constructor(readonly id: string) {
         this._hv = current.hypervisor;
     }
 
     private _hv: Hypervisor;
 
     private get _current() {
-        return this._hv.getApplication(this.uuid);
+        return this._hv.getApplication(this.id);
     }
 
     /**
@@ -62,7 +62,7 @@ export class ApplicationReference<A> {
      * (see {@link CrosscallConfig.pending_timeout}). Inside a `@resumable` method, awaiting the result survives restarts.
      */
     callMethod<M extends ConditionalKeys<A, (...args: any[]) => any>>(method: M, parameters: Parameters<AsFunc<A[M]>>, options?: CrosscallConfig): PromiseLike<ReturnType<AsFunc<A[M]>>> {
-        return this._hv.crossCallStore.makeCrossAppCall(current.application, this.uuid, method as string, parameters, options);
+        return this._hv.crossCallStore.makeCrossAppCall(current.application, this.id, method as string, parameters, options);
     }
 
     /**
@@ -70,7 +70,7 @@ export class ApplicationReference<A> {
      * the property changes and when the app starts or stops.
      */
     readProperty<P extends keyof A>(property: P, options?: CrossqueryConfig): A[P] {
-        return this._hv.crossCallStore.crossQueryProperty(current.application, this.uuid, property as string, options);
+        return this._hv.crossCallStore.crossQueryProperty(current.application, this.id, property as string, options);
     }
 
     private _proxy;
@@ -86,7 +86,7 @@ export class ApplicationReference<A> {
         const self = this;
 
         const assertPresent = (app: ApplicationInstance) => {
-            if (!app) throw new Error(`No application ${this.uuid}!`);
+            if (!app) throw new Error(`No application ${this.id}!`);
         }
 
         return new Proxy({}, {

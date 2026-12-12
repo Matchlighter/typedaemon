@@ -3,3 +3,25 @@
 ## Changes
 
 - Changing the `http` plugin's `port` now takes effect right away: the server listens on the new port and apps keep their routes. Before, it needed a restart.
+
+- An MQTT plugin with `system_topic: false` no longer opens an extra broker connection of its own that it never used.
+
+- `ApplicationReference.uuid` (from `get_app(id)`) is renamed to `id`. It always held the app's id, its key in `apps`, not the app's configured `uuid`.
+
+- If an app is still starting 30 seconds after TypeDaemon began starting apps, a warning names it. Boot itself still does not wait for apps.
+
+- `@script({ shutdown: "wait" })` no longer holds an app's stop forever. A run still going after `script_wait_timeout` seconds (default 30) is cancelled like `kill`, with a warning in the app's log. Set it per app entry, or for every app with `daemon.script_wait_timeout`. Before this, one hung run left the app stuck in `stopping`, which also blocked hot reload and restarts after a config change.
+
+```ts
+// typedaemon_config.ts
+export default {
+  daemon: { script_wait_timeout: 60 },
+  apps: {
+    slow_shutdown: { source: "apps/slow.ts", script_wait_timeout: 120 },
+  },
+};
+```
+
+- `@script` now defaults to `shutdown: "wait"`. Before, a script without `shutdown` was abandoned when its app stopped: its runs were neither cancelled nor saved, and a run waiting on `sleep` or `wait` never continued. Set `shutdown: "kill"` to keep a fast stop.
+
+- A call to a `kill` or `wait` script while its app is stopping still returns `false`, and now also logs a warning saying the call was dropped.
