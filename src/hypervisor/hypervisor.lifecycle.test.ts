@@ -20,6 +20,23 @@ describe('Hypervisor with real apps', () => {
         await t.inState('a', 'started');
     });
 
+    it('start() does not wait for a slow app, and warns about it after 30s', async () => {
+        t.writeApp('a', `export default class A { async initialize() { await new Promise(() => { }) } }`);
+        vi.useFakeTimers({ toFake: ['setTimeout'] });
+        try {
+            const warn = vi.spyOn(t.hv, 'logMessage');
+            await t.hv.start();
+            await t.inState('a', 'starting');
+            vi.advanceTimersByTime(29_999);
+            expect(warn).not.toHaveBeenCalledWith('warn', expect.stringContaining('still starting'));
+            vi.advanceTimersByTime(1);
+            expect(warn).toHaveBeenCalledWith('warn', 'Apps still starting after 30s: a');
+        } finally {
+            vi.useRealTimers();
+        }
+        t.hv.shutdown = async () => { }; // the hung app would hold shutdown
+    });
+
     it('start() rejects when boot fails', async () => {
         require('fs').writeFileSync(require('path').join(t.wd, 'typedaemon_config.json'), '{ not json');
         await expect(t.hv.start()).rejects.toThrow();
