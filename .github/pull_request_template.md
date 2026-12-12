@@ -2,6 +2,14 @@
 
 <!-- What does this change, and why? Link the issue if there is one. -->
 
+## Release notes
+
+<!--
+What users of TypeDaemon will notice, as markdown bullets. Collected from the merge commit into the release notes
+by script/release_notes.ts. Leave it empty if nothing is user-facing; this comment is ignored.
+Keep this section before the next "##" heading: it ends there.
+-->
+
 ## Checks
 
 - [ ] `yarn tsc --noEmit`, `yarn test:types` and `yarn test` pass

@@ -2,12 +2,17 @@
 /**
  * Generates release notes (Markdown) from git history, grouped by merge branch.
  *
+ * User-facing notes come from a `## Release notes` section in each mainline commit's body: a merge commit carries its
+ * MR/PR description (GitLab's merge commit template includes `%{description}`; GitHub's merge message is the PR body).
+ * They're printed under `## Changes`, above the generated list.
+ *
  *   ts-node --transpile-only script/release_notes.ts [--from <ref>] [--to <ref>] [--version <x.y.z>] [--check]
  *
  * With no `--from`, the whole history up to `--to` (default HEAD) is used.
- * With `--version`, the hand-written `docs/releases/<version>.md` (if present) is prepended above the generated list.
+ * With `--version`, the hand-written `docs/releases/<version>.md` (if present) is prepended above both.
  * With `--check` (needs `--version`), prints nothing and exits 1 when a major (X.0.0) release has no such file.
- * The pure logic (`parseMergeSubject`, `groupChanges`, `renderNotes`, `composeNotes`, `requiresHandWrittenNotes`)
+ * The pure logic (`parseMergeSubject`, `groupChanges`, `renderNotes`, `extractReleaseNotes`, `collectReleaseNotes`,
+ * `renderReleaseNotes`, `composeNotes`, `requiresHandWrittenNotes`)
  * is exported for tests; `generateReleaseNotes` glues it to git.
  */
 import { execFileSync } from "child_process";
@@ -20,6 +25,8 @@ export interface Change {
   isMerge: boolean;
   /** Subjects of the non-merge commits brought in by a merge. Empty for direct commits. */
   children: string[];
+  /** Body of the first-parent commit (the message after the subject). */
+  body?: string;
 }
 
 export type SectionTitle = "Features" | "Fixes" | "Documentation" | "Other";
@@ -102,21 +109,60 @@ export function renderNotes(sections: Sections): string {
     .join("\n\n");
 }
 
+const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const FENCE = /^\s*(```|~~~)/;
+
+/**
+ * The `Release notes` section (any heading level, any case) of a commit body: everything up to the next heading of the
+ * same or a higher level, outside fenced code. HTML comments are dropped. Undefined if absent or empty.
+ */
+export function extractReleaseNotes(body: string): string | undefined {
+  let level = 0;
+  let inFence = false;
+  const out: string[] = [];
+  for (const line of body.split("\n")) {
+    if (FENCE.test(line)) inFence = !inFence;
+    const heading = !inFence && !FENCE.test(line) && line.match(HEADING);
+    if (!level) {
+      if (heading && /^release notes$/i.test(heading[2])) level = heading[1].length;
+      continue;
+    }
+    if (heading && heading[1].length <= level) break;
+    out.push(line);
+  }
+  const notes = out.join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
+  return notes || undefined;
+}
+
+/** Release notes of each change that has some, oldest first. */
+export function collectReleaseNotes(changes: Change[]): string[] {
+  return changes.map((c) => extractReleaseNotes(c.body ?? "")).filter((n): n is string => !!n);
+}
+
+export function renderReleaseNotes(notes: string[]): string {
+  return notes.length ? `## Changes\n\n${notes.join("\n\n")}` : "";
+}
+
 const git = (args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 const lines = (s: string) => (s ? s.split("\n") : []);
 
 /** Reads first-parent history in `range` ("" = everything reachable from `to`). Oldest first. */
 export function readChanges(from: string | undefined, to = "HEAD"): Change[] {
   const range = from ? `${from}..${to}` : to;
-  const out = lines(git(["log", "--first-parent", "--reverse", "--pretty=format:%H%x09%P%x09%s", range]));
-  return out.map((line) => {
-    const [sha, parents, ...rest] = line.split("\t");
+  // Records end with RS (0x1e); the body follows US (0x1f)
+  const out = git(["log", "--first-parent", "--reverse", "--pretty=format:%H%x09%P%x09%s%x1f%b%x1e", range])
+    .split("\x1e")
+    .map((r) => r.replace(/^\n/, ""))
+    .filter(Boolean);
+  return out.map((record) => {
+    const [head, body = ""] = record.split("\x1f");
+    const [sha, parents, ...rest] = head.split("\t");
     const subject = rest.join("\t");
     const [first, ...others] = parents.split(" ").filter(Boolean);
-    if (!others.length) return { subject, isMerge: false, children: [] };
+    if (!others.length) return { subject, isMerge: false, children: [], body };
     // Commits reachable from the merged-in side but not from the mainline parent.
     const children = lines(git(["log", "--no-merges", "--reverse", "--pretty=format:%s", `${first}..${others.join(" ")}`]));
-    return { subject, isMerge: true, children };
+    return { subject, isMerge: true, children, body };
   });
 }
 
@@ -127,9 +173,9 @@ export function requiresHandWrittenNotes(version: string): boolean {
   return /^\d+\.0(\.0)?$/.test(version);
 }
 
-/** Hand-written notes (trimmed) above the generated list; either may be absent. */
-export function composeNotes(handWritten: string | undefined, generated: string): string {
-  return [handWritten?.trim(), generated.trim()].filter(Boolean).join("\n\n");
+/** Joins the parts (hand-written notes, collected release notes, generated list) in order; any may be absent. */
+export function composeNotes(...parts: (string | undefined)[]): string {
+  return parts.map((p) => p?.trim()).filter(Boolean).join("\n\n");
 }
 
 export function readHandWrittenNotes(version: string, dir = RELEASES_DIR): string | undefined {
@@ -144,8 +190,10 @@ export function assertNotesPresent(version: string, handWritten: string | undefi
   }
 }
 
+/** Collected release notes, then the generated list. */
 export function generateReleaseNotes(opts: { from?: string; to?: string } = {}): string {
-  return renderNotes(groupChanges(readChanges(opts.from, opts.to)));
+  const changes = readChanges(opts.from, opts.to);
+  return composeNotes(renderReleaseNotes(collectReleaseNotes(changes)), renderNotes(groupChanges(changes)));
 }
 
 function main(argv: string[]) {

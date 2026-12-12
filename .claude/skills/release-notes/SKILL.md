@@ -5,14 +5,14 @@ description: Draft hand-written release notes (docs/releases/<version>.md) for a
 
 # Release notes
 
-Output: `docs/releases/<version>.md`. Plain markdown, first line `# <version>: <headline>` (docs site renders it later). It is prepended above the generated change list by `script/release_notes.ts --version`, so never repeat that list.
+Output: `docs/releases/<version>.md`. Plain markdown, first line `# <version>: <headline>` (docs site renders it later). It is prepended by `script/release_notes.ts --version` above the "Changes" collected from MR descriptions' `## Release notes` sections and the generated change list, so never repeat either.
 
 Majors (X.0.0) require the file; minors get one when users see something new; patches never.
 
 ## Steps
 
 1. **Range.** `LAST=$(git describe --tags --abbrev=0)`. Done when `$LAST` is the previous released tag.
-2. **Generated list.** `yarn -s ts-node --transpile-only script/release_notes.ts --from $LAST`. Done when you have read every entry.
+2. **Generated list.** `yarn -s ts-node --transpile-only script/release_notes.ts --from $LAST`: the collected "Changes", then commit subjects. Done when you have read every entry.
 3. **Closed beads.** `bd list --status closed --closed-after $(git log -1 --format=%cs $LAST)`. Done when each closed bead is classified user-visible or internal; internal ones are dropped.
 4. **Public types diff.** Emit declarations for the tag and for HEAD, then diff:
    ```
