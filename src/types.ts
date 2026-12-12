@@ -20,7 +20,7 @@ export type { HomeAssistantApi, FullState, ActionField, ActionOptions, ActionCal
 export type { EntityRegistrationOptions } from "./plugins/home_assistant/api_entities"
 export type { HomeAssistantPluginConfig } from "./plugins/home_assistant/plugin"
 export type { TDDevice, TDEntity, EntityOptions, InputEntity, InputButton, InputSelect, InputOptions, HelperOptions as InputHelperOptions, NumberInputOptions, ButtonOptions as InputButtonOptions, SelectOptions as InputSelectOptions } from "./plugins/home_assistant/entity_api"
-export type { TDAbstractEntity, TDAbstractEntityOptions } from "./plugins/home_assistant/entity_api/general"
+export type { TDAbstractEntity, TDAbstractEntityOptions, DiscoveryData } from "./plugins/home_assistant/entity_api/general"
 export type { BooleanEntityClass, EntityClassType, CommandHandlers, HATemplate, EntityOptionsCommon, EntityOptionsCommonW } from "./plugins/home_assistant/entity_api/domains/base"
 export type * from "./plugins/home_assistant/entity_api/domains/alarm_control_panel"
 export type * from "./plugins/home_assistant/entity_api/domains/binary_sensor"

@@ -8,14 +8,15 @@
   "out": "./api",
   "plugin": [
     "typedoc-plugin-markdown",
-    "typedoc-vitepress-theme"
+    "typedoc-vitepress-theme",
+    "./typedoc-hide-underscore.mjs"
   ],
   "docsRoot": ".",
   "readme": "./.vitepress/api-intro.md",
   "name": "typedaemon",
   "excludePrivate": true,
   "excludeInternal": true,
-  "excludeProtected": true,
+  "excludeProtected": false,
   "intentionallyNotExported": [
     "AppConfigurationFor",
     "AppProxyValue",
