@@ -13,7 +13,7 @@ import { has_default_to_string, pojso } from "../common/util";
 import { current } from "./current";
 import { logTap, TapTransport, type LogChannel, type LogSource } from "./log_tap";
 import { HyperWrapper } from "./managed_apps";
-import { PluginInstance } from "./plugin_instance";
+import type { PluginInstance } from "./plugin_instance";
 
 export const CONSOLE_METHODS = ['debug', 'info', 'warn', 'error', 'dir'] as const;
 /** A `console` method that logs at a level */
@@ -309,10 +309,10 @@ export function logPluginClientMessage(plugin: any, level: LogLevel, ...rest: an
     let plgid: string;
     if (typeof plugin == "string") {
         plgid = plugin;
-    } else if (!(plugin instanceof PluginInstance)) {
-        plugin = plugin[HyperWrapper];
+    } else {
+        if (plugin?.kind != "plugin") plugin = plugin?.[HyperWrapper];
+        if (plugin?.kind == "plugin") plgid = (plugin as PluginInstance).id;
     }
-    if (plugin instanceof PluginInstance) plgid = plugin.id;
 
     const ctx = current.application;
     const logger = ctx?.logger || UNKNOWN_LOGGER

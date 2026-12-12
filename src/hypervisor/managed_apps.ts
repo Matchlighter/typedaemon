@@ -10,7 +10,7 @@ import { LifecycleHelper } from "../common/lifecycle_helper";
 import type { StartCause } from "../common/shared_types";
 import { timeoutPromise } from "../common/util";
 import type { AppLifecycle } from "./application_instance";
-import { Hypervisor } from "./hypervisor";
+import type { Hypervisor } from "./hypervisor";
 import { ExtendedLoger, LogLevel, LoggerOptions, createDomainLogger } from "./logging";
 import type { LogSource } from "./log_tap";
 
@@ -33,6 +33,8 @@ export type { StartCause };
 
 export const HyperWrapper = Symbol("Hypervisor Application");
 export const CurrentInstanceStack = new AsyncLocalStorage<BaseInstance<any, any, any>[]>()
+/** The Hypervisor of code running outside any instance (eg during boot) */
+export const CurrentHypervisor = new AsyncLocalStorage<Hypervisor>()
 
 export class BaseInstanceClient<I extends BaseInstance<C>, C = any> {
     /** @internal TypeDaemon constructs apps; don't call this yourself */
@@ -81,6 +83,9 @@ export interface InstanceLogConfig {
 }
 
 export abstract class BaseInstance<C, A extends BaseInstanceClient<any> = BaseInstanceClient<any>, const L extends ListenerSignature<L> = any> extends TypedEmitter<Merge<L, LifecycleEvents>> {
+    /** What this is, without an `instanceof` that would import the subclass (and its import graph) */
+    abstract get kind(): "application" | "plugin";
+
     constructor(readonly context: InstanceContext, readonly options: C) {
         super()
 

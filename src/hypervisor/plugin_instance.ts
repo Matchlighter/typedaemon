@@ -8,6 +8,8 @@ import { Plugin } from "../plugins/base";
 import { configChangeHandler } from "./managed_config_events";
 
 export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
+    get kind() { return "plugin" as const }
+
     protected loggerOptions(): InstanceLogConfig {
         const lopts = this.options.logging;
         const file = lopts.file && path.resolve(this.hypervisor.working_directory, lopts.file);

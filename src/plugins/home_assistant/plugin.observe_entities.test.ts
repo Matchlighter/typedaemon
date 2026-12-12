@@ -1,4 +1,3 @@
-import '../../hypervisor/hypervisor'; // load order: the plugin module is part of an import cycle rooted there
 import { EventEmitter } from 'events';
 import { HyperWrapper } from '../../hypervisor/managed_apps';
 import { HomeAssistantPlugin } from './plugin';

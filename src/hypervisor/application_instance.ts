@@ -52,6 +52,8 @@ const MessagingHandled = Symbol("MessagingHandled");
 const INITIALIZE_TIMEOUT = 60_000;
 
 export class ApplicationInstance extends BaseInstance<AppConfiguration, Application, {}> {
+    get kind() { return "application" as const }
+
     get uuid() {
         return this.options.uuid || this.id;
     }

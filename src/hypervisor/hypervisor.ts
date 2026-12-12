@@ -3,7 +3,6 @@ import { reportProcessError } from "./process_errors";
 import { captureExceptionWithSourceMaps, configureSentry } from "./sentry";
 import { isHaConnectionLost } from "../plugins/home_assistant/errors";
 
-import { AsyncLocalStorage } from "async_hooks";
 import chalk from "chalk";
 import deep_eql from "deep-eql";
 import * as fs from "fs";
@@ -33,7 +32,7 @@ import { CrossCallStore } from "./cross_call";
 import { current } from "./current";
 import { logTap, type LogSource } from "./log_tap";
 import { ExtendedLoger, LogLevel, ORIGINAL_CONSOLE, createDomainLogger, setFallbackLogger } from "./logging";
-import { AppNamespace } from "./managed_apps";
+import { AppNamespace, CurrentHypervisor } from "./managed_apps";
 import { appDirectory, environmentsDirectory, persistenceFile } from "./app_paths";
 import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orphan_apps";
 import { installConfigDependencies } from "./packages";
@@ -42,7 +41,6 @@ import { registerPluginManifests } from "../plugins/manifest";
 import { PluginInstance } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
 
-export const CurrentHypervisor = new AsyncLocalStorage<Hypervisor>()
 
 type ConfigWatchHandler<T> = (newConfig: T, oldConfig: T) => void;
 

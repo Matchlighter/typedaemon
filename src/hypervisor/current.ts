@@ -1,7 +1,7 @@
-import { ApplicationInstance } from "./application_instance";
-import { CurrentHypervisor } from "./hypervisor";
-import { BaseInstance, CurrentInstanceStack } from "./managed_apps";
-import { PluginInstance } from "./plugin_instance";
+// Imported nearly everywhere: keep value imports to leaf modules, or every importer pulls in the whole Hypervisor
+import type { ApplicationInstance } from "./application_instance";
+import { BaseInstance, CurrentHypervisor, CurrentInstanceStack } from "./managed_apps";
+import type { PluginInstance } from "./plugin_instance";
 import { implementCurrent } from "./safe_current";
 
 export const current = {
@@ -11,10 +11,10 @@ export const current = {
         return stack[stack.length - 1];
     },
     get application() {
-        return current.stackItem(inst => inst instanceof ApplicationInstance) as ApplicationInstance;
+        return current.stackItem(inst => inst.kind == "application") as ApplicationInstance;
     },
     get plugin() {
-        return current.stackItem(inst => inst instanceof PluginInstance) as PluginInstance;
+        return current.stackItem(inst => inst.kind == "plugin") as PluginInstance;
     },
     get hypervisor() {
         return current.instance?.hypervisor || CurrentHypervisor.getStore();
