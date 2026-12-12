@@ -6,7 +6,7 @@ import "@matchlighter/common_library/decorators/20223fills";
 import { escapeRegExp, slugify } from "../../common/util";
 import { current } from "../../hypervisor/current";
 import { assert_application_context, bind_callback_env, makeApiExport, notePluginAnnotation } from "../base";
-import { callback_or_decorator2 } from "../util";
+import { callback_or_decorator2, COD2Executor } from "../util";
 import { _entitySubApi } from "./api_entities";
 import { TDDevice } from "./entity_api";
 import { EventDataFilter, matchEventData } from "./event_filter";
@@ -24,6 +24,13 @@ export interface FullState<V> {
 
 /** HTTP methods a webhook accepts */
 export type WebhookMethods = "GET" | "POST" | "PUT" | "HEAD";
+/** Options of `ha.webhook` */
+export interface WebhookOptions {
+    /** HTTP methods the webhook accepts. Default `["GET"]` */
+    allowed_methods?: WebhookMethods[];
+    /** Display name in HA. Default: the webhook id */
+    name?: string;
+}
 /** What a webhook handler receives */
 export type WebhookPayload<T = any> = {
     /** The request body */
@@ -243,45 +250,27 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         })
     });
 
+    const _webhook = callback_or_decorator2((f: (payload: WebhookPayload) => void, id: string, options?: WebhookOptions) => {
+        return _sync_subscribe({
+            type: "typedaemon/webhook/register",
+            webhook_id: id,
+            name: options?.name || id,
+            allowed_methods: options?.allowed_methods || ['GET'],
+        }, bind_callback_env(f))
+    });
+
     /**
      * Create a Home Assistant Webhook with the given ID. Will be available at `http(s)://<Your HA URL>/api/webhook/<ID>`.
-     * 
-     * HA considers Webhooks to be "owned" by the conection that creates them. This means you won't be able to receive the same Webhook in multiple places at once.
-     * TypeDaemon caches subscriptions, so you currently can use the same Webhook in multiple apps in the same TD instance, but such may not be advised.
-     * 
-     * Requires the Node-RED companion integration (https://github.com/zachowj/hass-node-red) to be installed in HA:
-     * without it, the webhook is not created and an error is logged.
+     *
+     * Webhook IDs are global in HA: registering an ID that is already in use (by another integration or TypeDaemon instance) fails and an error is logged.
+     * Apps in the same TypeDaemon instance that register the same ID with the same options share one registration.
+     *
+     * Requires the TypeDaemon integration (`custom_components/typedaemon`) to be installed in HA.
      *
      * The handler receives a {@link WebhookPayload}. `allowed_methods` defaults to `["GET"]`.
      */
-    function webhook<T>(id: string, options?: { allowed_methods?: WebhookMethods[], name?: string }) {
-        function webhook_executor(callback: (payload: WebhookPayload<T>) => void)
-        function webhook_executor(target, context: ClassMethodDecoratorContext<any, (payload: WebhookPayload<T>) => void>)
-        function webhook_executor(target, context?: ClassMethodDecoratorContext) {
-            if (context) {
-                notePluginAnnotation(context, (self) => {
-                    _sync_subscribe({
-                        type: "nodered/webhook",
-                        server_id: "not used",
-                        name: options?.name || context.name || id,
-                        webhook_id: id,
-                        allowed_methods: options?.allowed_methods || ['GET'],
-                    }, (payload) => {
-                        self[context.name](payload?.data);
-                    })
-                });
-            } else {
-                _sync_subscribe({
-                    type: "nodered/webhook",
-                    server_id: "not used",
-                    name: options?.name || id,
-                    webhook_id: id,
-                    allowed_methods: options?.allowed_methods || ['GET'],
-                }, (payload) => target(payload?.data))
-            }
-        }
-
-        return webhook_executor;
+    function webhook<T = any>(id: string, options?: WebhookOptions): COD2Executor<(payload: WebhookPayload<T>) => void, ReturnType<typeof _sync_subscribe>> {
+        return _webhook(id, options);
     }
 
     /**
@@ -371,7 +360,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         subscribe_message,
         subscribe_events,
         subscribe_state,
-        /** Receive a Home Assistant webhook. Requires the Node-RED companion integration in HA; see {@link WebhookPayload} */
+        /** Receive a Home Assistant webhook. Requires the TypeDaemon integration in HA; see {@link WebhookPayload} */
         webhook,
         action,
 
