@@ -80,6 +80,10 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
     }
 
     async shutdown() {
+        await this.closeServer();
+    }
+
+    private async closeServer() {
         this.server.closeAllConnections();
         await promisify(this.server.close).bind(this.server)();
     }
@@ -105,7 +109,12 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
     //     })
     // }
 
-    configuration_updated(new_config, old_config) {
+    /** A port change re-listens in place: app routes stay registered, open connections are dropped */
+    async configuration_updated(new_config: HttpPluginConfig, old_config: HttpPluginConfig) {
+        const port = resolveHttpPort(new_config);
+        if (port == resolveHttpPort(old_config)) return;
+        await this.closeServer();
+        this.server.listen(port);
     }
 }
 
