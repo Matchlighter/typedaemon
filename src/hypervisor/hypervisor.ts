@@ -498,6 +498,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
                 config: cfg.daemon.watch?.app_configs,
                 source: cfg.daemon.watch?.app_source,
             },
+            script_wait_timeout: cfg.daemon.script_wait_timeout,
             logging: {
                 file: cfg.logging.applications_file?.replaceAll("{app}", id),
                 level: cfg.logging.application,
