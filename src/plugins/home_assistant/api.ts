@@ -30,6 +30,8 @@ export interface WebhookOptions {
     allowed_methods?: WebhookMethods[];
     /** Display name in HA. Default: the webhook id */
     name?: string;
+    /** Only accept requests from the local network. Default `false` */
+    local_only?: boolean;
 }
 /** What a webhook handler receives */
 export type WebhookPayload<T = any> = {
@@ -256,6 +258,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             webhook_id: id,
             name: options?.name || id,
             allowed_methods: options?.allowed_methods || ['GET'],
+            local_only: options?.local_only ?? false,
         }, bind_callback_env(f))
     });
 

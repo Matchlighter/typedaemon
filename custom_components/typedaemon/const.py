@@ -14,6 +14,7 @@ CONF_ATTRIBUTES = "attributes"
 CONF_DEVICE = "device"
 CONF_WEBHOOK_ID = "webhook_id"
 CONF_ALLOWED_METHODS = "allowed_methods"
+CONF_LOCAL_ONLY = "local_only"
 
 DATA_SERVICES = "services"
 DATA_PENDING_CALLS = "pending_calls"

@@ -151,7 +151,7 @@ ha.action("count_open_doors")(() => {
 
 ## Webhooks
 
-`ha.webhook(id)` receives HA webhooks at `/api/webhook/<id>` on your HA URL. It needs the [companion integration](#companion-integration). Webhook ids are global in HA: an id already in use by another integration or TypeDaemon instance fails to register, and an error is logged.
+`ha.webhook(id)` receives HA webhooks at `/api/webhook/<id>` on your HA URL. It needs the [companion integration](#companion-integration). Webhook ids are global in HA: an id already in use by another integration or TypeDaemon instance fails to register, and an error is logged. Pass `local_only: true` to accept requests only from your local network.
 
 ```ts
 @ha.webhook("garage_opener", { allowed_methods: ["POST"] })

@@ -40,7 +40,7 @@ function setup() {
 const event = { payload: { x: 1 }, headers: { "X-Test": "yes" }, params: { a: "1" } };
 
 describe("ha.webhook", () => {
-    it("registers the webhook with the TypeDaemon integration, defaulting to GET", () => {
+    it("registers the webhook with the TypeDaemon integration, defaulting to GET and not local-only", () => {
         const { api, plugin } = setup();
         api.webhook("my_hook")(() => { });
 
@@ -49,6 +49,7 @@ describe("ha.webhook", () => {
             webhook_id: "my_hook",
             name: "my_hook",
             allowed_methods: ["GET"],
+            local_only: false,
         }, { resubscribe: true });
     });
 
@@ -59,6 +60,13 @@ describe("ha.webhook", () => {
         const message = plugin._ha_api.subscribeMessage.mock.calls[0][1];
         expect(message.name).toBe("My Hook");
         expect(message.allowed_methods).toEqual(["POST", "PUT"]);
+    });
+
+    it("passes local_only", () => {
+        const { api, plugin } = setup();
+        api.webhook("my_hook", { local_only: true })(() => { });
+
+        expect(plugin._ha_api.subscribeMessage.mock.calls[0][1].local_only).toBe(true);
     });
 
     it("calls the handler with the request", () => {

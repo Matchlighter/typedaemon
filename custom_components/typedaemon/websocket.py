@@ -32,6 +32,7 @@ from .const import (
     CONF_DEVICE,
     CONF_ERROR,
     CONF_FIELDS,
+    CONF_LOCAL_ONLY,
     CONF_RESPONSE,
     CONF_SERVICE,
     CONF_STILL_IMAGE_URL,
@@ -340,6 +341,7 @@ WEBHOOK_METHODS = ("GET", "HEAD", "POST", "PUT")
             [vol.All(vol.Upper, vol.In(WEBHOOK_METHODS))],
             vol.Unique(),
         ),
+        vol.Optional(CONF_LOCAL_ONLY, default=False): cv.boolean,
     }
 )
 @callback
@@ -383,6 +385,7 @@ def websocket_register_webhook(
             msg.get(CONF_NAME, webhook_id),
             webhook_id,
             handle_webhook,
+            local_only=msg[CONF_LOCAL_ONLY],
             allowed_methods=msg.get(CONF_ALLOWED_METHODS),
         )
     except ValueError as err:

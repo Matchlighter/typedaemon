@@ -56,6 +56,16 @@ async def test_disallowed_method_is_not_forwarded(hass: HomeAssistant, ws, http)
     assert resp.status == 405  # HA rejects with 405 and doesn't call the handler
 
 
+async def test_local_only_defaults_off(hass: HomeAssistant, ws) -> None:
+    await register(ws)
+    assert hass.data[webhook.DOMAIN]["hook"].local_only is False
+
+
+async def test_local_only_is_passed(hass: HomeAssistant, ws) -> None:
+    await register(ws, local_only=True)
+    assert hass.data[webhook.DOMAIN]["hook"].local_only is True
+
+
 async def test_invalid_method_rejected(hass: HomeAssistant, ws) -> None:
     await ws.send_json_auto_id({"type": "typedaemon/webhook/register", "webhook_id": "hook", "allowed_methods": ["DELETE"]})
     msg = await ws.receive_json()
