@@ -28,10 +28,10 @@ TypeDaemon follows semver in the 0.x series. Breaking changes can land in any mi
 ## Installation
 
 ### Home Assistant add-on (recommended)
-1. Add the https://github.com/Matchlighter/typedaemon-hassio repository by:
+1. Add the https://github.com/Matchlighter/typedaemon#hassio repository by:
     1. Navigating to Home Assistant Settings > Addons > Add-on Store
     2. Access the kebab menu in the upper right, and select "Repositories"
-    3. Paste `https://github.com/Matchlighter/typedaemon-hassio` in the "Add" field, then click "ADD".
+    3. Paste `https://github.com/Matchlighter/typedaemon#hassio` in the "Add" field, then click "ADD".
 2. Reload the page
 3. Find the TypeDaemon section and select the TypeDaemon addon
 4. Install it

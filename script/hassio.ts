@@ -1,0 +1,123 @@
+#!/usr/bin/env ts-node --transpile-only
+/**
+ * Renders the Home Assistant add-on store (hassio/store.yaml + hassio/addon/) into a directory: in CI, a worktree of
+ * the GitHub-only `hassio` branch.
+ *
+ *   ts-node --transpile-only script/hassio.ts --out <dir> [--edge] [--release <x.y.z[bN]> [--notes-file <file>]]
+ *
+ * `--edge` re-renders the edge add-on (fixed version `edge`). `--release` re-renders the channels that version ships
+ * to (stable version -> stable + beta, beta version -> beta), with a CHANGELOG.md from `--notes-file`.
+ * Channels not named are left as they are in `<dir>`; the channels that are named get their directories replaced.
+ * `renderStore` and `channelsForVersion` are pure and exported for tests.
+ */
+import * as fs from "fs";
+import * as yaml from "js-yaml";
+import * as path from "path";
+
+export type Channel = "stable" | "beta" | "edge";
+type Config = Record<string, unknown>;
+
+export interface StoreSpec {
+  /** Written as the store's repository.json. */
+  repository: Config;
+  /** Shared add-on config.yaml. */
+  base: Config;
+  /** Per-channel shallow overrides of `base`. Each needs a `slug`, which is also its directory. */
+  channels: Record<Channel, Config>;
+}
+
+export interface Publish {
+  edge?: boolean;
+  release?: { version: string; notes?: string };
+}
+
+export interface RenderedStore {
+  /** Path (relative to the store root) -> content. */
+  files: Record<string, string>;
+  /** Add-on directories rendered: replace them wholesale so files dropped from the template disappear. */
+  dirs: string[];
+}
+
+const GENERATED_MARKER = "FILES ARE GENERATED DO NOT EDIT";
+
+export function channelsForVersion(version: string): Channel[] {
+  const m = version.match(/^\d+\.\d+\.\d+(b\d+)?$/);
+  if (!m) throw new Error(`Not a release version: ${version}`);
+  return m[1] ? ["beta"] : ["stable", "beta"];
+}
+
+export function renderStore(spec: StoreSpec, addonFiles: Record<string, string>, publish: Publish): RenderedStore {
+  const files: Record<string, string> = { "repository.json": JSON.stringify(spec.repository, null, 2) + "\n" };
+  const dirs: string[] = [];
+
+  const render = (channel: Channel, version: string, changelog?: string) => {
+    const conf: Config = { ...spec.base, ...spec.channels[channel], version };
+    const dir = conf.slug;
+    if (typeof dir !== "string" || !dir) throw new Error(`Channel ${channel} has no slug`);
+    dirs.push(dir);
+
+    files[`${dir}/config.yaml`] = "---\n" + yaml.dump(conf, { lineWidth: -1 });
+    for (const [rel, content] of Object.entries(addonFiles)) files[`${dir}/${rel}`] = content;
+    files[`${dir}/${GENERATED_MARKER}`] = "Edit hassio/ on master in https://github.com/Matchlighter/typedaemon\n";
+    if (changelog !== undefined) files[`${dir}/CHANGELOG.md`] = changelog;
+  };
+
+  if (publish.edge) render("edge", "edge");
+  if (publish.release) {
+    const { version, notes } = publish.release;
+    const changelog = notes?.trim() ? `## ${version}\n\n${notes.trim()}\n` : `## ${version}\n`;
+    for (const channel of channelsForVersion(version)) render(channel, version, changelog);
+  }
+  return { files, dirs };
+}
+
+/** Reads `<hassioDir>/store.yaml` and every file under `<hassioDir>/addon/`. */
+export function loadStore(hassioDir: string): { spec: StoreSpec; addonFiles: Record<string, string> } {
+  const spec = yaml.load(fs.readFileSync(path.join(hassioDir, "store.yaml"), "utf8")) as StoreSpec;
+  const addonDir = path.join(hassioDir, "addon");
+  const addonFiles: Record<string, string> = {};
+  for (const entry of fs.readdirSync(addonDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const abs = path.join(entry.parentPath, entry.name);
+    addonFiles[path.relative(addonDir, abs).split(path.sep).join("/")] = fs.readFileSync(abs, "utf8");
+  }
+  return { spec, addonFiles };
+}
+
+export function writeStore(outDir: string, { files, dirs }: RenderedStore) {
+  for (const dir of dirs) fs.rmSync(path.join(outDir, dir), { recursive: true, force: true });
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = path.join(outDir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, content);
+  }
+}
+
+function main(argv: string[]) {
+  let out: string | undefined;
+  let notesFile: string | undefined;
+  const publish: Publish = {};
+  let version: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--out") out = argv[++i];
+    else if (argv[i] === "--edge") publish.edge = true;
+    else if (argv[i] === "--release") version = argv[++i] || undefined;
+    else if (argv[i] === "--notes-file") notesFile = argv[++i] || undefined;
+    else throw new Error(`Unknown argument: ${argv[i]}`);
+  }
+  if (!out) throw new Error("--out is required");
+  if (notesFile && !version) throw new Error("--notes-file requires --release");
+  if (version) publish.release = { version, notes: notesFile ? fs.readFileSync(notesFile, "utf8") : undefined };
+
+  const { spec, addonFiles } = loadStore(path.resolve(__dirname, "../hassio"));
+  writeStore(out, renderStore(spec, addonFiles, publish));
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
+}

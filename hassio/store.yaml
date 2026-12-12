@@ -1,0 +1,77 @@
+# Home Assistant add-on store definition. script/hassio.ts renders it, plus addon/, into the GitHub-only `hassio`
+# branch (store URL https://github.com/Matchlighter/typedaemon#hassio); never commit generated add-on dirs here.
+# Edge is re-rendered on every master push. Stable/beta pick up changes on their next release.
+
+repository:
+  name: TypeDaemon
+  url: https://github.com/Matchlighter/typedaemon
+  maintainer: Matchlighter <ml@matchlighter.net>
+
+# Shared add-on config.yaml. Channels shallow-override it. `version` is set by the generator.
+base:
+  url: https://github.com/matchlighter/typedaemon
+  description: Typescript-based Automations, Services, and Entities
+  image: ghcr.io/matchlighter/typedaemon
+
+  panel_icon: mdi:graph
+
+  init: false
+  homeassistant: 2021.3.0
+
+  # Must match the platforms .github/workflows/release.yml builds (test/hassio.test.ts checks)
+  arch:
+    - amd64
+    - aarch64
+
+  ingress: true
+  ingress_port: 8099
+  ingress_stream: true
+  host_network: false
+  ports:
+    9000/tcp: 9000
+    7722/tcp: null
+  ports_description:
+    9000/tcp: Http interface/API
+    7722/tcp: SSH (remote `td` / dev access). Disabled until a host port is set
+
+  hassio_api: false
+  homeassistant_api: true
+  auth_api: true
+
+  uart: false
+
+  map:
+    - config:rw
+    - media:rw
+    - share:rw
+
+  services:
+    - mqtt:want
+
+  environment:
+    TYPEDAEMON_CONFIG: /config/typedaemon
+
+  options:
+    tailcat: false
+  schema:
+    tailcat: bool
+
+# The add-on directory name on the store branch is the slug.
+channels:
+  stable:
+    name: TypeDaemon
+    slug: typedaemon
+
+  beta:
+    name: TypeDaemon (beta)
+    slug: typedaemon-beta
+    description: Beta version of TypeDaemon add-on
+    stage: experimental
+    advanced: true
+
+  edge:
+    name: TypeDaemon (edge)
+    slug: typedaemon-edge
+    description: Development version of TypeDaemon add-on
+    stage: experimental
+    advanced: true

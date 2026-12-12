@@ -8,3 +8,5 @@ dist/
 Dockerfile
 # Docs site has its own deps and is built in CI, not part of the image
 docs/
+# HA add-on store source, published to the hassio branch by CI
+hassio/
