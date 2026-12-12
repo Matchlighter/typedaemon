@@ -88,12 +88,6 @@ export interface Configuration {
     tsconfig?: TsConfigJson;
 
     /**
-     * Extra `compilerOptions.paths` for the generated `tsconfig.json`. This only affects type checking and editors:
-     * imports are not resolved through it at runtime.
-     */
-    path_maps?: Record<string, string[]>;
-
-    /**
      * Packages that always load in the host (Hypervisor) and are shared with requiring apps, rather than each app loading its own instance.
      * Strings match a package name exactly (`"lodash"`, `"@scope/pkg"`); RegExps are tested against the package name.
      * Resolution still follows the app's lookup paths; only where the module is evaluated changes.

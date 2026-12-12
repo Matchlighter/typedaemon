@@ -142,7 +142,7 @@ export async function saveGeneratedTsconfig(hv: Hypervisor) {
             "./app_environments",
         ]
     }
-    tscfg = tsconfigMerger.mergeConfigs(tscfg, { compilerOptions: { paths: cfg.path_maps || {} } }, cfg.tsconfig || {});
+    tscfg = tsconfigMerger.mergeConfigs(tscfg, cfg.tsconfig || {});
     await fse.mkdirp(hv.operations_directory);
     await fs.promises.writeFile(path.join(hv.operations_directory, "gen.tsconfig.json"), JSON.stringify(tscfg, null, 4));
     await saveGeneratedTypes(hv, "globals", APP_GLOBALS_DTS);

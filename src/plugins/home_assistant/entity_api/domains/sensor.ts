@@ -62,11 +62,6 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
         return dd;
     }
 
-    /** Not implemented yet: does nothing */
-    updateWithReset(value: number) {
-        // TODO
-    }
-
     protected _publishState(state: RawStatePayload<number | string | Date | null>) {
         // TODO last_reset
         return super._publishState({ ...state, last_reset: null })
