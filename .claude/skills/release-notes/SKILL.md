@@ -5,7 +5,7 @@ description: Draft hand-written release notes (docs/releases/<version>.md) for a
 
 # Release notes
 
-Output: `docs/releases/<version>.md`. Plain markdown, first line `# <version>: <headline>` (docs site renders it later). It is prepended by `script/release_notes.ts --version` above the "Changes" collected from MR descriptions' `## Release notes` sections and the generated change list, so never repeat either.
+Output: `docs/releases/<version>.md`. Plain markdown, first line `# <version>: <headline>` (docs site renders it later). It is prepended by `script/release_notes.ts --version` above the "Changes" (manual notes from `docs/releases/next.md`, then those collected from MR descriptions' `## Release notes` sections) and the generated change list, so never repeat either.
 
 Majors (X.0.0) require the file; minors get one when users see something new; patches never.
 
@@ -26,3 +26,5 @@ Majors (X.0.0) require the file; minors get one when users see something new; pa
 5. **Draft.** Group by what the user does: Highlights, Breaking changes (with migration), Upgrade notes. Lead with the biggest user-visible change. Each claim traces to a generated entry, bead, or types diff line; show a short snippet for new API. Drop what none of the three sources supports.
 6. **Humanize.** Run the `humanizer:humanizer` skill on the draft. Done when it returns clean prose and the facts are unchanged.
 7. **Verify.** `yarn -s ts-node --transpile-only script/release_notes.ts --version <version> --check` exits 0 and the rendered output starts with your file.
+
+After the release is tagged, clear the released entries from `docs/releases/next.md` (keep its title and comment). Not before: CI reads it at the release commit.

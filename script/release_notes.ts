@@ -4,7 +4,8 @@
  *
  * User-facing notes come from a `## Release notes` section in each mainline commit's body: a merge commit carries its
  * MR/PR description (GitLab's merge commit template includes `%{description}`; GitHub's merge message is the PR body).
- * They're printed under `## Changes`, above the generated list.
+ * They're printed under `## Changes`, above the generated list, after any manual notes in `docs/releases/next.md`
+ * (read from `--to`; cleared by hand after a release).
  *
  *   ts-node --transpile-only script/release_notes.ts [--from <ref>] [--to <ref>] [--version <x.y.z>] [--check]
  *
@@ -130,8 +131,28 @@ export function extractReleaseNotes(body: string): string | undefined {
     if (heading && heading[1].length <= level) break;
     out.push(line);
   }
-  const notes = out.join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
-  return notes || undefined;
+  return withoutComments(out.join("\n"));
+}
+
+/** Text without HTML comments, trimmed; undefined if nothing is left. */
+function withoutComments(text: string): string | undefined {
+  return text.replace(/<!--[\s\S]*?-->/g, "").trim() || undefined;
+}
+
+export const NEXT_NOTES_PATH = "docs/releases/next.md";
+
+/** Manual notes in `next.md`: its content without the leading `# ` title and HTML comments. */
+export function parseNextNotes(src: string | undefined): string | undefined {
+  return src === undefined ? undefined : withoutComments(src.replace(/^\s*#\s.*\n?/, ""));
+}
+
+function readNextNotes(to = "HEAD"): string | undefined {
+  try {
+    const src = execFileSync("git", ["show", `${to}:${NEXT_NOTES_PATH}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return parseNextNotes(src);
+  } catch {
+    return undefined; // no next.md at that ref
+  }
 }
 
 /** Release notes of each change that has some, oldest first. */
@@ -190,10 +211,11 @@ export function assertNotesPresent(version: string, handWritten: string | undefi
   }
 }
 
-/** Collected release notes, then the generated list. */
+/** Release notes (next.md, then collected from commits), then the generated list. */
 export function generateReleaseNotes(opts: { from?: string; to?: string } = {}): string {
   const changes = readChanges(opts.from, opts.to);
-  return composeNotes(renderReleaseNotes(collectReleaseNotes(changes)), renderNotes(groupChanges(changes)));
+  const notes = [readNextNotes(opts.to), ...collectReleaseNotes(changes)].filter((n): n is string => !!n);
+  return composeNotes(renderReleaseNotes(notes), renderNotes(groupChanges(changes)));
 }
 
 function main(argv: string[]) {

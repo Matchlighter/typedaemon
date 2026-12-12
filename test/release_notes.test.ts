@@ -4,6 +4,7 @@ import {
   collectReleaseNotes,
   composeNotes,
   extractReleaseNotes,
+  parseNextNotes,
   groupChanges,
   parseMergeSubject,
   renderNotes,
@@ -126,6 +127,16 @@ describe("extractReleaseNotes", () => {
   it("returns undefined without the section", () => {
     expect(extractReleaseNotes("Title\n\n## Summary\n- y")).toBeUndefined();
     expect(extractReleaseNotes("")).toBeUndefined();
+  });
+});
+
+describe("parseNextNotes", () => {
+  it("drops the title and comments", () => {
+    expect(parseNextNotes("# Next release\n\n<!-- how to -->\n\n- Manual note.\n")).toBe("- Manual note.");
+  });
+  it("returns undefined when only the title and comments are left", () => {
+    expect(parseNextNotes("# Next release\n\n<!--\n  how to\n-->\n")).toBeUndefined();
+    expect(parseNextNotes(undefined)).toBeUndefined();
   });
 });
 
