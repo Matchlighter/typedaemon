@@ -1,4 +1,4 @@
-import { HAWebMobXStore } from '@matchlighter/ha-mobx-store';
+import { HAWebMobXStore } from 'ha-mobx-store';
 import { CurrentHypervisor } from '../../hypervisor/hypervisor';
 import { resolveReference, saveReference } from '../../runtime/resumable/references';
 import './plugin'; // registers the "ha" reference kind

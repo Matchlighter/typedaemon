@@ -1125,14 +1125,6 @@
     type-fest "^5.1.0"
     underscore "^1.9.1"
 
-"@matchlighter/ha-mobx-store@^0.5.5":
-  version "0.5.5"
-  resolved "https://registry.yarnpkg.com/@matchlighter/ha-mobx-store/-/ha-mobx-store-0.5.5.tgz#f35eeb1caf9ced9f641fdc4da7aa4927baf1d4a3"
-  integrity sha512-SnvCxR/AJYQhkfOvrp/mVUIGkII9Pj0ZmeYkDBcqU+ctvqleeSidg0Wp/SVgFJZ5wP1P9HzVLtbWQCo/zYyV3g==
-  dependencies:
-    "@matchlighter/common_library" "^1.6.14"
-    home-assistant-types "^2025.1.11"
-
 "@opentelemetry/api-logs@0.207.0":
   version "0.207.0"
   resolved "https://registry.yarnpkg.com/@opentelemetry/api-logs/-/api-logs-0.207.0.tgz#ae991c51eedda55af037a3e6fc1ebdb12b289f49"
@@ -2896,6 +2888,14 @@ graceful-fs@^4.1.11, graceful-fs@^4.1.6, graceful-fs@^4.2.0:
   version "4.2.11"
   resolved "https://registry.yarnpkg.com/graceful-fs/-/graceful-fs-4.2.11.tgz#4183e4e8bf08bb6e05bbb2f7d2e0c8f712ca40e3"
   integrity sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==
+
+ha-mobx-store@^0.5.6:
+  version "0.5.6"
+  resolved "https://registry.yarnpkg.com/ha-mobx-store/-/ha-mobx-store-0.5.6.tgz#ad8fc9967beadb6f27178a66b8301390e3a4d9c4"
+  integrity sha512-k3u6NiJCdUoMDIflv1k1BFIkFVfYKs6reYZTlFVnhuZNQQ5GkA4lYzSzIbwb2YG7vcSNlthyntMnlavveqWOyA==
+  dependencies:
+    "@matchlighter/common_library" "^1.6.14"
+    home-assistant-types "^2025.1.11"
 
 has-flag@^3.0.0:
   version "3.0.0"

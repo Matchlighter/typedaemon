@@ -17,7 +17,7 @@ import {
 import * as ws from "ws";
 import objectHash from 'object-hash';
 
-import { HAMobXStore } from '@matchlighter/ha-mobx-store';
+import { HAMobXStore } from 'ha-mobx-store';
 import { comparer, reaction, toJS } from 'mobx';
 import { TypedEmitter } from 'tiny-typed-emitter';
 
