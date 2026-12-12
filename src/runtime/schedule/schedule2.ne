@@ -22,7 +22,7 @@ const lexer = moo.compile({
   ws: /[ \t]+/,
   number: /[0-9]+/,
   word: {
-    match: /[a-zA-Z]+/,
+    match: /[a-zA-Z][a-zA-Z_]*/,
     transform: x => x.toUpCase(),
     type: moo.keywords({
       "meridian": ["AM", "PM"],
@@ -58,7 +58,7 @@ SunTime -> SunTimeRef TimeMod:? {% d => ({ ref: d[0], offset: d[1] }) %}
 NormalTime -> SimpleTime PreWS[Meridian]:? PreWS[Timezone]:? {% d => ({ ...d[0], meridian: d[1], tz: d[2] }) %}
 
 Timezone ->
-  %word "/" %word {% d => d.map(t => t.value).join("") %}
+  %word ("/" %word):+ {% d => [d[0], ...d[1].flat()].map(t => t.value).join("") %}
   | %word {% tval %} # TODO Enforce 3 chars?
   | TimeMod {% id %}
 

@@ -7,7 +7,7 @@ export interface LightOptions extends EntityOptionsCommon, EntityOptionsCommonW 
     /** Flag that defines if the light supports brightness. */
     brightness?: boolean;
 
-    /** Defines the maximum brightness value (i.e., 100%) of the MQTT device. */
+    /** Defines the maximum brightness value (i.e., 100%) of the MQTT device. Default 255; published brightness is clamped to it. */
     brightness_scale?: number;
 
     /** Flag that defines if the light supports effects. */
@@ -27,6 +27,15 @@ export interface LightOptions extends EntityOptionsCommon, EntityOptionsCommonW 
 
     /** The minimum color temperature in mireds. */
     min_mireds?: number;
+
+    /** If `true`, `color_temp` (in commands and state) is in Kelvin instead of mireds. Default `false` */
+    color_temp_kelvin?: boolean;
+
+    /** The maximum color temperature in Kelvin (HA default 6535) */
+    max_kelvin?: number;
+
+    /** The minimum color temperature in Kelvin (HA default 2000) */
+    min_kelvin?: number;
 
     /** Flag that defines if the light supports color modes. */
     color_mode?: boolean;
@@ -59,7 +68,7 @@ export interface LightColor {
 export interface LightTurnOnParams {
     brightness?: number;
     color?: LightColor;
-    /** In mireds */
+    /** In mireds, or Kelvin with the `color_temp_kelvin` option */
     color_temp?: number;
     effect?: string;
     /** Seconds */
@@ -103,7 +112,8 @@ function parseColor(color: unknown): { color: LightColor, mode: LightColorMode }
  * MQTT Light (JSON schema). State is boolean (on/off). Commands from HA call `on_turn_on(params)` / `on_turn_off(params)`;
  * when a handler isn't set the command is applied optimistically (on/off, `brightness`, `color`, `color_temp`, `effect`).
  * `transition` and `flash` are only passed to handlers.
- * `brightness`, `color_mode`, `color`, `color_temp` and `effect` are published as fields of the JSON state payload.
+ * `brightness` (clamped to `0..brightness_scale`), `color_mode`, `color`, `color_temp` and `effect` are published as fields
+ * of the JSON state payload.
  * Setting `color` or `color_temp` yourself doesn't update `color_mode`: set that too.
  */
 export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
@@ -115,13 +125,13 @@ export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
     @observable accessor brightness: number | undefined;
     @observable accessor color_mode: LightColorMode | undefined;
     @observable.struct accessor color: LightColor | undefined;
-    /** Color temperature in mireds */
+    /** Color temperature in mireds, or Kelvin with the `color_temp_kelvin` option */
     @observable accessor color_temp: number | undefined;
     @observable accessor effect: string | undefined;
 
     protected getStateFields() {
         const f: Record<string, any> = {};
-        if (this.brightness !== undefined) f.brightness = this.brightness;
+        if (this.brightness !== undefined) f.brightness = Math.min(Math.max(this.brightness, 0), this.options.brightness_scale ?? 255);
         if (this.color_mode !== undefined) f.color_mode = this.color_mode;
         if (this.color !== undefined) f.color = this.color;
         if (this.color_temp !== undefined) f.color_temp = this.color_temp;
@@ -144,6 +154,9 @@ export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
                 "flash_time_short",
                 "max_mireds",
                 "min_mireds",
+                "color_temp_kelvin",
+                "max_kelvin",
+                "min_kelvin",
                 "color_mode",
                 "supported_color_modes",
                 "white_scale",

@@ -30,10 +30,12 @@ export class SleeperPromise extends CancellableResumablePromise<number>{
         return { kind: 'sleep', until: this.sleep_until };
     }
 
+    /** @internal */
     protected do_suspend(): void {
         this.clearTimeout();
     }
 
+    /** @internal */
     protected do_unsuspend(): void {
         const sleep_until = this.sleep_until;
         const sleep_time = sleep_until - Date.now();

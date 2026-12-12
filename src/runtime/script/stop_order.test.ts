@@ -42,6 +42,8 @@ describe("application stop with scripts of every shutdown mode", () => {
         app = {
             operating_directory: tmp.dir,
             state: "started",
+            options: {},
+            logMessage: vi.fn(),
             scripts: { define: () => { }, attach: () => { }, detach: () => { } },
             getLocalStore: (cls, factory) => {
                 if (!local.has(cls)) local.set(cls, factory());
@@ -103,6 +105,51 @@ describe("application stop with scripts of every shutdown mode", () => {
             expect(await h.shutdown()).toBeNull();
         });
 
+        it("wait: cancels a run still going after the app's script_wait_timeout, and warns", async () => {
+            vi.useFakeTimers({ toNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
+            try {
+                app.options.script_wait_timeout = 5;
+                const w = await makeWorker();
+                const a = track(w.waited("a"));
+                await flushMicrotasks();
+
+                const stop = track(app.cleanups.cleanup());
+                vi.advanceTimersByTime(4_999);
+                await flushMicrotasks();
+                expect(stop.settled).toBe(false);
+
+                vi.advanceTimersByTime(1);
+                await flushMicrotasks();
+                expect(stop.settled).toBe(true);
+                expect(app.logMessage).toHaveBeenCalledWith("warn", expect.stringMatching(/'waited' still running 5s/));
+
+                Deferred.get("a").resolve(1); // cancellation lands when control returns to the run
+                await flushMicrotasks();
+                expect(a.rejected?.message).toMatch(/still running 5s after application shutdown/);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("wait: defaults to a 30s timeout", async () => {
+            vi.useFakeTimers({ toNotFake: ["queueMicrotask", "nextTick", "setImmediate"] });
+            try {
+                const w = await makeWorker();
+                track(w.waited("a"));
+                await flushMicrotasks();
+
+                const stop = track(app.cleanups.cleanup());
+                vi.advanceTimersByTime(29_999);
+                await flushMicrotasks();
+                expect(stop.settled).toBe(false);
+                vi.advanceTimersByTime(1);
+                await flushMicrotasks();
+                expect(stop.settled).toBe(true);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it("suspend: the stop does not wait or cancel, and both runs are persisted", async () => {
             const w = await makeWorker();
             // NB: not `track`ed - a non-resumable awaiter would hold up suspending
@@ -149,6 +196,8 @@ describe("application stop with scripts of every shutdown mode", () => {
             app.state = "stopping";
             expect(w.killed("a")).toBe(false);
             expect(w.waited("b")).toBe(false);
+            expect(app.logMessage).toHaveBeenCalledWith("warn", expect.stringMatching(/'killed'.*dropped/));
+            expect(app.logMessage).toHaveBeenCalledWith("warn", expect.stringMatching(/'waited'.*dropped/));
             await flushMicrotasks();
             expect(Deferred.get("a")).toBeUndefined();
             expect(Deferred.get("b")).toBeUndefined();
