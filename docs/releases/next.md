@@ -2,6 +2,8 @@
 
 ## Changes
 
+- An MQTT plugin with `system_topic: false` no longer opens an extra broker connection of its own that it never used.
+
 - `ApplicationReference.uuid` (from `get_app(id)`) is renamed to `id`. It always held the app's id, its key in `apps`, not the app's configured `uuid`.
 
 - If an app is still starting 30 seconds after TypeDaemon began starting apps, a warning names it. Boot itself still does not wait for apps.
