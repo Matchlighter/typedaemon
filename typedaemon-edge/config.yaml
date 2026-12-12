@@ -1,0 +1,41 @@
+---
+url: https://github.com/matchlighter/typedaemon
+description: Development version of TypeDaemon add-on
+image: ghcr.io/matchlighter/typedaemon
+panel_icon: mdi:graph
+init: false
+homeassistant: 2021.3.0
+arch:
+  - amd64
+  - aarch64
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+host_network: false
+ports:
+  9000/tcp: 9000
+  7722/tcp: null
+ports_description:
+  9000/tcp: Http interface/API
+  7722/tcp: SSH (remote `td` / dev access). Disabled until a host port is set
+hassio_api: false
+homeassistant_api: true
+auth_api: true
+uart: false
+map:
+  - config:rw
+  - media:rw
+  - share:rw
+services:
+  - mqtt:want
+environment:
+  TYPEDAEMON_CONFIG: /config/typedaemon
+options:
+  tailcat: false
+schema:
+  tailcat: bool
+name: TypeDaemon (edge)
+slug: typedaemon-edge
+stage: experimental
+advanced: true
+version: edge

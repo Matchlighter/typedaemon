@@ -1,0 +1,11 @@
+# TypeDaemon Add-on
+
+Write Home Assistant automations, services, and entities in TypeScript. TypeDaemon runs your apps in a managed Node.js environment next to Home Assistant, with an admin dashboard in the sidebar and a `td` CLI for editing and debugging from your own machine.
+
+- Apps are TypeScript classes: they can react to HA state, expose HA actions and entities, serve HTTP, and talk to MQTT.
+- Apps live in `/config/typedaemon` (use the Samba or SSH add-on, or `td`, to edit them) and reload when files change.
+- The admin dashboard is available through the Home Assistant sidebar (ingress).
+
+Some features (custom actions, stream cameras) also need the TypeDaemon companion integration. Install it from [HACS](https://github.com/Matchlighter/typedaemon#home-assistant-integration).
+
+See the add-on's Documentation tab for installation and options, and the [TypeDaemon repository](https://github.com/Matchlighter/typedaemon) for guides and the API reference.
