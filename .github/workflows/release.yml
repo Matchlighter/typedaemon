@@ -250,14 +250,16 @@ jobs:
 
   # Renders hassio/ into the GitHub-only `hassio` branch: the HA add-on store (https://github.com/Matchlighter/typedaemon#hassio).
   # Only CI writes that branch, so it must stay out of any GitLab mirroring. Edge is re-rendered on every master push;
-  # stable/beta only on their release.
+  # stable/beta only on a release.
   publish-ha-addon-store:
-    if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' && (github.ref == 'refs/heads/master' || needs.determine-version.outputs.channel != 'dev') }}
+    if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' && (github.ref == 'refs/heads/master' || needs.determine-version.outputs.channel == 'release') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # Serialises edge runs (a pending one may be superseded by a newer push). Releases get their own group so a newer
+    # edge push can't cancel a pending release; races between the groups are retried below.
     concurrency:
-      group: publish-ha-addon-store
+      group: publish-ha-addon-store-${{ needs.determine-version.outputs.channel }}
       cancel-in-progress: false
     needs:
       - determine-version
@@ -274,36 +276,42 @@ jobs:
       # script/hassio.ts only needs ts-node + js-yaml; skip postinstall (patch-package)
       - run: yarn install --frozen-lockfile --ignore-scripts
 
-      - name: Check out store branch
-        run: |
-          if git fetch --depth=1 origin hassio; then
-            git worktree add -B hassio "$RUNNER_TEMP/store" FETCH_HEAD
-          else
-            git worktree add --orphan -b hassio "$RUNNER_TEMP/store"
-          fi
-
-      - name: Render store
+      - name: Render and push store
         env:
           CHANNEL: ${{ needs.determine-version.outputs.channel }}
           VERSION: ${{ needs.determine-version.outputs.version }}
           NOTES: ${{ github.event.release.body || needs.create-release.outputs.body }}
         run: |
-          args=(--out "$RUNNER_TEMP/store")
+          store="$RUNNER_TEMP/store"
+          args=(--out "$store")
+          label=edge
           if [ "$GITHUB_REF" = refs/heads/master ]; then args+=(--edge); fi
-          if [ "$CHANNEL" != dev ]; then
+          if [ "$CHANNEL" = release ]; then
             printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
             args+=(--release "$VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+            label="$VERSION"
           fi
-          yarn -s ts-node --transpile-only script/hassio.ts "${args[@]}"
 
-      - name: Push store branch
-        working-directory: ${{ runner.temp }}/store
-        run: |
-          git add -A
-          if git diff --cached --quiet; then
-            echo "Store unchanged"
-            exit 0
-          fi
-          git -c user.name=typedaemonbot -c user.email=typedaemon@matchlighter.net \
-            commit -m "Publish ${{ needs.determine-version.outputs.channel == 'dev' && 'edge' || needs.determine-version.outputs.version }} from ${GITHUB_SHA::7}"
-          git push origin hassio
+          # Retried: a run in the other concurrency group may push in between
+          for attempt in 1 2 3; do
+            git worktree remove --force "$store" 2>/dev/null || true
+            if git ls-remote --exit-code --heads origin hassio >/dev/null; then
+              git fetch --depth=1 origin hassio
+              git worktree add -B hassio "$store" FETCH_HEAD
+            else
+              git worktree add --orphan -b hassio "$store"
+            fi
+
+            yarn -s ts-node --transpile-only script/hassio.ts "${args[@]}"
+
+            git -C "$store" add -A
+            if git -C "$store" diff --cached --quiet; then
+              echo "Store unchanged"
+              exit 0
+            fi
+            git -C "$store" -c user.name=typedaemonbot -c user.email=typedaemon@matchlighter.net \
+              commit -m "Publish $label from ${GITHUB_SHA::7}"
+            if git -C "$store" push origin hassio; then exit 0; fi
+            echo "Push rejected (attempt $attempt); retrying"
+          done
+          exit 1

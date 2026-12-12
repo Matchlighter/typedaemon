@@ -13,6 +13,7 @@
 import * as fs from "fs";
 import * as yaml from "js-yaml";
 import * as path from "path";
+import { parseArgs } from "util";
 
 export type Channel = "stable" | "beta" | "edge";
 type Config = Record<string, unknown>;
@@ -40,8 +41,9 @@ export interface RenderedStore {
 
 const GENERATED_MARKER = "FILES ARE GENERATED DO NOT EDIT";
 
+/** Same release-version grammar as script/generate_tags.py's channel detection. */
 export function channelsForVersion(version: string): Channel[] {
-  const m = version.match(/^\d+\.\d+\.\d+(b\d+)?$/);
+  const m = version.match(/^\d+\.\d+(?:\.\d+)?(b\d+)?$/);
   if (!m) throw new Error(`Not a release version: ${version}`);
   return m[1] ? ["beta"] : ["stable", "beta"];
 }
@@ -94,19 +96,20 @@ export function writeStore(outDir: string, { files, dirs }: RenderedStore) {
 }
 
 function main(argv: string[]) {
-  let out: string | undefined;
-  let notesFile: string | undefined;
-  const publish: Publish = {};
-  let version: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--out") out = argv[++i];
-    else if (argv[i] === "--edge") publish.edge = true;
-    else if (argv[i] === "--release") version = argv[++i] || undefined;
-    else if (argv[i] === "--notes-file") notesFile = argv[++i] || undefined;
-    else throw new Error(`Unknown argument: ${argv[i]}`);
-  }
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      out: { type: "string" },
+      edge: { type: "boolean" },
+      release: { type: "string" },
+      "notes-file": { type: "string" },
+    },
+  });
+  const { out, edge, release: version, "notes-file": notesFile } = values;
   if (!out) throw new Error("--out is required");
   if (notesFile && !version) throw new Error("--notes-file requires --release");
+
+  const publish: Publish = { edge };
   if (version) publish.release = { version, notes: notesFile ? fs.readFileSync(notesFile, "utf8") : undefined };
 
   const { spec, addonFiles } = loadStore(path.resolve(__dirname, "../hassio"));

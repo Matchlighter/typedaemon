@@ -39,6 +39,7 @@ cd docs && yarn install --frozen-lockfile && yarn build
 - `dashboard/`: the admin dashboard (Vite + React). See [`dashboard/README.md`](dashboard/README.md).
 - `custom_components/`: the Home Assistant integration.
 - `docs/`: the VitePress docs site, published at <https://matchlighter.github.io/typedaemon/>.
+- `hassio/`: the Home Assistant add-on store, rendered by `script/hassio.ts` into the `hassio` branch in CI.
 - `skel/`: the starter config and example apps copied into new installs.
 - `test/`: vitest tests.
 

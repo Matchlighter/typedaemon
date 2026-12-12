@@ -23,9 +23,13 @@ describe("channelsForVersion", () => {
   it("publishes a beta version to beta only", () => {
     expect(channelsForVersion("1.2.3b4")).toEqual(["beta"]);
   });
+  it("accepts versions without a patch, like generate_tags.py", () => {
+    expect(channelsForVersion("1.2")).toEqual(["stable", "beta"]);
+    expect(channelsForVersion("1.2b1")).toEqual(["beta"]);
+  });
   it("rejects anything else", () => {
     expect(() => channelsForVersion("edge")).toThrow();
-    expect(() => channelsForVersion("1.2")).toThrow();
+    expect(() => channelsForVersion("1.2.3-dev")).toThrow();
   });
 });
 
@@ -74,7 +78,7 @@ describe("hassio/ store definition", () => {
   it("declares exactly the architectures the release workflow builds images for", () => {
     const workflow = yaml.load(fs.readFileSync(path.resolve(__dirname, "../.github/workflows/release.yml"), "utf8")) as any;
     const platforms: string[] = workflow.jobs["build-docker"].strategy.matrix.platform;
-    const haArch: Record<string, string> = { "linux/amd64": "amd64", "linux/arm64": "aarch64", "linux/arm/v7": "armv7" };
+    const haArch: Record<string, string> = { "linux/amd64": "amd64", "linux/arm64": "aarch64" };
     expect([...(store.spec.base.arch as string[])].sort()).toEqual(platforms.map((p) => haArch[p]).sort());
   });
 
