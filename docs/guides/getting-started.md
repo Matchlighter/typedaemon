@@ -7,7 +7,7 @@ TypeDaemon runs automation apps written in TypeScript alongside Home Assistant. 
 ### Home Assistant add-on (recommended)
 
 1. In Home Assistant, go to **Settings > Add-ons > Add-on Store**.
-2. Open the menu in the top right, pick **Repositories**, and add `https://github.com/Matchlighter/typedaemon-hassio`.
+2. Open the menu in the top right, pick **Repositories**, and add `https://github.com/Matchlighter/typedaemon#hassio`.
 3. Reload the page, open the **TypeDaemon** add-on and install it.
 4. Start the add-on.
 
