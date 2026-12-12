@@ -105,3 +105,58 @@ describe("when repeat options", () => {
         expect(() => when(() => true, { repeat: { interval: 0 } })).toThrow(/Interval must be greater than 0/);
     });
 });
+
+describe("when fireImmediately", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW });
+        (current as any).application = makeApp().app;
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        delete (current as any).application;
+    });
+
+    function connect(on: boolean, options: any) {
+        const flag = observable({ on });
+        const cb = vi.fn();
+        const dispose = when(() => flag.on, options)(cb) as () => void;
+        return { cb, dispose, flag };
+    }
+
+    it("by default ignores an already-true expr until it goes false and true again", () => {
+        const { cb, dispose, flag } = connect(true, {});
+        vi.advanceTimersByTime(1);
+        expect(cb).not.toHaveBeenCalled();
+        flag.on = false;
+        flag.on = true;
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("runs for an already-true expr at connect", () => {
+        const { cb, dispose } = connect(true, { fireImmediately: true });
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("starts the `for` timer at connect", () => {
+        const { cb, dispose } = connect(true, { fireImmediately: true, for: 30_000 });
+        vi.advanceTimersByTime(29_999);
+        expect(cb).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("waits for a rising edge when expr is false at connect", () => {
+        const { cb, dispose, flag } = connect(false, { fireImmediately: true });
+        vi.advanceTimersByTime(1);
+        expect(cb).not.toHaveBeenCalled();
+        flag.on = true;
+        vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+});
