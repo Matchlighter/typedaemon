@@ -1,5 +1,5 @@
 import { HAWebMobXStore } from 'ha-mobx-store';
-import { CurrentHypervisor } from '../../hypervisor/hypervisor';
+import { CurrentHypervisor } from '../../hypervisor/managed_apps';
 import { resolveReference, saveReference } from '../../runtime/resumable/references';
 import './plugin'; // registers the "ha" reference kind
 

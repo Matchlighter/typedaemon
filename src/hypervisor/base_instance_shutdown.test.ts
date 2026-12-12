@@ -3,6 +3,7 @@ vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, clo
 import { BaseInstance } from './managed_apps';
 
 class Instance extends BaseInstance<any> {
+    get kind() { return "plugin" as const }
     constructor() {
         super({ hypervisor: {} as any, id: 'x', namespace: {} as any }, {});
     }
