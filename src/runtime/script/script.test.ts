@@ -115,7 +115,7 @@ describe.each(["kill", "suspend", "wait"])("@script queue cancellation (shutdown
     });
 });
 
-describe("@script shutdown: 'wait'", () => {
+describe.each([["wait"], [undefined]])("@script shutdown: %s (wait is the default)", (shutdown) => {
     const h = useResumableHarness();
     const tmp = useTempDir("td-script-");
     let cleanups: LifecycleHelper;
@@ -135,7 +135,7 @@ describe("@script shutdown: 'wait'", () => {
     });
 
     async function makeWorker(options: Omit<ScriptOptions, "shutdown">) {
-        const { Worker } = compileApp(source({ ...options, shutdown: "wait" }), { Deferred }, { typedaemon: { script } });
+        const { Worker } = compileApp(source({ ...options, shutdown }), { Deferred }, { typedaemon: { script } });
         const worker = new Worker();
         await flushPluginAnnotations(worker);
         return worker;
@@ -186,7 +186,7 @@ describe("@script shutdown: 'wait' once shutting down", () => {
     let app: any;
 
     beforeEach(async () => {
-        app = { operating_directory: tmp.dir, scripts: { define: () => { }, attach: () => { }, detach: () => { } }, cleanups: new LifecycleHelper(), state: "started" };
+        app = { operating_directory: tmp.dir, scripts: { define: () => { }, attach: () => { }, detach: () => { } }, cleanups: new LifecycleHelper(), state: "started", logMessage: () => { } };
         (current as any).application = app;
         await h.boot();
     });

@@ -82,7 +82,7 @@ Things to know:
 
 - **Await resumable things.** A resumable can only be saved while it waits on something resumable: `sleep`, `sleep_until`, `wait`, or another `@resumable` method (including one on another app via [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`). While it waits on an ordinary promise, such as `ha.callService`, it keeps running until it reaches such a point. At shutdown, TypeDaemon waits up to 5 seconds for that.
 - **Keep the state serializable.** Everything the method can reach must be JSON-serializable when it is saved. Errors are kept as their name, message and stack. A resumable that holds anything else at shutdown, such as a function or a class instance, can't be saved. It is given up on: the shutdown log says why, and the dashboard lists it as failed.
-- **`wait` conditions are saved as source code.** `wait(() => ...)` inside a resumable is saved as the text of the function and evaluated again after a restart. The condition can use `this`, the method's parameters, and anything imported at module level. A `timeout` (or `wait.within`) keeps its original deadline across a restart.
+- **`wait` conditions are saved as source code.** `wait(() => ...)` inside a resumable is saved as the text of the function and evaluated again after a restart. The condition can use `this`, the method's parameters, and anything imported at module level. A `timeout` (or `wait.within`) keeps its original deadline across a restart. A `for` hold in progress also continues: if the condition is still true after the restart, the time it already held counts.
 - **Code changes.** A resumed method runs the current code from where the old one stopped. Small edits are fine. If you restructure a method while a run is in progress, that run may fail to resume.
 
 Running and suspended resumables are listed on the app's **Resumables & Scripts** tab in the [dashboard](./dashboard), with what each is waiting for. You can cancel running ones there.
@@ -110,7 +110,7 @@ export default class Laundry extends Application {
 
 - `mode`: `single` ignores calls while one is running, `restart` cancels the running one, `queued` runs them one after another, `parallel` runs them side by side. `limit` caps how many can be running and queued.
 - `mode_key`: a function of the arguments that splits runs into independent groups, for example one queue per room.
-- `shutdown`: `suspend` saves running and queued runs like a `@resumable`; `kill` cancels them; `wait` holds the app's shutdown until the running one finishes.
+- `shutdown`: `suspend` saves running and queued runs like a `@resumable`; `kill` cancels them; `wait` (the default) holds the app's shutdown until the running one finishes, or cancels it after `script_wait_timeout` seconds (default 30, set per app entry or globally under `daemon`). A call to a `kill` or `wait` script while its app is stopping is refused: it returns `false` and logs a warning.
 
 ## Saved state on disk
 

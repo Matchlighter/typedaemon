@@ -26,6 +26,29 @@ describe("TDLight", () => {
         expect(lastState(published)).toMatchObject({ state: "OFF" });
     });
 
+    it("passes color_temp_kelvin and the Kelvin range to discovery", async () => {
+        const { dd } = await discovered(new TDLight("uuid:ent1", { color_temp_kelvin: true, min_kelvin: 2200, max_kelvin: 6000 }));
+        expect(dd).toMatchObject({ color_temp_kelvin: true, min_kelvin: 2200, max_kelvin: 6000 });
+    });
+
+    it("clamps published brightness to 0..brightness_scale (default 255)", async () => {
+        const e = new TDLight("uuid:ent1", { brightness: true });
+        const { published } = await discovered(e);
+        e.state = true;
+        e.brightness = 300;
+        expect(lastState(published)).toMatchObject({ brightness: 255 });
+        e.brightness = -5;
+        expect(lastState(published)).toMatchObject({ brightness: 0 });
+    });
+
+    it("clamps published brightness to a custom brightness_scale", async () => {
+        const e = new TDLight("uuid:ent1", { brightness: true, brightness_scale: 100 });
+        const { published } = await discovered(e);
+        e.state = true;
+        e.brightness = 150;
+        expect(lastState(published)).toMatchObject({ brightness: 100 });
+    });
+
     it("applies on/off optimistically, plain or json", async () => {
         const e = new TDLight("uuid:ent1");
         const { send } = await discovered(e);

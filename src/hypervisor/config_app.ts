@@ -35,6 +35,12 @@ export interface AppConfiguration {
      */
     allow_sync?: boolean;
 
+    /**
+     * Seconds the app's stop waits for running `@script({ shutdown: "wait" })` runs before cancelling them.
+     * Default: `daemon.script_wait_timeout` in the TypeDaemon config
+     */
+    script_wait_timeout?: number;
+
     /** Defaults come from `daemon.watch` in the TypeDaemon config */
     watch?: {
         /** Restart the app when its config entry changes (unless it handles the change in `configuration_updated`) */

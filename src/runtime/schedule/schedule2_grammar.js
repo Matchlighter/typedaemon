@@ -25,7 +25,7 @@ const lexer = moo.compile({
   ws: /[ \t]+/,
   number: /[0-9]+/,
   word: {
-    match: /[a-zA-Z]+/,
+    match: /[a-zA-Z][a-zA-Z_]*/,
     transform: x => x.toUpCase(),
     type: moo.keywords({
       "meridian": ["AM", "PM"],
@@ -64,7 +64,11 @@ var grammar = {
     {"name": "NormalTime$ebnf$2", "symbols": ["NormalTime$ebnf$2$macrocall$1"], "postprocess": id},
     {"name": "NormalTime$ebnf$2", "symbols": [], "postprocess": function(d) {return null;}},
     {"name": "NormalTime", "symbols": ["SimpleTime", "NormalTime$ebnf$1", "NormalTime$ebnf$2"], "postprocess": d => ({ ...d[0], meridian: d[1], tz: d[2] })},
-    {"name": "Timezone", "symbols": [(lexer.has("word") ? {type: "word"} : word), {"literal":"/"}, (lexer.has("word") ? {type: "word"} : word)], "postprocess": d => d.map(t => t.value).join("")},
+    {"name": "Timezone$ebnf$1$subexpression$1", "symbols": [{"literal":"/"}, (lexer.has("word") ? {type: "word"} : word)]},
+    {"name": "Timezone$ebnf$1", "symbols": ["Timezone$ebnf$1$subexpression$1"]},
+    {"name": "Timezone$ebnf$1$subexpression$2", "symbols": [{"literal":"/"}, (lexer.has("word") ? {type: "word"} : word)]},
+    {"name": "Timezone$ebnf$1", "symbols": ["Timezone$ebnf$1", "Timezone$ebnf$1$subexpression$2"], "postprocess": function arrpush(d) {return d[0].concat([d[1]]);}},
+    {"name": "Timezone", "symbols": [(lexer.has("word") ? {type: "word"} : word), "Timezone$ebnf$1"], "postprocess": d => [d[0], ...d[1].flat()].map(t => t.value).join("")},
     {"name": "Timezone", "symbols": [(lexer.has("word") ? {type: "word"} : word)], "postprocess": tval},
     {"name": "Timezone", "symbols": ["TimeMod"], "postprocess": id},
     {"name": "TimeMod", "symbols": [/[+-]/, "SimpleTime"], "postprocess": d => ({ dir: d[0].value, ...d[1] })},
