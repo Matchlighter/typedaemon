@@ -45,8 +45,8 @@ describe("TDAlarmControlPanel", () => {
     it("routes to handlers with code instead of applying", async () => {
         const e = new TDAlarmControlPanel("uuid:ent1");
         const { send } = await discovered(e);
-        e.on_arm_home = jest.fn(); e.on_arm_away = jest.fn(); e.on_arm_night = jest.fn();
-        e.on_arm_vacation = jest.fn(); e.on_arm_custom_bypass = jest.fn(); e.on_disarm = jest.fn(); e.on_trigger = jest.fn();
+        e.on_arm_home = vi.fn(); e.on_arm_away = vi.fn(); e.on_arm_night = vi.fn();
+        e.on_arm_vacation = vi.fn(); e.on_arm_custom_bypass = vi.fn(); e.on_disarm = vi.fn(); e.on_trigger = vi.fn();
         send("command", JSON.stringify({ action: "ARM_HOME", code: "1234" }));
         send("command", JSON.stringify({ action: "ARM_AWAY", code: null }));
         send("command", JSON.stringify({ action: "ARM_NIGHT", code: "" }));

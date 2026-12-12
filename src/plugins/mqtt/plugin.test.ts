@@ -8,10 +8,10 @@ class FakeClient extends EventEmitter {
     reconnecting = false;
     disconnecting = false;
     disconnected = false;
-    subscribe = jest.fn();
-    publish = jest.fn();
-    reconnect = jest.fn();
-    end = jest.fn((_force: boolean, _opts: any, cb: () => void) => cb());
+    subscribe = vi.fn();
+    publish = vi.fn();
+    reconnect = vi.fn();
+    end = vi.fn((_force: boolean, _opts: any, cb: () => void) => cb());
     constructor(public url: string | undefined, public options: any) {
         super();
         FakeClient.all.push(this);
@@ -21,7 +21,7 @@ class FakeClient extends EventEmitter {
     receive(topic: string, payload: string) { this.emit('message', topic, Buffer.from(payload), {}) }
 }
 
-jest.mock('mqtt', () => ({ MqttClient: class { }, connect: (url: string, options: any) => new FakeClient(url, options) }));
+vi.mock('mqtt', () => ({ MqttClient: class { }, connect: (url: string, options: any) => new FakeClient(url, options) }));
 
 import type { ApplicationInstance } from '../../hypervisor/application_instance';
 import type { MqttPlugin } from './plugin';
@@ -64,7 +64,7 @@ describe('MQTT plugin and API (broker faked)', () => {
         });
 
         it('subscribes once on the app\'s connection and delivers matching messages, parsing JSON by default', () => {
-            const handler = jest.fn();
+            const handler = vi.fn();
             asApp(() => plugin.api.subscribe('sensors/+/temp', handler));
             const c = appClient();
             expect(c.subscribe).toHaveBeenCalledWith('sensors/+/temp', {});
@@ -75,8 +75,8 @@ describe('MQTT plugin and API (broker faked)', () => {
         });
 
         it('honours the payload format option', () => {
-            const raw = jest.fn();
-            const json = jest.fn();
+            const raw = vi.fn();
+            const json = vi.fn();
             asApp(() => {
                 plugin.api.subscribe('raw', { format: false }, raw);
                 plugin.api.subscribe('json', { format: 'json' }, json);
@@ -89,8 +89,8 @@ describe('MQTT plugin and API (broker faked)', () => {
         });
 
         it('a non-JSON message on a format: "json" subscription does not reach the handler or break others', () => {
-            const json = jest.fn();
-            const other = jest.fn();
+            const json = vi.fn();
+            const other = vi.fn();
             asApp(() => {
                 plugin.api.subscribe('x', { format: 'json' }, json);
                 plugin.api.subscribe('x', other);
@@ -101,7 +101,7 @@ describe('MQTT plugin and API (broker faked)', () => {
         });
 
         it('stops delivering after the unsubscriber is called', () => {
-            const handler = jest.fn();
+            const handler = vi.fn();
             const off = asApp(() => plugin.api.subscribe('t', handler));
             appClient().receive('t', '1');
             off();
@@ -110,8 +110,8 @@ describe('MQTT plugin and API (broker faked)', () => {
         });
 
         it('logs a handler\'s error to the app, keeping it from the connection and other handlers', () => {
-            const log = jest.spyOn(app, 'logClientMessage');
-            const good = jest.fn();
+            const log = vi.spyOn(app, 'logClientMessage');
+            const good = vi.fn();
             asApp(() => {
                 plugin.api.subscribe('t', () => { throw new Error('bad handler') });
                 plugin.api.subscribe('t', good);

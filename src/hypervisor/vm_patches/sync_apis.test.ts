@@ -18,7 +18,7 @@ describe("calledFromAppCode", () => {
 });
 
 describe("sync api patch", () => {
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
 
     it("leaves sync APIs alone outside an app context", () => {
         const fs = patchModule("fs", require("fs"));
@@ -29,8 +29,8 @@ describe("sync api patch", () => {
     it("throws for app code and respects allow_sync", () => {
         const fs = patchModule("fs", require("fs"));
         const opts: any = {};
-        jest.spyOn(current, "application", "get").mockReturnValue({ options: opts } as any);
-        jest.spyOn(_internals, "calledFromAppCode").mockReturnValue(true);
+        vi.spyOn(current, "application", "get").mockReturnValue({ options: opts } as any);
+        vi.spyOn(_internals, "calledFromAppCode").mockReturnValue(true);
 
         expect(() => fs.readFileSync(__filename)).toThrow(/allow_sync/);
         expect(() => patchModule("child_process", require("child_process")).execSync("true")).toThrow(/allow_sync/);
@@ -41,16 +41,16 @@ describe("sync api patch", () => {
 
     it("points the error at the app entry field", () => {
         const fs = patchModule("fs", require("fs"));
-        jest.spyOn(current, "application", "get").mockReturnValue({ options: {} } as any);
-        jest.spyOn(_internals, "calledFromAppCode").mockReturnValue(true);
+        vi.spyOn(current, "application", "get").mockReturnValue({ options: {} } as any);
+        vi.spyOn(_internals, "calledFromAppCode").mockReturnValue(true);
         expect(() => fs.readFileSync(__filename)).toThrow(/app entry/);
         expect(() => fs.readFileSync(__filename)).not.toThrow(/app's config/);
     });
 
     it("allows calls from non-app callers", () => {
         const fs = patchModule("fs", require("fs"));
-        jest.spyOn(current, "application", "get").mockReturnValue({ options: {} } as any);
-        jest.spyOn(_internals, "calledFromAppCode").mockReturnValue(false);
+        vi.spyOn(current, "application", "get").mockReturnValue({ options: {} } as any);
+        vi.spyOn(_internals, "calledFromAppCode").mockReturnValue(false);
         expect(fs.readFileSync(__filename).length).toBeGreaterThan(0);
     });
 });

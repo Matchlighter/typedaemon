@@ -1,5 +1,5 @@
-jest.mock('../../hypervisor/current', () => ({ current: { application: { resumableStore: null } } }));
-jest.mock('../../hypervisor/logging', () => ({ logMessage: jest.fn(), logPluginClientMessage: jest.fn() }));
+vi.mock('../../hypervisor/current', () => ({ current: { application: { resumableStore: null } } }));
+vi.mock('../../hypervisor/logging', () => ({ logMessage: vi.fn(), logPluginClientMessage: vi.fn() }));
 
 import * as fs from 'fs';
 import * as os from 'os';

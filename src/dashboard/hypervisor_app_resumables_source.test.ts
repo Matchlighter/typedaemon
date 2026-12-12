@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 
-jest.mock('../hypervisor/current', () => ({ current: { application: {} } }));
-jest.mock('../hypervisor/logging', () => ({ logMessage: jest.fn(), logPluginClientMessage: jest.fn() }));
+vi.mock('../hypervisor/current', () => ({ current: { application: {} } }));
+vi.mock('../hypervisor/logging', () => ({ logMessage: vi.fn(), logPluginClientMessage: vi.fn() }));
 
 import type { ResumableInfo } from '../runtime/resumable/resumable_store';
 import { ScriptRegistry } from '../runtime/script/registry';
@@ -12,7 +12,7 @@ const info = (id: number, over: Partial<ResumableInfo> = {}): ResumableInfo =>
     ({ id, status: 'running', type: 'resumable', owner: 'APPLICATION', method: 'm', params: [1], startedAt: 5, restarts: 0, ...over });
 
 function fakeStore(rows: ResumableInfo[] = []) {
-    const store: any = Object.assign(new EventEmitter(), { rows, cancel: jest.fn(), discard: jest.fn() });
+    const store: any = Object.assign(new EventEmitter(), { rows, cancel: vi.fn(), discard: vi.fn() });
     store.list = () => store.rows;
     return store;
 }
@@ -71,7 +71,7 @@ describe('hypervisorAppResumablesSource.get', () => {
 describe('hypervisorAppResumablesSource.onChange', () => {
     it('fires when the store or the scripts change, and follows restarts onto the new instance', () => {
         const { source, apps, lifecycle } = setup({ apps: { a: {} } });
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange('a', cb);
         apps.a.resumableStore.emit('change');
         expect(cb).toHaveBeenCalledTimes(1);
@@ -96,7 +96,7 @@ describe('hypervisorAppResumablesSource.onChange', () => {
 
     it('ignores other apps lifecycle', () => {
         const { source, lifecycle } = setup({ apps: { a: {} } });
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         lifecycle.emit('app_lifecycle', { id: 'other' }, 'started');
         expect(cb).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe('hypervisorAppResumablesSource actions', () => {
 
     it('cancels a script run through the script registry', () => {
         const { source, apps } = setup({ apps: { a: {} } });
-        const spy = jest.spyOn(apps.a.scripts, 'cancelRun').mockImplementation(() => { });
+        const spy = vi.spyOn(apps.a.scripts, 'cancelRun').mockImplementation(() => { });
         source.cancelRun('a', 'scene', '12');
         expect(spy).toHaveBeenCalledWith('scene', 12, 'Cancelled from the dashboard');
     });

@@ -1,6 +1,6 @@
 import "../../test/helpers/mock_hypervisor";
 
-jest.mock("../hypervisor/managed_apps", () => ({ HyperWrapper: Symbol("HyperWrapper") }));
+vi.mock("../hypervisor/managed_apps", () => ({ HyperWrapper: Symbol("HyperWrapper") }));
 
 import { autorun, runInAction } from "mobx";
 

@@ -71,12 +71,12 @@ export interface CanSuspendContext {
  */
 export abstract class ResumablePromise<T = any> extends ExtensiblePromise<T> {
     /** @internal */
-    static all<const T extends readonly Promise<any>[]>(promises: T) {
+    static all<const T extends readonly PromiseLike<any>[]>(promises: T) {
         return ResumableAllPromise.create(promises as any) as ResumableAllPromise<T>;
     }
 
     /** @internal */
-    static allSettled<const T extends readonly Promise<any>[]>(promises: T) {
+    static allSettled<const T extends readonly PromiseLike<any>[]>(promises: T) {
         return ResumableAllSettledPromise.create(promises as any) as ResumableAllSettledPromise<T>;
     }
 

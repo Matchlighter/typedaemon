@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('../hypervisor/logging', () => ({ logMessage: jest.fn() }));
+vi.mock('../hypervisor/logging', () => ({ logMessage: vi.fn() }));
 
 import { PersistentStorage } from '../hypervisor/persistent_storage';
 import { appStorageCounts, hypervisorAppStorageSource, LAZY_BYTES, type AppStorageHost } from './hypervisor_app_storage_source';
@@ -114,7 +114,7 @@ describe('hypervisorAppStorageSource.onChange', () => {
     it('notifies on writes and deletes of the live store, and stops after dispose', async () => {
         const storage = liveStorage('a');
         const { source } = setup({ live: { a: { state: 'started', storage } } });
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange('a', cb);
         storage.setValue('k', 1, NOW);
         expect(cb).toHaveBeenCalledTimes(1);
@@ -128,7 +128,7 @@ describe('hypervisorAppStorageSource.onChange', () => {
     it('follows a restart onto the new instance store and notifies', () => {
         const old = liveStorage('a');
         const { source, lifecycle, live } = setup({ live: { a: { state: 'started', storage: old } } });
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         const fresh = liveStorage('a');
         const next = { id: 'a', state: 'compiling', persistedStorage: fresh };
@@ -143,7 +143,7 @@ describe('hypervisorAppStorageSource.onChange', () => {
 
     it('ignores lifecycle events of other apps', () => {
         const { source, lifecycle } = setup({ live: { a: { state: 'started', storage: liveStorage('a') } } });
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         lifecycle.emit('app_lifecycle', { id: 'b', state: 'started' }, 'started');
         expect(cb).not.toHaveBeenCalled();

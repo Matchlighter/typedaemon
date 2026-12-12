@@ -17,7 +17,7 @@ describe('followAppInstance', () => {
         const a = { id: 'a' }, a2 = { id: 'a' };
         const { host, events } = setup(a);
         const log: string[] = [];
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = followAppInstance(host, 'a', (app, state) => { log.push(`bind ${app === a ? 1 : app === a2 ? 2 : '-'} ${state}`); return () => { log.push('unbind') } }, cb);
         expect(log).toEqual(['bind 1 undefined']);
         events.emit('app_lifecycle', { id: 'other' }, 'started');
@@ -33,7 +33,7 @@ describe('followAppInstance', () => {
 
     it('binds undefined when there is no instance', () => {
         const { host } = setup();
-        const bind = jest.fn();
+        const bind = vi.fn();
         followAppInstance(host, 'a', bind, () => { });
         expect(bind).toHaveBeenCalledWith(undefined, undefined);
     });
@@ -42,7 +42,7 @@ describe('followAppInstance', () => {
 describe('onAppLifecycle', () => {
     it('passes app and state, filters by id when given, and unsubscribes', () => {
         const { host, events } = setup();
-        const all = jest.fn(), one = jest.fn();
+        const all = vi.fn(), one = vi.fn();
         const offAll = onAppLifecycle(host, undefined, all);
         const offOne = onAppLifecycle(host, 'a', one);
         const a = { id: 'a' }, b = { id: 'b' };
@@ -62,7 +62,7 @@ describe('followAppEmitter', () => {
         const mk = () => ({ id: 'a', x: new EventEmitter(), y: new EventEmitter() });
         const a = mk(), a2 = mk();
         const { host, events } = setup(a);
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = followAppEmitter(host, 'a', cb, app => [(app as any)?.x, (app as any)?.y, undefined]);
         a.x.emit('change'); a.y.emit('change');
         expect(cb).toHaveBeenCalledTimes(2);
@@ -80,7 +80,7 @@ describe('followAppEmitter', () => {
 describe('onDistinct', () => {
     it('fires only when the read value changed', () => {
         let v = { n: 1 };
-        const cb = jest.fn();
+        const cb = vi.fn();
         const check = onDistinct(() => v, cb);
         check();
         expect(cb).not.toHaveBeenCalled();
@@ -108,8 +108,8 @@ describe('fan-out onto the host (td-7w4.21)', () => {
 
     it('many followers of an app share one change listener on each of its emitters', () => {
         const store = new EventEmitter();
-        const { host } = setup({ id: 'a', store });
-        const offs = Array.from({ length: 12 }, () => followAppEmitter(host, 'a', () => { }, app => [app?.store]));
+        const { host } = setup({ id: 'a', schedules: store });
+        const offs = Array.from({ length: 12 }, () => followAppEmitter(host, 'a', () => { }, app => [app?.schedules]));
         expect(store.listenerCount('change')).toBe(1);
         offs.forEach(off => off());
         expect(store.listenerCount('change')).toBe(0);

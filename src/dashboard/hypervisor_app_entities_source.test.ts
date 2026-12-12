@@ -42,7 +42,7 @@ describe('hypervisorAppEntitiesSource', () => {
 
     it('forwards provider changes', () => {
         const { source, observers } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         observers[0].cb();
         expect(cb).toHaveBeenCalledTimes(1);
@@ -50,7 +50,7 @@ describe('hypervisorAppEntitiesSource', () => {
 
     it('re-binds to the new instance on every lifecycle event of the app, and notifies', () => {
         const { source, observers, lifecycle } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         const next = { id: 'a' };
         lifecycle.emit('app_lifecycle', next, 'starting');
@@ -61,7 +61,7 @@ describe('hypervisorAppEntitiesSource', () => {
 
     it('ignores other apps lifecycle events', () => {
         const { source, observers, lifecycle } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb);
         lifecycle.emit('app_lifecycle', { id: 'b' }, 'started');
         expect(observers).toHaveLength(1);
@@ -70,7 +70,7 @@ describe('hypervisorAppEntitiesSource', () => {
 
     it('stops observing and listening on dispose', () => {
         const { source, observers, lifecycle } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('a', cb)();
         expect(observers[0].disposed).toBe(true);
         lifecycle.emit('app_lifecycle', { id: 'a' }, 'started');

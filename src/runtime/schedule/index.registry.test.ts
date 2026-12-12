@@ -1,18 +1,19 @@
+import type { Mock } from "vitest";
 import { ScheduleRegistry } from "./registry";
 
 const mockApp = { schedules: undefined as any, cleanups: { unorderedGroup: () => ({ addExposed: (fn: () => void) => fn }) } };
-jest.mock("../../hypervisor/current", () => ({
+vi.mock("../../hypervisor/current", () => ({
     current: {
         get application() { return mockApp },
         hypervisor: { currentConfig: { location: { timezone: "America/New_York", latitude: 40.7128, longitude: -74.006, elevation: 10 } } },
     },
 }));
-jest.mock("../../hypervisor/logging", () => ({ logPluginClientMessage: jest.fn() }));
-jest.mock("../../plugins/base", () => ({
-    bind_callback_env: jest.fn((cb) => cb),
-    notePluginAnnotation: jest.fn(),
-    handle_client_error: jest.fn(),
-    get_plugin: jest.fn(() => ({ ha_config: { time_zone: "America/New_York", latitude: 40.7128, longitude: -74.006, elevation: 10 } })),
+vi.mock("../../hypervisor/logging", () => ({ logPluginClientMessage: vi.fn() }));
+vi.mock("../../plugins/base", () => ({
+    bind_callback_env: vi.fn((cb) => cb),
+    notePluginAnnotation: vi.fn(),
+    handle_client_error: vi.fn(),
+    get_plugin: vi.fn(() => ({ ha_config: { time_zone: "America/New_York", latitude: 40.7128, longitude: -74.006, elevation: 10 } })),
 }));
 
 import * as baseMock from "../../plugins/base";
@@ -23,11 +24,11 @@ let registry: ScheduleRegistry;
 const only = () => { expect(registry.list()).toHaveLength(1); return registry.list()[0] };
 
 beforeEach(() => {
-    jest.useFakeTimers();
-    jest.setSystemTime(NOW);
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
     registry = mockApp.schedules = new ScheduleRegistry();
 });
-afterEach(() => { jest.useRealTimers() });
+afterEach(() => { vi.useRealTimers() });
 
 describe("schedules are registered with the app's ScheduleRegistry", () => {
     it("run_every: interval, expression as written, next/last follow the fires", async () => {
@@ -36,7 +37,7 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
         expect(only()).toMatchObject({ expression: "run_every('5m')", kind: "interval", method: "poll", nextAt: NOW + 300_000 });
         expect(only().lastAt).toBeUndefined();
 
-        await jest.advanceTimersByTimeAsync(300_000);
+        await vi.advanceTimersByTimeAsync(300_000);
         expect(calls).toBe(1);
         expect(only()).toMatchObject({ lastAt: NOW + 300_000, lastResult: "ok", nextAt: NOW + 600_000 });
     });
@@ -50,7 +51,7 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
     it("run_in: one-shot, keeps its last result once fired", async () => {
         run_in("10s")(function later() { });
         expect(only()).toMatchObject({ expression: "run_in('10s')", kind: "at", method: "later", nextAt: NOW + 10_000 });
-        await jest.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(10_000);
         const row = only();
         expect(row).toMatchObject({ lastAt: NOW + 10_000, lastResult: "ok" });
         expect(row.nextAt).toBeUndefined();
@@ -78,14 +79,14 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
     });
 
     it("records a callback that throws as an error, tells the app, and keeps a recurring schedule going", async () => {
-        const handled = baseMock.handle_client_error as jest.Mock;
+        const handled = baseMock.handle_client_error as Mock;
         let calls = 0;
         run_every("1s")(function flaky() { if (calls++ === 0) throw new Error("boom") });
-        await jest.advanceTimersByTimeAsync(1_000);
+        await vi.advanceTimersByTimeAsync(1_000);
         expect(handled).toHaveBeenCalledWith(expect.objectContaining({ message: "boom" }));
         expect(only()).toMatchObject({ lastResult: "error", lastAt: NOW + 1_000, nextAt: NOW + 2_000 });
 
-        await jest.advanceTimersByTimeAsync(1_000);
+        await vi.advanceTimersByTimeAsync(1_000);
         expect(calls).toBe(2);
         expect(only().lastResult).toBe("ok");
     });
@@ -93,10 +94,10 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
     it("an awaited async callback counts as fired when it settles", async () => {
         let finish!: () => void;
         run_in("1s")(() => new Promise<void>(r => { finish = r }));
-        await jest.advanceTimersByTimeAsync(1_000);
+        await vi.advanceTimersByTimeAsync(1_000);
         expect(only().lastResult).toBeUndefined();
         finish();
-        await jest.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(0);
         expect(only().lastResult).toBe("ok");
     });
 

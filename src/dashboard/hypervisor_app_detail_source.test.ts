@@ -55,7 +55,7 @@ describe('hypervisorAppDetailSource', () => {
             let rows: any[] = [{}];
             const resumableStore = Object.assign(new EventEmitter(), { list: () => rows });
             const { source } = setup({ lights: {} }, [inst({ resumableStore })]);
-            const cb = jest.fn();
+            const cb = vi.fn();
             source.onChange('lights', cb);
             resumableStore.emit('change');
             expect(cb).not.toHaveBeenCalled();
@@ -76,7 +76,7 @@ describe('hypervisorAppDetailSource', () => {
             let rows: any[] = [{}];
             const schedules = Object.assign(new EventEmitter(), { list: () => rows });
             const { source } = setup({ lights: {} }, [inst({ schedules })]);
-            const cb = jest.fn();
+            const cb = vi.fn();
             source.onChange('lights', cb);
             schedules.emit('change');
             expect(cb).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe('hypervisorAppDetailSource', () => {
     });
 
     describe('storage count', () => {
-        const store = (keys: string[]) => Object.assign(new EventEmitter(), { keys, getValue: () => 1, keyBytes(this: any, k: string) { return JSON.stringify(this.getValue(k)).length }, keyInfo: () => undefined as { at: number } | undefined });
+        const store = (keys: string[]) => Object.assign(new EventEmitter(), { keys, getValue: (_k: string): unknown => 1, keyBytes(this: any, k: string) { return JSON.stringify(this.getValue(k)).length }, keyInfo: () => undefined as { at: number } | undefined });
 
         it('counts user keys of the open store', () => {
             const { source } = setup({ lights: {} }, [inst({ persistedStorage: store(['a', 'b', '_destroyers']) })]);
@@ -126,7 +126,7 @@ describe('hypervisorAppDetailSource', () => {
         it('notifies when keys are added or removed, not on plain overwrites', () => {
             const s = store(['a']);
             const { source } = setup({ lights: {} }, [inst({ persistedStorage: s })]);
-            const cb = jest.fn();
+            const cb = vi.fn();
             source.onChange('lights', cb);
             s.emit('change', { type: 'set', key: 'a', internal: false });
             expect(cb).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe('hypervisorAppDetailSource', () => {
         it('notifies when the stored size or the internal key count changes', () => {
             const s = store(['a']);
             const { source } = setup({ lights: {} }, [inst({ persistedStorage: s })]);
-            const cb = jest.fn();
+            const cb = vi.fn();
             source.onChange('lights', cb);
             s.getValue = () => 'longer';
             s.emit('change', { type: 'set', key: 'a', internal: false });
@@ -199,7 +199,7 @@ describe('hypervisorAppDetailSource', () => {
     it('notifies only for the watched app', () => {
         const live = inst();
         const { source, events } = setup({ lights: {}, other: {} }, [live]);
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange('lights', cb);
         events.emit('app_lifecycle', inst({ id: 'other' }), 'started');
         expect(cb).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe('hypervisorAppDetailSource', () => {
 
     it('ignores config changes to other apps', () => {
         const { source, config, configWatchers } = setup({ lights: {}, other: {} }, [inst()]);
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('lights', cb);
         config.other = { source: 'x.ts' };
         configWatchers.forEach(w => w());
@@ -226,7 +226,7 @@ describe('hypervisorAppDetailSource', () => {
     it('does not rebuild other apps\' rows or re-notify when its own row is unchanged', () => {
         const live = inst();
         const { source, events } = setup({ lights: {} }, [live]);
-        const cb = jest.fn();
+        const cb = vi.fn();
         source.onChange('lights', cb);
         events.emit('app_lifecycle', live, 'started');
         expect(cb).not.toHaveBeenCalled();
@@ -253,7 +253,7 @@ describe('hypervisorAppDetailSource', () => {
         it('notifies when routes appear (app restart), not for other apps', () => {
             const { routes, plugins } = withRoutes();
             const { source } = setup({ lights: { uuid: 'u-1' } }, [inst()], '/wd', plugins);
-            const cb = jest.fn();
+            const cb = vi.fn();
             source.onChange('lights', cb);
             routes.add({ appUuid: 'other', kind: 'route', method: 'GET', path: '/x', handler: 'x' });
             expect(cb).not.toHaveBeenCalled();

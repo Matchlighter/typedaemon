@@ -3,12 +3,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('./logging', () => {
+vi.mock('./logging', () => {
     const logger = { logMessage() { }, close() { } };
-    return { createDomainLogger: () => logger, NUMERIC_LOG_LEVELS: {}, logMessage: jest.fn(), ORIGINAL_CONSOLE: console, setFallbackLogger: jest.fn() };
+    return { createDomainLogger: () => logger, NUMERIC_LOG_LEVELS: {}, logMessage: vi.fn(), ORIGINAL_CONSOLE: console, setFallbackLogger: vi.fn() };
 });
-jest.mock('./vm', () => ({ createApplicationVM: jest.fn(), determineModuleContext: jest.fn() }));
-jest.mock('./sentry', () => ({ captureExceptionWithSourceMaps: jest.fn() }));
+vi.mock('./vm', () => ({ createApplicationVM: vi.fn(), determineModuleContext: vi.fn() }));
+vi.mock('./sentry', () => ({ captureExceptionWithSourceMaps: vi.fn() }));
 
 import { DestroyerStore } from './destroyer';
 import { Hypervisor } from './hypervisor';

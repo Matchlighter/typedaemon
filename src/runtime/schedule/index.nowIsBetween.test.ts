@@ -3,7 +3,7 @@ import { autorun, computed } from "mobx";
 import { nowIsBetween } from "./index";
 
 // Mock the current module to avoid dependencies on hypervisor
-jest.mock("../../hypervisor/current", () => ({
+vi.mock("../../hypervisor/current", () => ({
   current: {
     hypervisor: {
       currentConfig: {
@@ -17,21 +17,21 @@ jest.mock("../../hypervisor/current", () => ({
     },
     application: {
       cleanups: {
-        unorderedGroup: jest.fn(() => ({
-          addExposed: jest.fn(),
+        unorderedGroup: vi.fn(() => ({
+          addExposed: vi.fn(),
         })),
       },
     },
   },
 }));
 
-jest.mock("../../hypervisor/logging", () => ({
-  logPluginClientMessage: jest.fn(),
+vi.mock("../../hypervisor/logging", () => ({
+  logPluginClientMessage: vi.fn(),
 }));
 
-jest.mock("../../plugins/base", () => ({
-  bind_callback_env: jest.fn((cb) => cb),
-  get_plugin: jest.fn(() => ({
+vi.mock("../../plugins/base", () => ({
+  bind_callback_env: vi.fn((cb) => cb),
+  get_plugin: vi.fn(() => ({
     ha_config: {
       time_zone: "America/New_York",
       latitude: 40.7128,
@@ -44,13 +44,13 @@ jest.mock("../../plugins/base", () => ({
 describe("nowIsBetween", () => {
   const tz = "America/New_York";
   // 10:00Z == 05:00 EST
-  const at = (iso: string) => jest.setSystemTime(new Date(iso));
+  const at = (iso: string) => vi.setSystemTime(new Date(iso));
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     at("2025-11-18T10:00:00Z");
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => vi.useRealTimers());
 
   it("true inside a same-day range", () => {
     expect(nowIsBetween("04:00", "06:00", { timezone: tz })).toBe(true);
@@ -135,14 +135,14 @@ describe("nowIsBetween", () => {
       const dispose = autorun(() => { seen.push(nowIsBetween("06:00", "08:00", { timezone: tz })) }); // 05:00 now
       expect(seen).toEqual([false]);
 
-      jest.advanceTimersByTime(HOUR - 1);
+      vi.advanceTimersByTime(HOUR - 1);
       expect(seen).toEqual([false]);
-      jest.advanceTimersByTime(1); // 06:00
+      vi.advanceTimersByTime(1); // 06:00
       expect(seen).toEqual([false, true]);
 
-      jest.advanceTimersByTime(2 * HOUR - 1);
+      vi.advanceTimersByTime(2 * HOUR - 1);
       expect(seen).toEqual([false, true]);
-      jest.advanceTimersByTime(1); // 08:00
+      vi.advanceTimersByTime(1); // 08:00
       expect(seen).toEqual([false, true, false]);
       dispose();
     });
@@ -151,21 +151,21 @@ describe("nowIsBetween", () => {
       const c = computed(() => nowIsBetween("04:00", "06:00", { timezone: tz }));
       const seen: boolean[] = [];
       const dispose = autorun(() => { seen.push(c.get()) });
-      jest.advanceTimersByTime(HOUR);
+      vi.advanceTimersByTime(HOUR);
       expect(seen).toEqual([true, false]);
       dispose();
     });
 
     it("clears timers on dispose", () => {
       const dispose = autorun(() => { nowIsBetween("06:00", "08:00", { timezone: tz }) });
-      expect(jest.getTimerCount()).toBe(1);
+      expect(vi.getTimerCount()).toBe(1);
       dispose();
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it("creates no timer outside a derivation", () => {
       nowIsBetween("06:00", "08:00", { timezone: tz });
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 });

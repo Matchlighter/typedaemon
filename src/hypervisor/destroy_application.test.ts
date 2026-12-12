@@ -7,7 +7,7 @@ import { DestroyerStore } from "./destroyer";
 import { UtilityHypervisor } from "./hypervisor";
 import { PersistentStorage } from "./persistent_storage";
 
-const destroyed = jest.fn();
+const destroyed = vi.fn();
 DestroyerStore.defineDestroyerClass("Test", async (app, options: { thing: string }) => {
     destroyed(app.id, options);
 });

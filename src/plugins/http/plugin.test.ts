@@ -22,8 +22,8 @@ describe('HTTP plugin server', () => {
         app = await t.inState('web', 'started');
         plugin = t.hv.getPlugin('http')!.instance as any as HttpPlugin;
         await new Promise<void>(resolve => (plugin as any).server.listening ? resolve() : (plugin as any).server.once('listening', resolve));
-        jest.spyOn(console, 'debug').mockImplementation(() => { });
-        jest.spyOn(console, 'error').mockImplementation(() => { }); // Express logs 500s
+        vi.spyOn(console, 'debug').mockImplementation(() => { });
+        vi.spyOn(console, 'error').mockImplementation(() => { }); // Express logs 500s
     });
 
     it('reports status and version', async () => {
@@ -50,7 +50,7 @@ describe('HTTP plugin server', () => {
     });
 
     it('runs handlers as the app, and keeps a throwing handler from taking the server down', async () => {
-        const log = jest.spyOn(app, 'logClientMessage');
+        const log = vi.spyOn(app, 'logClientMessage');
         asApp(() => {
             plugin.api.handle.get('/boom')(() => { throw new Error('handler failed') });
             plugin.api.handle.get('/reject')(async () => { throw new Error('async failed') });

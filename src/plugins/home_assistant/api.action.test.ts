@@ -1,32 +1,32 @@
 const mockApplication = {
     uuid: "My-App",
     invoke: (fn: Function, ...args: any[]) => fn(...args),
-    logClientMessage: jest.fn(),
+    logClientMessage: vi.fn(),
     cleanups: {
         unorderedGroup: () => ({ addExposed: (f: Function) => f }),
     },
 };
 
-jest.mock('../../hypervisor/current', () => ({
+vi.mock('../../hypervisor/current', () => ({
     current: {
         get application() { return mockApplication },
     }
 }));
 
-jest.mock('../../hypervisor/logging', () => ({
-    logMessage: jest.fn(),
-    logPluginClientMessage: jest.fn(),
+vi.mock('../../hypervisor/logging', () => ({
+    logMessage: vi.fn(),
+    logPluginClientMessage: vi.fn(),
 }));
 
 import { homeAssistantApi } from './api';
 
 function setup() {
     let handler: (payload: any) => any;
-    const unsubscribe = jest.fn();
+    const unsubscribe = vi.fn();
     const plugin: any = {
-        request: jest.fn(async () => null),
+        request: vi.fn(async () => null),
         _ha_api: {
-            subscribeMessage: jest.fn(async (cb) => {
+            subscribeMessage: vi.fn(async (cb) => {
                 handler = cb;
                 return unsubscribe;
             }),
@@ -68,7 +68,7 @@ describe("ha.action", () => {
 
     it("responds with the handler result", async () => {
         const { api, plugin, call } = setup();
-        const handler = jest.fn(async (data) => ({ doubled: data.x * 2 }));
+        const handler = vi.fn(async (data) => ({ doubled: data.x * 2 }));
         api.action("my_action")(handler);
 
         await call(call_payload({ x: 2 }));

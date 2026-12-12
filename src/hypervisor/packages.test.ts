@@ -1,25 +1,28 @@
+import type { Mock } from "vitest";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-jest.mock("execa", () => jest.fn(() => {
-    const proc: any = Promise.resolve({ exitCode: 0, failed: false });
-    proc.stdout = { on: jest.fn() };
-    proc.stderr = { on: jest.fn() };
-    return proc;
+vi.mock("execa", () => ({
+    default: vi.fn(() => {
+        const proc: any = Promise.resolve({ exitCode: 0, failed: false });
+        proc.stdout = { on: vi.fn() };
+        proc.stderr = { on: vi.fn() };
+        return proc;
+    }),
 }));
-jest.mock("./logging", () => ({ logMessage: jest.fn() }));
+vi.mock("./logging", () => ({ logMessage: vi.fn() }));
 
 import execa from "execa";
 import { logMessage } from "./logging";
 import { installConfigDependencies, YARN_BIN } from "./packages";
 
-const yarnInstalls = () => (execa as any as jest.Mock).mock.calls.filter(c => c[0] == YARN_BIN);
+const yarnInstalls = () => (execa as any as Mock).mock.calls.filter(c => c[0] == YARN_BIN);
 
 describe("installConfigDependencies", () => {
     let dir: string;
     beforeEach(async () => {
-        (execa as any as jest.Mock).mockClear();
+        (execa as any as Mock).mockClear();
         dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "td-preinstall-"));
     });
     afterEach(async () => {
@@ -69,10 +72,10 @@ describe("installConfigDependencies", () => {
     });
 
     test("retries after a failed install", async () => {
-        (execa as any as jest.Mock).mockImplementationOnce(() => {
+        (execa as any as Mock).mockImplementationOnce(() => {
             const proc: any = Promise.resolve({ exitCode: 1, failed: true });
-            proc.stdout = { on: jest.fn() };
-            proc.stderr = { on: jest.fn() };
+            proc.stdout = { on: vi.fn() };
+            proc.stderr = { on: vi.fn() };
             return proc;
         });
         await expect(installConfigDependencies(dir, { "lodash": "^4.17.0" })).rejects.toThrow();
@@ -84,13 +87,13 @@ describe("installConfigDependencies", () => {
 
     test("warns and leaves an unparseable package.json alone", async () => {
         await fs.promises.writeFile(path.join(dir, "package.json"), "{ not json");
-        (logMessage as jest.Mock).mockClear();
+        (logMessage as Mock).mockClear();
 
         await installConfigDependencies(dir, { "lodash": "^4.17.0" });
 
         expect(yarnInstalls()).toHaveLength(0);
         expect(await fs.promises.readFile(path.join(dir, "package.json"), "utf8")).toBe("{ not json");
-        expect((logMessage as jest.Mock).mock.calls.some(c => c[0] == "warn" && /parse/i.test(c[1]))).toBe(true);
+        expect((logMessage as Mock).mock.calls.some(c => c[0] == "warn" && /parse/i.test(c[1]))).toBe(true);
     });
 
     test("removes managed state when all packages are removed", async () => {

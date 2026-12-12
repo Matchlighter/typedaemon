@@ -20,10 +20,10 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
     }
 
     async _start() {
-        const { PLUGIN_TYPES } = require("../plugins");
-
         this.transitionState("starting");
 
+        // Lazy: ../plugins imports back into the hypervisor
+        const { PLUGIN_TYPES } = await import("../plugins/index.js");
         const PluginClass = PLUGIN_TYPES[this.options.type];
         this._instance = new PluginClass(this);
 

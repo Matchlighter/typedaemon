@@ -5,7 +5,7 @@ const row = (id: string, state: AppRow['state'] = 'started'): AppRow => ({ id, n
 
 function fakeSource(init: { apps: AppRow[]; orphans: string[] }) {
     let listener: (c: AppsChange) => void;
-    const off = jest.fn();
+    const off = vi.fn();
     const source: AppsSource = {
         list: () => init.apps,
         orphans: async () => init.orphans.map(id => ({ id })),
@@ -22,7 +22,7 @@ describe('apps topic', () => {
 
     it('forwards app changes as upserts and removals', () => {
         const { source, fire } = fakeSource({ apps: [], orphans: [] });
-        const emit = jest.fn();
+        const emit = vi.fn();
         appsTopic(source).subscribe(undefined, emit);
         fire({ type: 'app', row: row('a', 'stopping') });
         fire({ type: 'removed', id: 'b' });
@@ -32,7 +32,7 @@ describe('apps topic', () => {
 
     it('re-reads orphans when they change', async () => {
         const { source, fire, init } = fakeSource({ apps: [], orphans: [] });
-        const emit = jest.fn();
+        const emit = vi.fn();
         appsTopic(source).subscribe(undefined, emit);
         init.orphans = ['old'];
         fire({ type: 'orphans' });
@@ -42,7 +42,7 @@ describe('apps topic', () => {
 
     it('unsubscribes from the source', () => {
         const { source, off } = fakeSource({ apps: [], orphans: [] });
-        appsTopic(source).subscribe(undefined, jest.fn())();
+        appsTopic(source).subscribe(undefined, vi.fn())();
         expect(off).toHaveBeenCalled();
     });
 });

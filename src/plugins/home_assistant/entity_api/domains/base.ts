@@ -39,8 +39,9 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     /**
      * Called with each command payload HA sends. Domains with `on_<command>` handlers route commands to them instead.
      * Assign your own to handle commands (the default logs the payload)
+     * @param key Which command topic it arrived on (see `command_keys()`); `"command"` for the primary `command_topic`.
      */
-    handle_command(payload: any) {
+    handle_command(payload: any, key?: string) {
         // TODO
         console.log(payload)
     }

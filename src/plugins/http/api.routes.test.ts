@@ -3,14 +3,14 @@ import * as path from "path";
 
 const cleanups: (() => any)[] = [];
 const mockApp = { uuid: "u-1", source_directory: "/w/apps/lights", cleanups: { append: (f: () => any) => { cleanups.push(f) } }, invoke: (f: () => any) => f() };
-jest.mock("../../hypervisor/current", () => ({ current: { get application() { return mockApp } } }));
-jest.mock("../base", () => ({
-    assert_application_context: jest.fn(),
-    bind_callback_env: jest.fn((cb) => cb),
+vi.mock("../../hypervisor/current", () => ({ current: { get application() { return mockApp } } }));
+vi.mock("../base", () => ({
+    assert_application_context: vi.fn(),
+    bind_callback_env: vi.fn((cb) => cb),
     getOrCreateLocalData: (_p: any, _a: any, _k: any, build: any) => (mockApp as any).store ??= build(_p, _a),
-    handle_client_error: jest.fn(),
-    makeApiExport: jest.fn(),
-    notePluginAnnotation: jest.fn(),
+    handle_client_error: vi.fn(),
+    makeApiExport: vi.fn(),
+    notePluginAnnotation: vi.fn(),
 }));
 
 import { httpApi } from "./api";
@@ -21,7 +21,7 @@ beforeEach(() => {
     cleanups.length = 0;
     delete (mockApp as any).store;
     routes = new HttpRouteRegistry();
-    plugin = { routes, registerAppStore: jest.fn(), unregisterAppStore: jest.fn() };
+    plugin = { routes, registerAppStore: vi.fn(), unregisterAppStore: vi.fn() };
     http = httpApi(plugin);
 });
 
@@ -47,7 +47,7 @@ describe("routes an app registers are recorded for the dashboard", () => {
 
     it("forgets the app's routes when the app cleans up (restart)", async () => {
         http.handle.get("/a")(function a() { });
-        const changed = jest.fn();
+        const changed = vi.fn();
         routes.on("change", changed);
         for (const c of cleanups) await c();
         expect(routes.list("u-1")).toEqual([]);

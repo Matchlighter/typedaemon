@@ -19,7 +19,7 @@ describe("TDCover", () => {
     it("routes OPEN/CLOSE/STOP to handlers", async () => {
         const e = new TDCover("uuid:ent1");
         const { send } = await discovered(e);
-        e.on_open = jest.fn(); e.on_close = jest.fn(); e.on_stop = jest.fn();
+        e.on_open = vi.fn(); e.on_close = vi.fn(); e.on_stop = vi.fn();
         send("command", "OPEN");
         send("command", "CLOSE");
         send("command", "STOP");
@@ -66,7 +66,7 @@ describe("TDCover", () => {
         it("routes set_position to its handler as a number", async () => {
             const e = new TDCover("uuid:ent1", { position: true });
             const { send } = await discovered(e);
-            e.on_set_position = jest.fn();
+            e.on_set_position = vi.fn();
             send("set_position", "42");
             expect(e.on_set_position).toHaveBeenCalledWith(42);
             expect(e.position).toBeUndefined();
@@ -105,8 +105,8 @@ describe("TDCover", () => {
             send("tilt_command", "30");
             expect(lastState(published)).toMatchObject({ tilt: 30 });
 
-            e.on_set_tilt = jest.fn();
-            e.on_stop_tilt = jest.fn();
+            e.on_set_tilt = vi.fn();
+            e.on_stop_tilt = vi.fn();
             send("tilt_command", "60");
             send("tilt_command", "stop");
             expect(e.on_set_tilt).toHaveBeenCalledWith(60);

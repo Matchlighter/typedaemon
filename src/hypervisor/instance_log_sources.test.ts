@@ -2,12 +2,12 @@ import * as os from 'os';
 import * as path from 'path';
 
 const created: any[] = [];
-jest.mock('./logging', () => ({
+vi.mock('./logging', () => ({
     createDomainLogger: (opts: any) => { created.push(opts); return { logMessage() { }, close() { } } },
     NUMERIC_LOG_LEVELS: {},
 }));
-jest.mock('./vm', () => ({ createApplicationVM: jest.fn(), determineModuleContext: jest.fn() }));
-jest.mock('./sentry', () => ({ captureExceptionWithSourceMaps: jest.fn() }));
+vi.mock('./vm', () => ({ createApplicationVM: vi.fn(), determineModuleContext: vi.fn() }));
+vi.mock('./sentry', () => ({ captureExceptionWithSourceMaps: vi.fn() }));
 
 import { ApplicationInstance } from './application_instance';
 import { PluginInstance } from './plugin_instance';

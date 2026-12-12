@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 
-jest.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
+vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
 
 import { AppNamespace } from './managed_apps';
 import { RequireRestart, configChangeHandler } from './managed_config_events';
@@ -13,7 +13,7 @@ class FakeInstance extends EventEmitter {
     state = 'initializing';
     startCause?: string;
     startChanged?: string[];
-    instance = { configuration_updated: jest.fn() };
+    instance = { configuration_updated: vi.fn() };
     onConfig: (ncfg: any, ocfg: any) => Promise<void>;
     constructor(public context: any, public options: any) {
         super();

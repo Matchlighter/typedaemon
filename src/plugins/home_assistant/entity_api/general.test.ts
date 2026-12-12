@@ -7,7 +7,7 @@ class MultiTopicEntity extends EntityClass<string, {}, { presets?: boolean }> {
     static domain = "multi";
     static { this._defaultAutocleaner(); }
 
-    received: [any, string][] = [];
+    received: [any, string | undefined][] = [];
 
     protected command_keys() {
         const keys = [...super.command_keys(), "set_position"];
@@ -15,7 +15,7 @@ class MultiTopicEntity extends EntityClass<string, {}, { presets?: boolean }> {
         return keys;
     }
 
-    handle_command(payload: any, key: string) {
+    handle_command(payload: any, key?: string) {
         this.received.push([payload, key]);
     }
 }
@@ -122,7 +122,7 @@ describe("per-field state", () => {
 
     it.each(["state", "attrs"])("rejects reserved field %s", (k) => {
         class Bad extends FieldStateEntity {
-            protected getStateFields() { return { [k]: 1 } }
+            protected getStateFields(): any { return { [k]: 1 } }
         }
         expect(() => (new Bad("uuid:ent1") as any)._statePayload()).toThrow(/reserved key/);
     });

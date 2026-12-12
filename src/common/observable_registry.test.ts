@@ -25,7 +25,7 @@ describe('ObservableRegistry', () => {
         const reg = new Reg();
         const a = reg.add('a');
         a.update({ extra: 1 });
-        const changes = jest.fn();
+        const changes = vi.fn();
         reg.on('change', changes);
         a.update({ extra: 1 });
         a.update({ extra: undefined });

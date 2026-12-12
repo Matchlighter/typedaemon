@@ -29,7 +29,7 @@ describe("TDVacuum", () => {
         const e = new TDVacuum("uuid:ent1");
         const { send } = await discovered(e);
         const names = ["start", "pause", "stop", "return_to_base", "clean_spot", "locate"] as const;
-        for (const n of names) (e as any)[`on_${n}`] = jest.fn();
+        for (const n of names) (e as any)[`on_${n}`] = vi.fn();
         for (const n of names) send("command", n);
         send("command", "bogus");
         for (const n of names) expect((e as any)[`on_${n}`]).toHaveBeenCalledTimes(1);
@@ -39,7 +39,7 @@ describe("TDVacuum", () => {
         const e = new TDVacuum("uuid:ent1", { payload_start: "go", payload_return_to_base: "home" });
         const { dd, send } = await discovered(e);
         expect(dd).toMatchObject({ payload_start: "go", payload_return_to_base: "home" });
-        e.on_start = jest.fn(); e.on_return_to_base = jest.fn();
+        e.on_start = vi.fn(); e.on_return_to_base = vi.fn();
         send("command", "go"); send("command", "home"); send("command", "start");
         expect(e.on_start).toHaveBeenCalledTimes(1);
         expect(e.on_return_to_base).toHaveBeenCalledTimes(1);
@@ -55,7 +55,7 @@ describe("TDVacuum", () => {
             expect(lastState(published)).toMatchObject({ fan_speed: "max" });
             send("set_fan_speed", "nope");
             expect(e.fan_speed).toBe("max");
-            e.on_set_fan_speed = jest.fn();
+            e.on_set_fan_speed = vi.fn();
             send("set_fan_speed", "min");
             expect(e.on_set_fan_speed).toHaveBeenCalledWith("min");
             expect(e.fan_speed).toBe("max");
@@ -67,7 +67,7 @@ describe("TDVacuum", () => {
             const e = new TDVacuum("uuid:ent1", { send_command: true });
             const { dd, send } = await discovered(e);
             expect(dd.send_command_topic).toBe(`${BASE}/cmd/send_command`);
-            e.on_send_command = jest.fn();
+            e.on_send_command = vi.fn();
             send("send_command", "dock");
             send("send_command", '{"command":"go_to","x":1}');
             send("send_command", { command: "spot", y: 2 }); // already JSON-decoded by the subscription
@@ -79,7 +79,7 @@ describe("TDVacuum", () => {
         it("ignores malformed JSON and JSON without a command", async () => {
             const e = new TDVacuum("uuid:ent1", { send_command: true });
             const { send } = await discovered(e);
-            e.on_send_command = jest.fn();
+            e.on_send_command = vi.fn();
             send("send_command", '{"command":');
             send("send_command", '{"x":1}');
             expect(e.on_send_command).not.toHaveBeenCalled();

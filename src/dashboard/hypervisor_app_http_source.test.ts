@@ -44,7 +44,7 @@ describe('hypervisorAppHttpSource.list', () => {
 describe('hypervisorAppHttpSource.onChange', () => {
     it('fires for the app\'s routes only, until unsubscribed', () => {
         const { source, routes } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange('a', cb);
         routes.add({ appUuid: 'u-a', kind: 'route', method: 'GET', path: '/x', handler: 'x' });
         routes.add({ appUuid: 'b', kind: 'route', method: 'GET', path: '/x', handler: 'x' });
@@ -56,7 +56,7 @@ describe('hypervisorAppHttpSource.onChange', () => {
 
     it('fires on the app\'s lifecycle steps (restarts), not other apps\'', () => {
         const { source, events } = setup();
-        const cb = jest.fn();
+        const cb = vi.fn();
         const off = source.onChange('a', cb);
         events.emit('app_lifecycle', { id: 'b' }, 'started');
         expect(cb).not.toHaveBeenCalled();

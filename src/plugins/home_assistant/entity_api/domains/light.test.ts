@@ -45,8 +45,8 @@ describe("TDLight", () => {
     it("routes to handlers instead of optimistic updates", async () => {
         const e = new TDLight("uuid:ent1", { brightness: true });
         const { send } = await discovered(e);
-        e.on_turn_on = jest.fn();
-        e.on_turn_off = jest.fn();
+        e.on_turn_on = vi.fn();
+        e.on_turn_off = vi.fn();
         send("command", cmd({ state: "ON", brightness: 50, transition: 3, flash: "short" }));
         expect(e.on_turn_on).toHaveBeenCalledWith({ brightness: 50, transition: 3, flash: "short" });
         send("command", cmd({ state: "OFF", transition: 1 }));

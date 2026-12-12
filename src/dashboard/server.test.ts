@@ -240,9 +240,9 @@ describe('mountDashboard (real http + ws)', () => {
         unmount();
         const store = Object.assign(new (require('events').EventEmitter)(), {
             list: () => [{ id: 4, status: 'failed', type: 'resumable', owner: 'APPLICATION', method: 'm', params: [], startedAt: 1, restarts: 0, failure: { error: 'x', attempts: 1 } }],
-            cancel: jest.fn(), discard: jest.fn(),
+            cancel: vi.fn(), discard: vi.fn(),
         });
-        const scripts = Object.assign(new (require('events').EventEmitter)(), { list: () => [], cancelRun: jest.fn() });
+        const scripts = Object.assign(new (require('events').EventEmitter)(), { list: () => [], cancelRun: vi.fn() });
         const host: any = {
             working_directory: '/x', operations_directory: '/x', currentConfig: { apps: { a: { source: 'a.ts' } } },
             listApplications: () => [{ id: 'a', state: 'started', resumableStore: store, scripts }], listPlugins: () => [], getApplication: (id: string) => id === "a" ? { id: "a", state: "started", resumableStore: store, scripts } : undefined,

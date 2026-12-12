@@ -43,7 +43,7 @@ describe('hypervisorEntitySource', () => {
 
     it('watches the state of the entity and forwards changes', async () => {
         const t = setup([row({ entityId: 'sensor.x' })]);
-        const cb = jest.fn();
+        const cb = vi.fn();
         t.source.onChange('a/ha:x', cb);
         await flush();
         expect(t.observers.map(o => o.entityId)).toEqual(['sensor.x']);
@@ -53,7 +53,7 @@ describe('hypervisorEntitySource', () => {
 
     it('binds late when the entity_id becomes known, and re-binds when it changes', async () => {
         const t = setup([row()]);
-        t.source.onChange('a/ha:x', jest.fn());
+        t.source.onChange('a/ha:x', vi.fn());
         await flush();
         expect(t.observers).toEqual([]);
         t.rows[0] = row({ entityId: 'sensor.x' });
@@ -71,7 +71,7 @@ describe('hypervisorEntitySource', () => {
 
     it('re-binds to the restarted plugin and notifies', async () => {
         const t = setup([row({ entityId: 'sensor.x' })]);
-        const cb = jest.fn();
+        const cb = vi.fn();
         t.source.onChange('a/ha:x', cb);
         await flush();
         t.lifecycle.emit('plugin_lifecycle');
@@ -82,7 +82,7 @@ describe('hypervisorEntitySource', () => {
 
     it('releases everything on unsubscribe', async () => {
         const t = setup([row({ entityId: 'sensor.x' })]);
-        const off = t.source.onChange('a/ha:x', jest.fn());
+        const off = t.source.onChange('a/ha:x', vi.fn());
         await flush();
         off();
         expect(t.observers[0].disposed).toBe(true);

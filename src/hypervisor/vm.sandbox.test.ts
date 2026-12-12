@@ -42,7 +42,7 @@ describe('application sandbox VM', () => {
     });
 
     it('routes console output into the app log at the matching level', async () => {
-        const log = jest.spyOn(ApplicationInstance.prototype, 'logClientMessage');
+        const log = vi.spyOn(ApplicationInstance.prototype, 'logClientMessage');
         await runApp(`console.log("a"); console.warn("b"); console.error("c"); console.debug("d");`);
         const calls = log.mock.calls.filter(([level]) => ['info', 'warn', 'error', 'debug'].includes(level as string));
         expect(calls).toEqual(expect.arrayContaining([['info', 'a'], ['warn', 'b'], ['error', 'c'], ['debug', 'd']]));
@@ -70,7 +70,7 @@ describe('application sandbox VM', () => {
     });
 
     it('notes each file an app loads as a dependency to watch for changes', async () => {
-        const mark = jest.spyOn(ApplicationInstance.prototype, 'markFileDependency');
+        const mark = vi.spyOn(ApplicationInstance.prototype, 'markFileDependency');
         await runApp(`import { x } from "./dep"; export const y = x;`, { 'dep.ts': 'export const x = 1;' });
         const files = mark.mock.calls.map(([f]) => f);
         expect(files).toEqual(expect.arrayContaining([path.join(t.wd, 'sbx.ts'), path.join(t.wd, 'dep.ts')]));

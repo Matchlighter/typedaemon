@@ -3,7 +3,7 @@ import { HttpRouteRegistry } from "./routes";
 describe("HttpRouteRegistry", () => {
     it("lists an app's routes in registration order with unique ids, and announces changes with the app", () => {
         const r = new HttpRouteRegistry();
-        const changed = jest.fn();
+        const changed = vi.fn();
         r.on("change", changed);
         r.add({ appUuid: "a", kind: "route", method: "GET", path: "/x", handler: "x" });
         r.add({ appUuid: "b", kind: "static", path: "/ui", directory: "/d" });
@@ -16,7 +16,7 @@ describe("HttpRouteRegistry", () => {
     it("removes one registration; removing twice is quiet", () => {
         const r = new HttpRouteRegistry();
         const remove = r.add({ appUuid: "a", kind: "route", method: "GET", path: "/x", handler: "x" });
-        const changed = jest.fn();
+        const changed = vi.fn();
         r.on("change", changed);
         remove(); remove();
         expect(r.list("a")).toEqual([]);

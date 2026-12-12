@@ -3,10 +3,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { EventEmitter } from 'events';
 
-jest.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {}, logMessage: jest.fn(), logPluginClientMessage: jest.fn(), CONSOLE_METHODS: ['log', 'info', 'warn', 'error', 'debug'] }));
-jest.mock('./sentry', () => ({ captureExceptionWithSourceMaps: jest.fn() }));
+vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {}, logMessage: vi.fn(), logPluginClientMessage: vi.fn(), CONSOLE_METHODS: ['log', 'info', 'warn', 'error', 'debug'] }));
+vi.mock('./sentry', () => ({ captureExceptionWithSourceMaps: vi.fn() }));
 // No real package installs
-jest.mock('./packages', () => ({ installDependencies: jest.fn(async () => { }) }));
+vi.mock('./packages', () => ({ installDependencies: vi.fn(async () => { }) }));
 
 import { PluginNotStartedError } from '../plugins/base';
 import { ApplicationInstance } from './application_instance';
@@ -43,8 +43,8 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
             operations_directory: path.join(wd, '.ops'),
             currentConfig: {},
             defaultAppOperatingDirectory: (id: string) => path.join(wd, '.ops', 'app_environments', id),
-            logMessage: jest.fn(),
-            crossCallStore: { handleAppStart: jest.fn(async () => { }) },
+            logMessage: vi.fn(),
+            crossCallStore: { handleAppStart: vi.fn(async () => { }) },
             getPlugin: () => plugin,
             watchConfigEntry: (key: string, handler: any) => {
                 configWatchers[key] = handler;
@@ -58,7 +58,7 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
     });
 
     afterEach(async () => {
-        jest.useRealTimers();
+        vi.useRealTimers();
         await ns.shutdown();
         fs.rmSync(wd, { recursive: true, force: true });
     });
@@ -77,9 +77,9 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
 
     it('runs lifecycle hooks added before start once started', async () => {
         writeApp('a.ts', `export default class A { initialize() {} }`);
-        const hook = jest.fn();
+        const hook = vi.fn();
         const origStart = ApplicationInstance.prototype._start;
-        jest.spyOn(ApplicationInstance.prototype, '_start').mockImplementation(function (this: ApplicationInstance) {
+        vi.spyOn(ApplicationInstance.prototype, '_start').mockImplementation(function (this: ApplicationInstance) {
             this.addLifeCycleHook('started', hook);
             return origStart.call(this);
         });
@@ -132,10 +132,10 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
     });
 
     describe('restarts', () => {
-        beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] }));
+        beforeEach(() => vi.useFakeTimers({ toNotFake: ['setImmediate', 'nextTick'] }));
         // Advance past the restart debounce, then wait for the replacement's start
         const flush = async (ms = 200) => {
-            await jest.advanceTimersByTimeAsync(ms);
+            await vi.advanceTimersByTimeAsync(ms);
             await settled(app());
         };
 
@@ -189,7 +189,7 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
             writeApp('a.ts', `export default class A { }`);
             const orig = (ApplicationInstance.prototype as any).compileModule;
             let first = true;
-            jest.spyOn(ApplicationInstance.prototype as any, 'compileModule').mockImplementation(function (this: any) {
+            vi.spyOn(ApplicationInstance.prototype as any, 'compileModule').mockImplementation(function (this: any) {
                 if (first) { first = false; throw new PluginNotStartedError('mqtt'); }
                 return orig.call(this);
             });
@@ -208,7 +208,7 @@ describe('ApplicationInstance lifecycle (real app files)', () => {
             writeApp('a.ts', `export default class A { }`);
             const orig = (ApplicationInstance.prototype as any).compileModule;
             let first = true;
-            jest.spyOn(ApplicationInstance.prototype as any, 'compileModule').mockImplementation(function (this: any) {
+            vi.spyOn(ApplicationInstance.prototype as any, 'compileModule').mockImplementation(function (this: any) {
                 if (first) { first = false; throw new PluginNotStartedError('mqtt'); }
                 return orig.call(this);
             });

@@ -2,9 +2,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-jest.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
-jest.mock('./sentry', () => ({ captureExceptionWithSourceMaps: jest.fn() }));
-jest.mock('./vm', () => ({ createApplicationVM: jest.fn(), determineModuleContext: jest.fn() }));
+vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {} }));
+vi.mock('./sentry', () => ({ captureExceptionWithSourceMaps: vi.fn() }));
+vi.mock('./vm', () => ({ createApplicationVM: vi.fn(), determineModuleContext: vi.fn() }));
 
 import { Hypervisor } from './hypervisor';
 
@@ -15,7 +15,7 @@ function setup(cleared: string[]) {
     const file = path.join(wd, 'config.json');
     fs.writeFileSync(file, JSON.stringify({ apps: { a: { source: 'apps/a.ts' } } }));
     const h = new Hypervisor({ working_directory: wd, no_watching: true }) as any;
-    h.appInstances = { clearOverrides: jest.fn(() => cleared), sync: jest.fn() };
+    h.appInstances = { clearOverrides: vi.fn(() => cleared), sync: vi.fn() };
     return { h, file };
 }
 
@@ -82,8 +82,8 @@ describe('Hypervisor config watching', () => {
         fs.writeFileSync(file, `import { apps } from "./apps"; export default { apps };`);
         fs.writeFileSync(path.join(wd, 'apps.ts'), `export const apps = {};`);
         const h = new Hypervisor({ working_directory: wd }) as any;
-        h.appInstances = { clearOverrides: jest.fn(() => []), sync: jest.fn() };
-        const logMessage = jest.spyOn(h, 'logMessage');
+        h.appInstances = { clearOverrides: vi.fn(() => []), sync: vi.fn() };
+        const logMessage = vi.spyOn(h, 'logMessage');
         try {
             await h.readAndWatchConfig(file);
             const timezone = () => h.currentConfig.location?.timezone;

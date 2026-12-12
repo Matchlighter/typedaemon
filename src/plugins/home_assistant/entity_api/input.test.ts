@@ -37,7 +37,7 @@ async function startApp(plugin: any) {
     (current as any).application = application;
     const store = Object.create(EntityStore.prototype);
     Object.assign(store, { plugin, application, tracked_entities: new Set() });
-    jest.spyOn(EntityStore, "forApplication").mockReturnValue(store);
+    vi.spyOn(EntityStore, "forApplication").mockReturnValue(store);
 
     const { input } = _entitySubApi(() => plugin) as any;
     class App {

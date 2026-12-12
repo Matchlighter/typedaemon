@@ -5,10 +5,10 @@
  * `current` is a plain object; tests may assign `current.application` etc. as needed.
  */
 
-jest.mock("../../src/hypervisor/current", () => ({ current: {} }));
-jest.mock("../../src/hypervisor/logging", () => ({
-    logMessage: jest.fn(),
-    logPluginClientMessage: jest.fn(),
+vi.mock("../../src/hypervisor/current", () => ({ current: {} }));
+vi.mock("../../src/hypervisor/logging", () => ({
+    logMessage: vi.fn(),
+    logPluginClientMessage: vi.fn(),
 }));
 
 export { };

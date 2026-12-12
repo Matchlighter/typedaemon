@@ -2,9 +2,9 @@
  * Shared harness for entity domain tests. Import it BEFORE the module under test so the mocks below are registered
  * before the entity code (and its `ha`/`plgmobx` imports) load.
  */
-jest.mock('../../src/plugins', () => ({ ha: { application_device: { name: "App Device" } } }));
-jest.mock('../../src/plugins/mobx', () => {
-    const mobx = jest.requireActual('mobx');
+vi.mock('../../src/plugins', () => ({ ha: { application_device: { name: "App Device" } } }));
+vi.mock('../../src/plugins/mobx', async () => {
+    const mobx = await vi.importActual<typeof import('mobx')>('mobx');
     return { plgmobx: { reaction: (_app: any, ...args: any[]) => (mobx.reaction as any)(...args) } };
 });
 
