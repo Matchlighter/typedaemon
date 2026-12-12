@@ -92,7 +92,7 @@ function normalizeOptions(options: WhenOptions) {
  * `expr` is tracked with MobX: it re-runs when the observables it reads (eg `ha.states`) change, and the callback
  * runs when the result changes from false to true. If `expr` is already true when the watch starts (at app start,
  * for a decorator), that doesn't count: the callback first runs after `expr` has been false and become true again.
- * (A saved `resume` timer is the exception: it carries on. Pass `fireImmediately: true` to count it.) If `expr` turns false before `for` has passed, nothing runs.
+ * (A saved `resume` timer is the exception: it carries on.) Pass `fireImmediately: true` to count an already-true `expr` as becoming true. If `expr` turns false before `for` has passed, nothing runs.
  *
  * As a decorator, `expr` gets the app instance: `@when((self) => self.foo > 2)`.
  */

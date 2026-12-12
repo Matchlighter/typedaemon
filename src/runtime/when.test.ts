@@ -3,7 +3,7 @@ import "../../test/helpers/mock_hypervisor";
 import { observable } from "mobx";
 
 import { current } from "../hypervisor/current";
-import { when, WHEN_DEFAULT_RESUME_MAX } from "./when";
+import { when, WHEN_DEFAULT_RESUME_MAX, type WhenOptions } from "./when";
 
 const WHENS_KEY = "td:whens";
 const NOW = 1_700_000_000_000;
@@ -116,7 +116,7 @@ describe("when fireImmediately", () => {
         delete (current as any).application;
     });
 
-    function connect(on: boolean, options: any) {
+    function connect(on: boolean, options: WhenOptions) {
         const flag = observable({ on });
         const cb = vi.fn();
         const dispose = when(() => flag.on, options)(cb) as () => void;
@@ -146,6 +146,24 @@ describe("when fireImmediately", () => {
         vi.advanceTimersByTime(29_999);
         expect(cb).not.toHaveBeenCalled();
         vi.advanceTimersByTime(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        dispose();
+    });
+
+    it("starts `repeat` from connect", async () => {
+        const { cb, dispose } = connect(true, { fireImmediately: true, for: 10_000, repeat: true });
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(cb).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(cb).toHaveBeenCalledTimes(2);
+        dispose();
+    });
+
+    it("keeps a saved `resume` timer rather than restarting it at connect", () => {
+        const { app } = makeApp({ w: { active_timestamp: NOW - 20_000, last_timestamp: NOW - 20_000, count: 0 } });
+        (current as any).application = app;
+        const { cb, dispose } = connect(true, { fireImmediately: true, for: 30_000, resume: { id: "w" } });
+        vi.advanceTimersByTime(10_000);
         expect(cb).toHaveBeenCalledTimes(1);
         dispose();
     });
