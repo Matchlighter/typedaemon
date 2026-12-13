@@ -153,7 +153,8 @@ jobs:
 
   release-docker:
     name: Combine multi-arch images
-    if: github.repository == 'matchlighter/typedaemon'
+    # !failure(): the implicit success() is false whenever an ancestor (check-release-notes) was skipped
+    if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' }}
     permissions:
       contents: read
       packages: write
