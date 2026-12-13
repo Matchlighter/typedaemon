@@ -258,6 +258,9 @@ async function main() {
         const all = await states();
         const missing = Object.values(wanted).map(w => w.entity_id).filter(id => !all[id]);
         if (missing.length) throw new Error(`missing: ${missing.join(", ")}; have ${Object.keys(all).join(", ")}`);
+        // Discovery can land before the sensor's availability/state messages; wait for the initial values
+        const select = all[wanted.select.entity_id].state, sensor = all[wanted.sensor.entity_id].state;
+        if (select !== "B" || sensor !== "66") throw new Error(`initial select/sensor: ${select}/${sensor}`);
         return Object.fromEntries(Object.entries(wanted).map(([key, w]) => [key, all[w.entity_id]])) as Record<keyof typeof wanted, any>;
     });
     const registry: any[] = await haWs(haSocket, { type: "config/entity_registry/list" });
@@ -265,7 +268,6 @@ async function main() {
         const entry = registry.find(e => e.entity_id === found[key].entity_id);
         assert(entry?.platform === platform, `${found[key].entity_id} has platform ${platform}: ${JSON.stringify(entry)}`);
     }
-    assert(found.select.state === "B" && found.sensor.state === "66", `initial select/sensor: ${found.select.state}/${found.sensor.state}`);
     log(`Entities: ${Object.values(found).map(s => s.entity_id).join(", ")}`);
 
     // Two-way: HA changes the helper, TD's computed sensor follows over MQTT

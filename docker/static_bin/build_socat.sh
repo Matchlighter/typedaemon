@@ -9,11 +9,16 @@ NCURSES_VERSION=6.5
 READLINE_VERSION=8.2
 OPENSSL_VERSION=3.4.0
 
+# Fail on HTTP errors (instead of saving an error page as the tarball) and retry transient failures
+function fetch() {
+    curl -fL --retry 5 --retry-all-errors --retry-delay 3 -O "$1"
+}
+
 function build_ncurses() {
     cd /build
 
     # Download
-    curl -LO http://invisible-mirror.net/archives/ncurses/ncurses-${NCURSES_VERSION}.tar.gz
+    fetch https://ftp.gnu.org/gnu/ncurses/ncurses-${NCURSES_VERSION}.tar.gz
     tar zxvf ncurses-${NCURSES_VERSION}.tar.gz
     cd ncurses-${NCURSES_VERSION}
 
@@ -28,7 +33,7 @@ function build_readline() {
 
     # Download
     # curl -LO ftp://ftp.cwru.edu/pub/bash/readline-${READLINE_VERSION}.tar.gz
-    curl -LO ftp://ftp.gnu.org/gnu/readline/readline-${READLINE_VERSION}.tar.gz
+    fetch https://ftp.gnu.org/gnu/readline/readline-${READLINE_VERSION}.tar.gz
     tar xzvf readline-${READLINE_VERSION}.tar.gz
     cd readline-${READLINE_VERSION}
 
@@ -47,7 +52,7 @@ function build_openssl() {
     cd /build
 
     # Download
-    curl -LO https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz
+    fetch https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz
     tar zxvf openssl-${OPENSSL_VERSION}.tar.gz
     cd openssl-${OPENSSL_VERSION}
 
@@ -63,7 +68,7 @@ function build_socat() {
     cd /build
 
     # Download
-    curl -LO http://www.dest-unreach.org/socat/download/socat-${SOCAT_VERSION}.tar.gz
+    fetch http://www.dest-unreach.org/socat/download/socat-${SOCAT_VERSION}.tar.gz
     tar xzvf socat-${SOCAT_VERSION}.tar.gz
     cd socat-${SOCAT_VERSION}
 
