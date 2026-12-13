@@ -11,8 +11,13 @@ ADD docker/static_bin /build
 RUN /build/build_socat.sh
 RUN /build/get_tailcat.sh
 
+# ======= Node Base ======= #
+# Node 26+ images no longer bundle Yarn; TD needs Yarn classic at build and run time (hypervisor package installs)
+FROM node:26 AS node_base
+RUN npm install -g yarn@1.22.22 && npm cache clean --force
+
 # ======= TD Package Builder ======= #
-FROM node:26 AS builder
+FROM node_base AS builder
 
 ARG BUILD_VERSION
 ARG BUILD_CHANNEL
@@ -57,7 +62,7 @@ RUN yarn patch-package --patch-dir node_modules/typedaemon/patches/
 
 
 # ======= TD Runtime ======= #
-FROM node:26
+FROM node_base
 
 ARG TARGETARCH
 ARG TARGETVARIANT
