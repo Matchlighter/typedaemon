@@ -28,13 +28,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: yarn
-
       # The driver runs with the repo's ts-node and ws
-      - run: yarn install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-yarn
 
       # Builds the TypeDaemon image from this tree, starts a throwaway compose project and tears it down
       - name: Fresh-install test

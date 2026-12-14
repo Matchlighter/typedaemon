@@ -1,0 +1,31 @@
+---
+name: Set up Node and install dependencies
+description: >-
+  setup-node at the version in .tool-versions (with the yarn cache), then `yarn install --frozen-lockfile`.
+  Local action: callers check out the repo first (with whatever checkout options they need).
+
+inputs:
+  working-directory:
+    description: Directory to install in
+    default: .
+  cache-dependency-path:
+    description: Lockfile(s) keying the yarn cache; setup-node's default (the root yarn.lock) when empty
+    default: ""
+  ignore-scripts:
+    description: Pass --ignore-scripts (skips the root postinstall, patch-package)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        # One Node version source for CI, the Dockerfile and local dev
+        node-version-file: .tool-versions
+        cache: yarn
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+    # Lockfile is enforced so a PR can't silently change resolved dependencies
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: yarn install --frozen-lockfile ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}

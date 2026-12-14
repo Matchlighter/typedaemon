@@ -29,14 +29,8 @@ jobs:
           # Don't leave the token in .git/config where PR-controlled scripts could read it
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: yarn
-
       # Runs the `postinstall` (patch-package); typecheck fails without those patches.
-      # Lockfile is enforced so a PR can't silently change resolved dependencies.
-      - run: yarn install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-yarn
 
       - name: Typecheck
         run: yarn tsc --noEmit
@@ -56,14 +50,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          node-version: 22
-          cache: yarn
+          working-directory: dashboard
           cache-dependency-path: dashboard/yarn.lock
-
-      - run: yarn install --frozen-lockfile
-        working-directory: dashboard
 
       - name: Typecheck
         run: yarn typecheck

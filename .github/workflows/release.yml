@@ -21,10 +21,16 @@ on:
 permissions:
   contents: read
 
+# Never cancel a master run midway (it may be mid-push or mid-release); a newer push only supersedes a pending one
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   determine-version:
     name: Determine Version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -69,16 +75,15 @@ jobs:
       - determine-version
     if: github.repository == 'matchlighter/typedaemon' && needs.determine-version.outputs.channel == 'release'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           # The staleness check walks history since the notes file was committed
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          node-version: 22
-          cache: yarn
-      - run: yarn install --frozen-lockfile --ignore-scripts
+          ignore-scripts: true
       - run: yarn -s release-notes check "${{ needs.determine-version.outputs.version }}"
 
   build-docker:
@@ -89,6 +94,8 @@ jobs:
       contents: read
       packages: write
     runs-on: ubuntu-latest
+    # Generous: arm64 builds under QEMU
+    timeout-minutes: 60
     needs:
       - determine-version
       - check-release-notes
@@ -165,6 +172,7 @@ jobs:
       contents: read
       packages: write
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs:
       - determine-version
       - build-docker
@@ -200,17 +208,17 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch tags
-        run: git fetch --prune --unshallow --tags
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: yarn
+          # Full history and tags: patch notes are generated since the previous tag
+          fetch-depth: 0
 
       # script/release_notes.ts only needs ts-node; skip postinstall (patch-package)
-      - run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup-node-yarn
+        with:
+          ignore-scripts: true
 
       # docs/releases/<version>.md verbatim, or for a patch without one the notes generated since the previous tag
       - name: Generate Release Message
@@ -254,6 +262,7 @@ jobs:
   publish-ha-addon-store:
     if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' && (github.ref == 'refs/heads/master' || needs.determine-version.outputs.channel == 'release') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     # Serialises edge runs (a pending one may be superseded by a newer push). Releases get their own group so a newer
@@ -266,15 +275,13 @@ jobs:
       - release-docker
       - create-release
     steps:
+      # Keeps credentials: the step below pushes the hassio branch
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: yarn
-
       # script/hassio.ts only needs ts-node + js-yaml; skip postinstall (patch-package)
-      - run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup-node-yarn
+        with:
+          ignore-scripts: true
 
       - name: Render and push store
         env:
