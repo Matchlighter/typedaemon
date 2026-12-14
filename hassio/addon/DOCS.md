@@ -36,7 +36,7 @@ Reach TypeDaemon's SSH server (used by `td` and remote development) through a [t
 | Port | Default host port | Purpose |
 | --- | --- | --- |
 | `9000/tcp` | `9000` | The `http` plugin: HTTP routes and API served by your apps. |
-| `7722/tcp` | disabled | SSH, for the `td` CLI and remote development. Set a host port in the add-on's Network section to reach it directly (then use `TD_SSH_HOST=host:port` with `td`). |
+| `7722/tcp` | disabled | SSH, for the `td` CLI and remote development. Set a host port in the add-on's Network section to reach it directly; `td` then connects to `<hostname>.local:<port>` (set `TD_SSH_HOST=host:port` to override). |
 
 The admin dashboard listens on port `8099` and is only reachable through Home Assistant's ingress proxy unless you set `dashboard.token` in your TypeDaemon config.
 

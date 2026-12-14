@@ -56,8 +56,8 @@ params="$TYPEDAEMON_CONFIG/.typedaemon/connection_params"
 if [ ! -f "$params" ]; then
     cat > "$params" <<'EOF'
 # `td` tries, in order: the local socket, TD_SSH_HOST, then tailcat.
-# Managed by TypeDaemon (rewritten on start): TD_CONNECTION_MODE, TD_TAILCAT_ADDR. Other lines are kept.
-# TD_SSH_HOST=host:port   # direct SSH, when the add-on/container publishes port 7722
+# Managed by TypeDaemon (rewritten on start): TD_CONNECTION_MODE, TD_SSH_HOST_DETECTED, TD_TAILCAT_ADDR. Other lines are kept.
+# TD_SSH_HOST=host:port   # direct SSH, when the add-on/container publishes port 7722. Overrides TD_SSH_HOST_DETECTED
 EOF
 fi
 
@@ -70,6 +70,26 @@ set_param() {
 }
 
 set_param TD_CONNECTION_MODE SSH
+
+# Add-on: detect the host port the Supervisor publishes 7722 on. Both endpoints are open to add-ons without `hassio_api`.
+# The Supervisor can't tell us the host's LAN IP without `hassio_api`, so use its mDNS name; a user's TD_SSH_HOST overrides it
+if [ -n "$SUPERVISOR_TOKEN" ]; then
+    supervisor_get() {
+        curl -fsS --max-time 5 -H "Authorization: Bearer $SUPERVISOR_TOKEN" "http://supervisor$1"
+    }
+    # On a failed lookup, keep whatever was detected before rather than dropping a working route
+    if addon_info="$(supervisor_get /addons/self/info)" && host_info="$(supervisor_get /info)"; then
+        ssh_port="$(echo "$addon_info" | jq -r '.data.network["7722/tcp"] // empty')"
+        host_name="$(echo "$host_info" | jq -r '.data.hostname // empty')"
+        if [ -n "$ssh_port" ] && [ -n "$host_name" ]; then
+            set_param TD_SSH_HOST_DETECTED "$host_name.local:$ssh_port"
+        else
+            sed -i "/^TD_SSH_HOST_DETECTED=/d" "$params"
+        fi
+    else
+        echo "init-ssh: could not read the SSH port mapping from the Supervisor" >&2
+    fi
+fi
 
 # tailcat: opt-in (see tailcat_enabled). It reaches sshd with no open port, via a saved key so the address is stable
 export XDG_CONFIG_HOME="$TYPEDAEMON_CONFIG/.typedaemon/config"

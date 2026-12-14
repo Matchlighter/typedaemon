@@ -47,13 +47,14 @@ if [ "$TD_CONNECTION_MODE" = "SSH" ]; then
     ssh_args+=(-o ProxyCommand="$socat - UNIX-CLIENT:$socket" root@td)
   }
 
-  # Direct TCP to a published port 7722 - TD_SSH_HOST=host:port
+  # Direct TCP to a published port 7722 - TD_SSH_HOST=host:port, else the one the add-on detected
   via_tcp() {
-    [ -n "$TD_SSH_HOST" ] || return 1
-    local host="${TD_SSH_HOST%:*}" port="${TD_SSH_HOST##*:}"
+    local addr="${TD_SSH_HOST:-$TD_SSH_HOST_DETECTED}"
+    [ -n "$addr" ] || return 1
+    local host="${addr%:*}" port="${addr##*:}"
     host="${host#[}"; host="${host%]}"
     local limit=""; command -v timeout > /dev/null && limit="timeout 3"
-    $limit bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" > /dev/null 2>&1 || { tried+=("tcp $TD_SSH_HOST (unreachable)"); return 1; }
+    $limit bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$host" "$port" > /dev/null 2>&1 || { tried+=("tcp $addr (unreachable)"); return 1; }
     ssh_args+=(-p "$port" "root@$host")
   }
 
