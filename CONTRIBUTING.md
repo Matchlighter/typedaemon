@@ -2,6 +2,8 @@
 
 Bug reports, fixes and docs improvements are welcome. For a larger change, open an issue first so we can agree on the approach.
 
+Do not submit code that you as a human do not understand. I'm fine with LLM-assisted work, but be able to stand behind it.
+
 ## Setup
 
 You need Node.js and Yarn 1 (classic). CI and local dev (asdf/mise) read the Node version from `.tool-versions` (26); the Dockerfile's `node:` image must be kept in step.

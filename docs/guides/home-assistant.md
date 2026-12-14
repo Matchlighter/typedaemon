@@ -122,7 +122,7 @@ Some features need the TypeDaemon integration installed in Home Assistant:
 
 To install it:
 
-1. In [HACS](https://hacs.xyz), open the menu, choose **Custom repositories**, and add `https://github.com/Matchlighter/typedaemon` as type *Integration*. Then download *TypeDaemon*. (Or copy [`custom_components/typedaemon`](https://github.com/Matchlighter/typedaemon/tree/master/custom_components/typedaemon) into `custom_components/` in your HA config directory.)
+1. In the Marketplace, open the menu, choose **Custom repositories**, and add `https://github.com/Matchlighter/typedaemon` as type *Integration*. Then download *TypeDaemon*. (Or copy [`custom_components/typedaemon`](https://github.com/Matchlighter/typedaemon/tree/master/custom_components/typedaemon) into `custom_components/` in your HA config directory.)
 2. Restart Home Assistant.
 3. Add the integration under **Settings > Devices & Services > Add Integration**.
 
