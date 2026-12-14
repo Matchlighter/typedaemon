@@ -93,9 +93,9 @@ jobs:
     permissions:
       contents: read
       packages: write
-    runs-on: ubuntu-latest
-    # Generous: arm64 builds under QEMU
-    timeout-minutes: 60
+    runs-on: ${{ matrix.runner }}
+    # Native builds on both arches (no QEMU)
+    timeout-minutes: 30
     needs:
       - determine-version
       - check-release-notes
@@ -103,10 +103,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform:
-          - linux/amd64
-          #! - linux/arm/v7
-          - linux/arm64
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          #! - platform: linux/arm/v7
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Prepare
         run: |
@@ -116,14 +118,9 @@ jobs:
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@v6
-        with:
-          images: |
-            ${{ env.GHCR_REPO }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
 
       - name: Log in to the GitHub container registry
         uses: docker/login-action@v4
