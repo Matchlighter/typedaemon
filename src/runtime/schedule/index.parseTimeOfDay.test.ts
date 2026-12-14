@@ -232,6 +232,16 @@ describe("parseTimeOfDay", () => {
       expect(result).toBeInstanceOf(moment);
       expect(result.isValid()).toBe(true);
     });
+
+    it.each([
+      ["sunset-30m", "sunset-0:30"],
+      ["sunrise+1h30m", "sunrise+1:30"],
+      ["sunset-90s", "sunset-0:01:30"],
+      ["sunset+1h5m10s", "sunset+1:05:10"],
+    ])("should accept a duration offset: %s == %s", (dur, clock) => {
+      const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060, elev: 10 } };
+      expect(parseTimeOfDay(`2025/11/18 ${dur}`, opts).valueOf()).toBe(parseTimeOfDay(`2025/11/18 ${clock}`, opts).valueOf());
+    });
   });
 
   describe("date patterns with wildcards", () => {

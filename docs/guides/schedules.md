@@ -36,7 +36,7 @@ export default class Routines extends Application {
 | `2026/12/24 6:00 PM` | Once, on that date |
 | `*/*/1 9:00 AM` | On the 1st of every month (`year/month/day`; `*` matches anything) |
 | `{*}/{6-8}/{1,15} 7:00 AM` | Cron-like patterns in braces: the 1st and 15th of June to August |
-| `sunrise`, `sunset+1:00`, `sunrise-0:45:30` | Relative to the sun |
+| `sunrise`, `sunset+1:00`, `sunrise-0:45:30`, `sunset-30m`, `sunrise+1h30m` | Relative to the sun |
 | `7:00 AM America/Denver`, `7:00 AM -07:00` | In a specific timezone |
 
 The JSDoc on `schedule.schedule` has the full list. Cron expressions are limited to numbers, `*` and `*/n` in each field. For ranges and lists, use the brace syntax above.

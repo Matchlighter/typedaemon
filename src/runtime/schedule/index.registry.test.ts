@@ -67,15 +67,22 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
         schedule("0 6 * * *")(function a() { });
         schedule("MON-FRI 6:45 AM")(function b() { });
         schedule("sunset-0:30")(function c() { });
+        schedule("sunset-30m")(function e() { });
         const at = new Date(NOW + 3_600_000);
         schedule(at)(function d() { });
         expect(registry.list().map(s => [s.expression, s.kind, s.method])).toEqual([
             ["0 6 * * *", "cron", "a"],
             ["MON-FRI 6:45 AM", "cron", "b"],
             ["sunset-0:30", "sun", "c"],
+            ["sunset-30m", "sun", "e"],
             [at.toISOString(), "at", "d"],
         ]);
         expect(registry.list().every(s => s.nextAt! > NOW)).toBe(true);
+    });
+
+    it("schedule(): rejects a bare duration as ambiguous", () => {
+        expect(() => schedule("5m")(function a() { })).toThrow(/ambiguous/);
+        expect(() => schedule("1h 30m")(function a() { })).toThrow(/ambiguous/);
     });
 
     it("records a callback that throws as an error, tells the app, and keeps a recurring schedule going", async () => {

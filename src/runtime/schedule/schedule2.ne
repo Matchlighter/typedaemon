@@ -53,7 +53,14 @@ Date -> Value DComponent Component["/", DayValue] {% d => ({ year: d[0], month: 
 
 Time -> NormalTime {% id %} | SunTime {% id %}
 
-SunTime -> SunTimeRef TimeMod:? {% d => ({ ref: d[0], offset: d[1] }) %}
+SunTime -> SunTimeRef SunOffset:? {% d => ({ ref: d[0], offset: d[1] }) %}
+
+SunOffset -> TimeMod {% id %} | DurationMod {% id %}
+
+# eg -30m, +1h30m, -90s
+DurationMod -> [+-] DurationPart:+ {% d => d[1].reduce((o, [unit, n]) => ({ ...o, [unit]: (o[unit] || 0) + n }), { dir: d[0].value }) %}
+DurationPart -> int DurationUnit {% d => [d[1], d[0]] %}
+DurationUnit -> "H" {% () => "hour" %} | "M" {% () => "minute" %} | "S" {% () => "second" %}
 
 NormalTime -> SimpleTime PreWS[Meridian]:? PreWS[Timezone]:? {% d => ({ ...d[0], meridian: d[1], tz: d[2] }) %}
 

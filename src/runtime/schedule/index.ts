@@ -97,13 +97,14 @@ export interface ScheduleOpts {
  * - `2023/05/30 sunset+1:00`
  * - `2023/05/30 sunrise-1:00:30`
  * - `sunrise-1:00:30`
+ * - `sunset-30m`, `sunrise+1h30m` (offset as a duration in `h`, `m`, `s`)
  *
  * Durations such as `"5m"` are rejected: use {@link run_every} or {@link run_in}.
  * Times use TypeDaemon's `location` when configured, else Home Assistant's; see {@link ScheduleOpts}.
  */
 export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: Schedule, options?: ScheduleOpts) => {
     if (typeof sched == "string") {
-        if (sched.match(/\d+ ?(h|m|s|d|w)/)) {
+        if (sched.match(/^\s*\d+ ?[hmsdw]/i)) {
             // TODO Is it run_every or run_in? Should it just not be supported here?
             // https://www.npmjs.com/package/parse-duration
             // const parsed = parse_duration(sched);
