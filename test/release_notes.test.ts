@@ -107,6 +107,13 @@ describe("renderNotes", () => {
     );
   });
 
+  it("accepts aliases, any case and spaces inside the parentheses", () => {
+    const notes = ["- (Break) a", "- ( feature ) b", "- (FIXED) c", "1. (breaking) d"].join("\n");
+    expect(renderNotes([merge("m", `## Release notes\n\n${notes}`)])).toBe(
+      ["## Breaking Changes", "", "- a\n1. d", "", "## Features", "", "- b", "", "## Fixes", "", "- c"].join("\n"),
+    );
+  });
+
   it("leaves unknown or mid-line prefixes alone", () => {
     expect(renderNotes([merge("m", "## Release notes\n\n- (optional) x\n- y (fix) z")])).toBe("## Changes\n\n- (optional) x\n- y (fix) z");
   });

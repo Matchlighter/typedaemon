@@ -77,12 +77,21 @@ export function composeNotes(...parts: (string | undefined)[]): string {
   return parts.map((p) => p?.trim()).filter(Boolean).join("\n\n");
 }
 
-/** Prefixes that move a release-notes item into its own section, in render order, with that section's heading. */
-const CATEGORIES = { breaking: "Breaking Changes", feat: "Features", fix: "Fixes" } as const;
+/** Sections that release-notes items are moved into by prefix, in render order: heading, and accepted prefixes. */
+const CATEGORIES = {
+  breaking: { heading: "Breaking Changes", prefixes: ["breaking", "break"] },
+  feat: { heading: "Features", prefixes: ["feat", "feature"] },
+  fix: { heading: "Fixes", prefixes: ["fix", "fixed"] },
+} as const;
 type Category = keyof typeof CATEGORIES;
 
+const PREFIX_CATEGORY = new Map<string, Category>(
+  Object.entries(CATEGORIES).flatMap(([category, { prefixes }]) => prefixes.map((p): [string, Category] => [p, category as Category])),
+);
+
 const LIST_ITEM = /^(?:[-*+]|\d+[.)])\s/;
-const PREFIX = /^((?:[-*+]|\d+[.)])\s+)?\((breaking|feat|fix)\)\s*/i;
+/** An optional list marker, then `(<word>)`; the word is matched against PREFIX_CATEGORY, case-insensitively. */
+const PREFIX = /^((?:[-*+]|\d+[.)])\s+)?\(\s*([a-z]+)\s*\)\s*/i;
 
 /**
  * Splits release notes into top-level items (list items, headings, fenced blocks, paragraphs), each with its nested,
@@ -104,8 +113,8 @@ export function categorizeNotes(notes: string): Map<Category | undefined, string
   const out = new Map<Category | undefined, string[]>();
   for (const block of blocks) {
     const m = block[0].match(PREFIX);
-    const category = m?.[2].toLowerCase() as Category | undefined;
-    if (m) block[0] = (m[1] ?? "- ") + block[0].slice(m[0].length);
+    const category = m ? PREFIX_CATEGORY.get(m[2].toLowerCase()) : undefined;
+    if (category) block[0] = (m[1] ?? "- ") + block[0].slice(m[0].length);
     if (!out.has(category)) out.set(category, []);
     out.get(category).push(...(category ? trimBlank(block) : block));
   }
@@ -131,7 +140,7 @@ export function renderNotes(changes: Change[]): string {
   const unique = [...new Set(other)]; // rebased/cherry-picked commits repeat subjects
   const section = (heading: string, items: string[]) => (items.length ? `## ${heading}\n\n${items.join("\n\n")}` : undefined);
   return composeNotes(
-    ...[...sections].map(([category, items]) => section(category ? CATEGORIES[category] : "Changes", items)),
+    ...[...sections].map(([category, items]) => section(category ? CATEGORIES[category].heading : "Changes", items)),
     section("Other Commits", unique.length ? [unique.map((e) => `- ${escapeText(e)}`).join("\n")] : []),
   );
 }
