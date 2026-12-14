@@ -23,7 +23,6 @@ const lexer = moo.compile({
   number: /[0-9]+/,
   word: {
     match: /[a-zA-Z][a-zA-Z_]*/,
-    transform: x => x.toUpCase(),
     type: moo.keywords({
       "meridian": ["AM", "PM"],
       "weekday": DAYS_OF_WEEK_PERMUTATIONS,
@@ -60,7 +59,13 @@ SunOffset -> TimeMod {% id %} | DurationMod {% id %}
 # eg -30m, +1h30m, -90s: any duration `toMs` reads, without spaces
 DurationMod -> [+-] (%number %word):+ {% d => ({ dir: d[0].value, duration: d[1].map(([n, u]) => n.value + u.value).join("") }) %}
 
-NormalTime -> SimpleTime PreWS[Meridian]:? PreWS[Timezone]:? {% d => ({ ...d[0], meridian: d[1], tz: d[2] }) %}
+NormalTime ->
+  SimpleTime PreWS[Meridian]:? PreWS[Timezone]:? {% d => ({ ...d[0], meridian: d[1], tz: d[2] }) %}
+  | NamedTime PreWS[Timezone]:? {% d => ({ ...d[0], tz: d[1] }) %}
+
+NamedTime ->
+  "NOON" {% () => ({ hour: 12, minute: 0 }) %}
+  | "MIDNIGHT" {% () => ({ hour: 0, minute: 0 }) %}
 
 Timezone ->
   %word ("/" %word):+ {% d => [d[0], ...d[1].flat()].map(t => t.value).join("") %}
@@ -109,7 +114,13 @@ int -> %number {% d => parseInt(d[0].value, 10) %}
 Star -> "*" {% tval %}
 Meridian -> %meridian {% tval %}
 Weekday -> %weekday {% day_of_week %}
-SunTimeRef -> "SUNRISE" {% tval %} | "SUNSET" {% tval %}
+# Values are SunCalc.getTimes keys
+SunTimeRef ->
+  "DAWN" {% () => "dawn" %}
+  | "SUNRISE" {% () => "sunrise" %}
+  | "SOLAR_NOON" {% () => "solarNoon" %}
+  | "SUNSET" {% () => "sunset" %}
+  | "DUSK" {% () => "dusk" %}
 
 _ -> %ws:? {% d => null %}
 __ -> %ws {% d => null %}

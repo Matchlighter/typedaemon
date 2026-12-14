@@ -85,6 +85,40 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
         expect(() => schedule("1h 30m")(function a() { })).toThrow(/ambiguous/);
     });
 
+    it("run_in/run_every: take milliseconds as well as duration strings", () => {
+        run_in(10_000)(function a() { });
+        run_every(60_000)(function b() { });
+        expect(registry.list().map(s => [s.expression, s.nextAt])).toEqual([
+            ["run_in(10000)", NOW + 10_000],
+            ["run_every(60000)", NOW + 60_000],
+        ]);
+    });
+
+    it("run_in/run_every: throw on an invalid duration instead of firing at once", () => {
+        expect(() => run_in("bogus")).toThrow(/Invalid duration/);
+        expect(() => run_every("bogus")).toThrow(/Invalid duration/);
+        expect(() => run_every(0)).toThrow(/positive/);
+        expect(registry.list()).toEqual([]);
+    });
+
+    it("run_at: throws on a duration, a non-time, or a time with no future occurrence", () => {
+        expect(() => run_at("5m")).toThrow(/Did you mean to use run_in/);
+        expect(() => run_at("bogus")).toThrow(/neither a time/);
+        expect(() => run_at("2025/11/17 7:00 AM")).toThrow(/no future occurrence/);
+    });
+
+    it("schedule(): names the string it can't read", () => {
+        expect(() => schedule("bogus")(function a() { })).toThrow(/"bogus" is neither a time/);
+    });
+
+    it("schedule(): a sun time skips days without the event (polar night)", () => {
+        // Svalbard: no sunrise from late October to mid February
+        schedule("sunrise", { timezone: "Europe/Oslo", sun: { lat: 78.2, long: 15.6 } })(function a() { });
+        const next = new Date(only().nextAt!);
+        expect(next.getTime()).toBeGreaterThan(Date.UTC(2026, 1, 1));
+        expect(next.getTime()).toBeLessThan(Date.UTC(2026, 2, 1));
+    });
+
     it("records a callback that throws as an error, tells the app, and keeps a recurring schedule going", async () => {
         const handled = baseMock.handle_client_error as Mock;
         let calls = 0;

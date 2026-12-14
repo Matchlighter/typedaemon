@@ -1,7 +1,6 @@
 
 import * as cron from "cron-parser";
 import * as ne from "nearley";
-import parse_duration from "parse-duration";
 import * as SunCalc from "suncalc";
 import moment from "moment-timezone";
 import { _getGlobalState, createAtom } from "mobx";
@@ -16,7 +15,7 @@ import { bind_callback_env, get_plugin, handle_client_error } from "../../plugin
 import type { HomeAssistantPlugin } from "../../plugins/home_assistant/plugin";
 import { ResumableCallbackPromise } from "../resumable/resumable_method";
 import { sleep_until } from "../sleep";
-import { toMs } from "../../common/duration";
+import { toMs, type Duration } from "../../common/duration";
 
 import grammar_cmp from "./schedule2_grammar";
 import type { ScheduleDefinition, ScheduleTracker } from "./registry";
@@ -99,18 +98,17 @@ export interface ScheduleOpts {
  * - `2023/05/30 sunrise-1:00:30`
  * - `sunrise-1:00:30`
  * - `sunset-30m`, `sunrise+1h30m` (offset as a duration, as in {@link run_in}, without spaces)
+ * - `dawn`, `dusk`, `solar_noon`, with the same offsets
  *
- * Durations such as `"5m"` are rejected: use {@link run_every} or {@link run_in}.
+ * `noon` and `midnight` stand for `12:00` and `0:00`.
+ *
+ * A string is read as a time if this format accepts it, else as a duration. Durations such as `"5m"` are rejected:
+ * use {@link run_every} or {@link run_in}.
  * Times use TypeDaemon's `location` when configured, else Home Assistant's; see {@link ScheduleOpts}.
  */
 export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: Schedule, options?: ScheduleOpts) => {
     if (typeof sched == "string") {
-        if (sched.match(/^\s*\d+ ?[hmsdw]/i)) {
-            // TODO Is it run_every or run_in? Should it just not be supported here?
-            // https://www.npmjs.com/package/parse-duration
-            // const parsed = parse_duration(sched);
-            throw new Error(`Schedule string is ambiguous. Did you mean to use run_every or run_in?`);
-        } else if (isCronValid(sched)) {
+        if (isCronValid(sched)) {
             // https://www.npmjs.com/package/cron-parser
             const tz = resolveTimezone({
                 // parsed: , // TODO Support cron with TZ appended
@@ -123,12 +121,13 @@ export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: S
                 return parsed.next().toDate();
             }, func, { expression: sched, kind: 'cron', method: callbackName(func) })
         } else {
-            const get_next = _parseTDFormat(sched, options);
+            const when = _parseTimeOrDuration(sched, options);
+            if (when.kind == 'duration') {
+                throw new Error(`Schedule string ${JSON.stringify(sched)} is ambiguous. Did you mean to use run_every or run_in?`);
+            }
+            const time = when.time;
 
-            return scheduleRecurring(() => {
-                const nextCronDate = get_next();
-                return nextCronDate?.toDate();
-            }, func, { expression: sched, kind: get_next.sunRelative ? 'sun' : 'cron', method: callbackName(func) })
+            return scheduleRecurring(() => time.nextAfter(Date.now())?.toDate(), func, { expression: sched, kind: time.sunRelative ? 'sun' : 'cron', method: callbackName(func) })
         }
     }
 
@@ -213,60 +212,98 @@ function resolveSunConfig(sun_options: SunOptions | undefined): SunConfig {
 }
 
 /**
- * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-0:30"`) falls at today, as a moment.
+ * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-0:30"`) falls at today, as a moment;
+ * null if it doesn't fall today (eg `"MON 7:00 AM"` on a Tuesday, or no sunset near the poles).
  *
  * "Today" is taken in the same timezone the time is read in: one written in `sched`, else the one described in
  * {@link ScheduleOpts}.
  */
-export const parseTimeOfDay = (sched: string, options?: ScheduleOpts) => {
-    // 16:23:00
-    // 4:23:00 PM
-    // 4:23 PM
-    // sunset+4:23:00
+export const parseTimeOfDay = (sched: string, options?: ScheduleOpts): moment.Moment | null => {
     const parsed = _parseTDFormatInternal(sched, options);
-    return parsed.nextAfter(nowIn(parsed.tz).startOf('day').valueOf());
+    const today = nowIn(parsed.tz).startOf('day');
+    // nextAfter excludes its argument; step back so a time at exactly midnight counts
+    const at = parsed.nextAfter(today.valueOf() - 1);
+    return at && at.isBefore(today.clone().add(1, 'day')) ? at : null;
 }
 
 /**
- * True if the current time-of-day is within [start, end). Bounds use `parseTimeOfDay` syntax
- * (incl. sun-relative and tz), and the same timezone rules. If end <= start, the range wraps past midnight.
+ * True if the current time is within [start, end): the last occurrence of `start` is no older than the last
+ * occurrence of `end`. Bounds use the {@link schedule} time format (incl. weekdays, sun-relative and tz), with the
+ * same timezone rules. If end <= start, the range wraps past midnight; `"FRI 10:00 PM"`–`"SAT 2:00 AM"` spans the night.
  *
  * Observable: inside a MobX derivation (computed/autorun/reaction), dependents re-evaluate at the next start/end boundary.
  */
 export const nowIsBetween = (start: string, end: string, options?: ScheduleOpts) => {
     const now = Date.now();
+    const startTime = _parseTDFormatInternal(start, options);
+    const endTime = _parseTDFormatInternal(end, options);
     if (_getGlobalState().trackingDerivation) {
         // Invalidate at the next boundary; timer only lives while observed
-        const nextFlip = Math.min(
-            _parseTDFormatInternal(start, options).nextAfter(now).valueOf(),
-            _parseTDFormatInternal(end, options).nextAfter(now).valueOf(),
-        );
-        let timer: ReturnType<typeof setTimeout>;
-        const atom = createAtom("nowIsBetween",
-            () => { timer = setTimeout(() => atom.reportChanged(), Math.min(Math.max(nextFlip - Date.now(), 0), 2 ** 31 - 1)) },
-            () => clearTimeout(timer),
-        );
-        atom.reportObserved();
+        const flips = [startTime.nextAfter(now), endTime.nextAfter(now)].filter(m => m).map(m => m.valueOf());
+        if (flips.length) {
+            const nextFlip = Math.min(...flips);
+            let timer: ReturnType<typeof setTimeout>;
+            const atom = createAtom("nowIsBetween",
+                () => { timer = setTimeout(() => atom.reportChanged(), Math.min(Math.max(nextFlip - Date.now(), 0), 2 ** 31 - 1)) },
+                () => clearTimeout(timer),
+            );
+            atom.reportObserved();
+        }
     }
-    const s = parseTimeOfDay(start, options).valueOf();
-    const e = parseTimeOfDay(end, options).valueOf();
-    if (e <= s) return now >= s || now < e;
-    return now >= s && now < e;
+    // prevBefore excludes its argument; step forward so a bound at exactly now counts
+    const lastStart = startTime.prevBefore(now + 1);
+    const lastEnd = endTime.prevBefore(now + 1);
+    return !!lastStart && (!lastEnd || lastStart.valueOf() >= lastEnd.valueOf());
 }
 
-/** Milliseconds in a duration string such as `"5m"` or `"1h 30m"` (the `parse-duration` package) */
-export const parseDuration = (dur: string) => {
-    return parse_duration(dur);
+/** Milliseconds in `dur`: milliseconds, or a duration string such as `"5m"` or `"1h 30m"`. Throws on a string that isn't a duration */
+export const parseDuration = (dur: Duration) => toMs(dur);
+
+/** @internal A parsed time in the {@link schedule} format */
+export type TDTime = ReturnType<typeof buildTDTime>;
+
+/**
+ * @internal Read `str` as a time in the {@link schedule} format, else as a duration. Throws if it is neither.
+ * The one place that decides which of the two a string is.
+ */
+export const _parseTimeOrDuration = (str: string, options?: ScheduleOpts): { kind: 'time', time: TDTime } | { kind: 'duration', ms: number } => {
+    const syntax = parseTDSyntax(str);
+    if (syntax) return { kind: 'time', time: buildTDTime(str, syntax, options) };
+    let ms: number;
+    try {
+        ms = toMs(str);
+    } catch {
+        throw new Error(`${JSON.stringify(str)} is neither a time (eg "7:00 AM", "sunset-30m") nor a duration (eg "5m")`);
+    }
+    return { kind: 'duration', ms };
 }
 
-/** @internal */
-export const _parseTDFormat = (sched: string, options?: ScheduleOpts) => {
-    const parsed = _parseTDFormatInternal(sched, options);
-    return Object.assign(() => parsed.nextAfter(Date.now()), { sunRelative: parsed.sunRelative });
-}
-
-/** @internal */
+/** @internal Read `sched` as a time in the {@link schedule} format. Throws if it isn't one */
 export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) => {
+    const syntax = parseTDSyntax(sched);
+    if (!syntax) throw new Error(`Invalid time: ${JSON.stringify(sched)}`);
+    return buildTDTime(sched, syntax, options);
+}
+
+/** @internal The next occurrence of `time` from now. Throws if there is none */
+export const _nextOccurrence = (time: TDTime, expression: string) => {
+    const at = time.nextAfter(Date.now());
+    if (!at) throw new Error(`${JSON.stringify(expression)} has no future occurrence`);
+    return at.toDate();
+}
+
+/** The grammar's reading of `sched`, or null if it doesn't parse */
+const parseTDSyntax = (sched: string) => {
+    const parser = new ne.Parser(grammar);
+    try {
+        parser.feed(sched.trim().toUpperCase());
+    } catch {
+        return null;
+    }
+    return parser.results[0] ?? null;
+}
+
+const buildTDTime = (sched: string, parsed: any, options?: ScheduleOpts) => {
     // 2023/05/30 4:23:00 PM
     // 16:23:00
     // 4:23:00 PM
@@ -281,10 +318,6 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
     // */{*}/10 MON,THU 4:23:00 PM America/Denver
     // */{*}/10 MON,THU 4:23:00 PM -07:00
     // */{*}/10 sunset+4:23:00
-
-    const parser = new ne.Parser(grammar);
-    parser.feed(sched.toUpperCase());
-    const parsed = parser.results[0];
 
     parsed.date ||= { year: '*', month: '*', day: '*' };
     parsed.day_of_week ||= '*';
@@ -304,14 +337,18 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
         ], tz);
 
         const offsetMs = sunOffsetMs(parsed.time.offset);
+        const slack = Math.abs(offsetMs) + 2 * 86_400_000;
 
-        const applySunOffset = (dt: moment.Moment, sunrel: { ref: keyof SunCalc.GetTimesResult }) => {
+        const ref: keyof SunCalc.GetTimesResult = parsed.time.ref;
+
+        /** The sun event (plus offset) on `dt`'s day, or null if it doesn't happen that day (polar day/night) */
+        const sunTimeOn = (dt: moment.Moment) => {
             const mdt = dt.clone().tz(tz);
             const dtStart = mdt.clone().startOf('day');
             const dtEnd = mdt.clone().endOf('day');
             const sun_config = resolveSunConfig(options?.sun);
 
-            let chosen: moment.Moment;
+            let chosen: moment.Moment | null = null;
 
             // suncalc is affected by the time-part of the passed Date and I'm not sure how to fix that cleanly
             const dateTrials = [0, -1, 1];
@@ -320,46 +357,34 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
                 mdto.add(dto, 'days');
 
                 const suntimes = SunCalc.getTimes(mdto.toDate(), sun_config.lat, sun_config.long, sun_config.elev);
-                const refdt = suntimes[sunrel.ref.toLowerCase()];
+                const refdt = suntimes[ref];
                 if (dtStart.isBefore(refdt) && dtEnd.isAfter(refdt)) {
                     chosen = toMoment(refdt);
                     break;
                 }
             }
 
-            return chosen.add(offsetMs, 'ms');
+            return chosen && chosen.add(offsetMs, 'ms');
         }
 
         return {
             tz,
             sunRelative: true,
+            // Walk matching days until one has the event at or past `date`. Starts `slack` early, since the offset can
+            // move a day's event into a neighbouring day. Ends: srel_cron gives null past its range
             nextAfter(date: number) {
-                let day = srel_cron.nextAfter(date);
-                if (!day) return null;
-                let next_day = applySunOffset(toMoment(day), parsed.time);
-
-                // Get sun___ on next_day. If past, bump next_day
-                if (next_day.isBefore(date)) {
-                    day = srel_cron.nextAfter(day.getTime());
-                    if (!day) return null;
-                    next_day = applySunOffset(toMoment(day), parsed.time);
+                for (let day = srel_cron.nextAfter(date - slack); day; day = srel_cron.nextAfter(day.getTime())) {
+                    const at = sunTimeOn(toMoment(day));
+                    if (at && !at.isBefore(date)) return at;
                 }
-
-                return next_day;
+                return null;
             },
             prevBefore(date: number) {
-                let day = srel_cron.prevBefore(date);
-                if (!day) return null;
-                let prev_day = applySunOffset(toMoment(day), parsed.time);
-
-                // Get sun___ on prev_day. If past, bump prev_day
-                if (prev_day.isAfter(date)) {
-                    day = srel_cron.prevBefore(day.getTime());
-                    if (!day) return null;
-                    prev_day = applySunOffset(toMoment(day), parsed.time);
+                for (let day = srel_cron.prevBefore(date + slack); day; day = srel_cron.prevBefore(day.getTime())) {
+                    const at = sunTimeOn(toMoment(day));
+                    if (at && !at.isAfter(date)) return at;
                 }
-
-                return prev_day;
+                return null;
             }
         }
 
@@ -416,6 +441,7 @@ const applyMeridian = (hour: any, meridian: 'AM' | 'PM') => {
         return "*"
     };
 
+    if (!meridian) return hour;
     const diff = meridian == "PM" ? 12 : 0;
     if (typeof hour == 'string') hour = parseInt(hour);
     if (hour == 12) hour = 0;
@@ -485,6 +511,9 @@ const parseTDCron = (bits: any[], tz: string) => {
         prevBefore: (date: number) => step(date, true),
     }
 }
+
+/** A duration as written in a call, for the dashboard: `'5m'` or `300000` */
+const quoteDuration = (d: Duration) => typeof d == "string" ? `'${d}'` : String(d);
 
 const schedule_cleanups = () => current.application.cleanups.unorderedGroup("schedules");
 
@@ -567,15 +596,15 @@ function scheduleRecurring(computeNext: () => Date, callback: () => any, def: Sc
 }
 
 /**
- * Run a function once after `period` (a duration, eg `"10m"`): `run_in("10m")(fn)`. Returns a function that cancels it.
+ * Run a function once after `period` (milliseconds, or a duration such as `"10m"`): `run_in("10m")(fn)`. Returns a function that cancels it.
  *
  * `run_in(period).persisted("method_name")` instead saves the timer, so it survives restarts, and then calls that
  * method of the app. It returns a function that cancels it.
  */
-export function run_in(period: string) {
-    const parsed = parse_duration(period);
+export function run_in(period: Duration) {
+    const parsed = toMs(period);
 
-    const func = (cb) => scheduleOnce(new Date(Date.now() + parsed), cb, { expression: `run_in('${period}')`, kind: 'at', method: callbackName(cb) })
+    const func = (cb) => scheduleOnce(new Date(Date.now() + parsed), cb, { expression: `run_in(${quoteDuration(period)})`, kind: 'at', method: callbackName(cb) })
 
     /** Save the timer so it survives restarts, and call the app's method named `action` when it fires. Returns a function that cancels it */
     func.persisted = (action: string) => {
@@ -595,9 +624,11 @@ export function run_in(period: string) {
  * method of the app. It returns a function that cancels it.
  */
 export function run_at(time: string, options?: ScheduleOpts) {
-    const parsed = _parseTDFormat(time, options);
+    const when = _parseTimeOrDuration(time, options);
+    if (when.kind == 'duration') throw new Error(`run_at needs a time, not a duration (${JSON.stringify(time)}). Did you mean to use run_in?`);
+    const parsed = when.time;
 
-    const run_time: Date = parsed().toDate();
+    const run_time = _nextOccurrence(parsed, time);
     const func = (cb) => scheduleOnce(run_time, cb, { expression: time, kind: parsed.sunRelative ? 'sun' : 'at', method: callbackName(cb) });
 
     /** Save the timer so it survives restarts, and call the app's method named `action` when it fires. Returns a function that cancels it */
@@ -611,15 +642,16 @@ export function run_at(time: string, options?: ScheduleOpts) {
 }
 
 /**
- * Run a function every `period` (a duration, eg `"10m"`): `run_every("10m")(fn)`. Returns a function that cancels it.
+ * Run a function every `period` (milliseconds, or a duration such as `"10m"`): `run_every("10m")(fn)`. Returns a function that cancels it.
  * 
  * Note that runs will not be exactly `period` apart - the logic waits for the function to complete before scheduling the next run.
  */
-export function run_every(period: string) {
-    const parsed = parse_duration(period);
+export function run_every(period: Duration) {
+    const parsed = toMs(period);
+    if (parsed <= 0) throw new Error(`run_every needs a positive period, got ${JSON.stringify(period)}`);
 
     const func = (cb) => {
-        return scheduleRecurring(() => new Date(Date.now() + parsed), cb, { expression: `run_every('${period}')`, kind: 'interval', method: callbackName(cb) })
+        return scheduleRecurring(() => new Date(Date.now() + parsed), cb, { expression: `run_every(${quoteDuration(period)})`, kind: 'interval', method: callbackName(cb) })
     }
 
     return func;

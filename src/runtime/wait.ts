@@ -4,7 +4,7 @@ import { ResumablePromise } from "./resumable";
 import { ResumableMethod } from "./resumable/resumable_method";
 import { SerializeContext, type ResumableWait } from "./resumable/resumable_promise";
 import { toMs, type Duration } from "../common/duration";
-import { _parseTDFormatInternal } from "./schedule";
+import { _nextOccurrence, _parseTimeOrDuration, type ScheduleOpts } from "./schedule";
 import { sleep, sleep_until } from "./sleep";
 
 /** Options for `wait(condition)` */
@@ -18,10 +18,12 @@ export interface WaitOptions {
 /**
  * Wait for a time. Resumable: inside a `@resumable` method it is saved at shutdown and continues after a restart.
  *
- * @param time A duration (`"5m"`, `"1h 30m"`; see `schedule.parseDuration`), or a time in the `schedule.schedule`
- *   format (any string with `:`, `/`, `AM`/`PM` or `sun`, eg `"7:00 AM"`, `"sunset+0:30"`), which waits until its next occurrence
+ * @param time A time in the `schedule.schedule` format (eg `"7:00 AM"`, `"sunset-30m"`), which waits until its next
+ *   occurrence, or else a duration (`"5m"`, `"1h 30m"`; see `schedule.parseDuration`). Throws if it is neither, or if the
+ *   time has no future occurrence
+ * @param options Timezone and location for a time; see `schedule.ScheduleOpts`
  */
-export function wait(time: string): ResumablePromise<any>;
+export function wait(time: string, options?: ScheduleOpts): ResumablePromise<any>;
 /** Wait `ms` milliseconds. Resumable */
 export function wait(ms: number): ResumablePromise<any>;
 /**
@@ -40,12 +42,8 @@ export function wait(a, b?): ResumablePromise<any> {
     } else if (typeof a == 'number') {
         return sleep(a);
     } else if (typeof a == 'string') {
-        if (a.match(/[:\/]|sun|AM|PM/)) {
-            const p = _parseTDFormatInternal(a, {});
-            return sleep_until(p.nextAfter(Date.now()).toDate());
-        } else {
-            return sleep(toMs(a));
-        }
+        const when = _parseTimeOrDuration(a, b);
+        return when.kind == 'time' ? sleep_until(_nextOccurrence(when.time, a)) : sleep(when.ms);
     }
 }
 

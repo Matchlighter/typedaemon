@@ -1,5 +1,5 @@
 import moment from "moment-timezone";
-import { parseTimeOfDay, parseDuration } from "./index";
+import { parseTimeOfDay, parseDuration, _parseTDFormatInternal } from "./index";
 
 // Mock the current module to avoid dependencies on hypervisor
 vi.mock("../../hypervisor/current", () => ({
@@ -239,11 +239,16 @@ describe("parseTimeOfDay", () => {
       ["sunset-90s", "sunset-0:01:30"],
       ["sunset+1h5m10s", "sunset+1:05:10"],
       ["sunset-30min", "sunset-0:30"],
-      ["sunrise+1d", "sunrise+24:00"],
     ])("should accept a duration offset: %s == %s", (dur, clock) => {
       const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060, elev: 10 } };
       expect(parseTimeOfDay(`2025/11/18 ${dur}`, opts).valueOf()).toBe(parseTimeOfDay(`2025/11/18 ${clock}`, opts).valueOf());
     });
+  });
+
+  it("should accept a day-sized sun offset", () => {
+    const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060 } };
+    const from = Date.now();
+    expect(_parseTDFormatInternal("sunrise+1d", opts).nextAfter(from).valueOf()).toBe(_parseTDFormatInternal("sunrise+24:00", opts).nextAfter(from).valueOf());
   });
 
   it("should reject an unknown duration unit in a sun offset", () => {
@@ -263,6 +268,7 @@ describe("parseTimeOfDay", () => {
     });
 
     it("should parse time with wildcard date parts", () => {
+      vi.setSystemTime(new Date("2025-11-15T10:00:00Z"));
       const result = parseTimeOfDay("*/*/{15,30} 4:23:00 PM", { timezone: testTimezone });
       expect(result).toBeInstanceOf(moment);
       const localResult = result.tz(testTimezone);
@@ -273,6 +279,7 @@ describe("parseTimeOfDay", () => {
     });
 
     it("should parse time with month range", () => {
+      vi.setSystemTime(new Date("2025-06-10T10:00:00Z"));
       const result = parseTimeOfDay("*/{5-8}/10 4:23:00 PM", { timezone: testTimezone });
       expect(result).toBeInstanceOf(moment);
       const localResult = result.tz(testTimezone);
@@ -287,6 +294,7 @@ describe("parseTimeOfDay", () => {
 
   describe("weekday patterns", () => {
     it("should parse time with specific weekday", () => {
+      vi.setSystemTime(new Date("2025-11-17T10:00:00Z"));
       const result = parseTimeOfDay("MON 4:23:00 PM", { timezone: testTimezone });
       expect(result).toBeInstanceOf(moment);
       const localResult = result.tz(testTimezone);
@@ -307,6 +315,7 @@ describe("parseTimeOfDay", () => {
     });
 
     it("should parse time with multiple weekdays", () => {
+      vi.setSystemTime(new Date("2025-11-20T10:00:00Z"));
       const result = parseTimeOfDay("MON,THU 4:23:00 PM", { timezone: testTimezone });
       expect(result).toBeInstanceOf(moment);
       const localResult = result.tz(testTimezone);
@@ -317,7 +326,8 @@ describe("parseTimeOfDay", () => {
     });
 
     it("should parse complex pattern with date and weekday", () => {
-      const result = parseTimeOfDay("*/{*}/{1-15} 4:23:00 PM", { timezone: testTimezone });
+      vi.setSystemTime(new Date("2025-11-11T10:00:00Z"));
+      const result = parseTimeOfDay("*/{*}/{1-15} MON,TUE 4:23:00 PM", { timezone: testTimezone });
       expect(result).toBeInstanceOf(moment);
       const localResult = result.tz(testTimezone);
       expect(localResult.hour()).toBe(16);
@@ -327,6 +337,35 @@ describe("parseTimeOfDay", () => {
       expect(localResult.date()).toBeLessThanOrEqual(15);
       // Should be Monday or Tuesday
       expect([1, 2]).toContain(localResult.day());
+    });
+  });
+
+  describe("a time that doesn't fall today", () => {
+    // Today is Tue 2025-11-18
+    it.each(["MON 4:23:00 PM", "*/*/{15,30} 4:23:00 PM", "2025/11/19 4:23 PM"])("is null: %s", (sched) => {
+      expect(parseTimeOfDay(sched, { timezone: testTimezone })).toBeNull();
+    });
+
+    it("is null for a sun event that doesn't happen today (polar night)", () => {
+      vi.setSystemTime(new Date("2025-12-21T12:00:00Z"));
+      expect(parseTimeOfDay("sunrise", { timezone: "Europe/Oslo", sun: { lat: 78.2, long: 15.6 } })).toBeNull();
+    });
+
+    it("counts midnight as today", () => {
+      expect(parseTimeOfDay("midnight", { timezone: testTimezone })!.tz(testTimezone).format("YYYY-MM-DD HH:mm")).toBe("2025-11-18 00:00");
+    });
+  });
+
+  describe("named times and sun events", () => {
+    it.each([["noon", "12:00"], ["midnight", "00:00"], ["12:30", "12:30"], ["12:30 AM", "00:30"], ["12:30 PM", "12:30"], ["noon America/Denver", "14:00"]])("%s is %s", (sched, hhmm) => {
+      expect(parseTimeOfDay(sched, { timezone: testTimezone })!.tz(testTimezone).format("HH:mm")).toBe(hhmm);
+    });
+
+    it("orders dawn < sunrise < solar_noon < sunset < dusk", () => {
+      const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060 } };
+      const times = ["dawn", "sunrise", "solar_noon", "sunset", "dusk"].map(s => parseTimeOfDay(s, opts)!.valueOf());
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(new Set(times).size).toBe(5);
     });
   });
 

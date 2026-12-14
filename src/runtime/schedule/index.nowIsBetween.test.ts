@@ -120,6 +120,24 @@ describe("nowIsBetween", () => {
     expect(nowIsBetween("13:00", "00:00", { timezone: tz })).toBe(false);
   });
 
+  it("respects weekdays, including a range that wraps into the next day", () => {
+    at("2025-11-18T17:00:00Z"); // Tue 12:00 EST
+    expect(nowIsBetween("MON 9:00 AM", "MON 5:00 PM", { timezone: tz })).toBe(false);
+    expect(nowIsBetween("TUE 9:00 AM", "TUE 5:00 PM", { timezone: tz })).toBe(true);
+    at("2025-11-22T06:00:00Z"); // Sat 01:00 EST
+    expect(nowIsBetween("FRI 10:00 PM", "SAT 2:00 AM", { timezone: tz })).toBe(true);
+    at("2025-11-23T06:00:00Z"); // Sun 01:00 EST
+    expect(nowIsBetween("FRI 10:00 PM", "SAT 2:00 AM", { timezone: tz })).toBe(false);
+  });
+
+  it("finds yesterday's event when an offset pushes it past midnight", () => {
+    // sunset ~16:45 EST, so sunset+8:00 ~00:45 the next day
+    at("2025-11-19T05:30:00Z"); // 00:30 EST
+    expect(nowIsBetween("sunset", "sunset+8:00", { timezone: tz })).toBe(true);
+    at("2025-11-19T06:00:00Z"); // 01:00 EST
+    expect(nowIsBetween("sunset", "sunset+8:00", { timezone: tz })).toBe(false);
+  });
+
   it("honors a timezone embedded in a bound", () => {
     // 10:00Z == 05:00 EST == 03:00 MST
     expect(nowIsBetween("02:00 America/Denver", "04:00 America/Denver", { timezone: tz })).toBe(true);
