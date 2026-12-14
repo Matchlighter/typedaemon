@@ -86,6 +86,15 @@ describe("renderNotes", () => {
     expect(renderNotes([direct("Add docs/releases/<version>.md & more")])).toBe("## Other Commits\n\n- Add docs/releases/&lt;version>.md &amp; more");
   });
 
+  it("keeps prefixed items from several merges, with nested details, in one tight list", () => {
+    expect(
+      renderNotes([
+        merge("m1", "A\n\n## Release notes\n\n- (feat) Added a\n  - detail a\n"),
+        merge("m2", "B\n\n## Release notes\n\n- (feat) Added b\n  - detail b\n"),
+      ]),
+    ).toBe("## Features\n\n- Added a\n  - detail a\n- Added b\n  - detail b");
+  });
+
   it("groups (breaking)/(feat)/(fix) lines into their own sections, ahead of Changes", () => {
     expect(
       renderNotes([
@@ -95,7 +104,7 @@ describe("renderNotes", () => {
     ).toBe([
       "## Breaking Changes", "", "- Renamed d.\n  Migrate with e.", "",
       "## Features", "", "- Added b.", "",
-      "## Fixes", "", "- Fixed a.", "", "- Fixed f,\n  wrapped.", "",
+      "## Fixes", "", "- Fixed a.", "- Fixed f,\n  wrapped.", "",
       "## Changes", "", "- Tweaked c.\n\nSome prose.",
     ].join("\n"));
   });

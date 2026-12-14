@@ -149,9 +149,10 @@ export function renderNotes(changes: Change[]): string {
     else if (!IGNORED_SUBJECT.test(change.subject)) other.push(change.subject);
   }
   const unique = [...new Set(other)]; // rebased/cherry-picked commits repeat subjects
-  const section = (heading: string, items: string[]) => (items.length ? `## ${heading}\n\n${items.join("\n\n")}` : undefined);
+  const section = (heading: string, items: string[], sep = "\n\n") => (items.length ? `## ${heading}\n\n${items.join(sep)}` : undefined);
   return composeNotes(
-    ...[...sections].map(([category, items]) => CATEGORIES[category].heading && section(CATEGORIES[category].heading, items)),
+    // Prefixed items are all list items: one tight list. Changes are free-form, so each merge's stays its own block
+    ...[...sections].map(([category, items]) => CATEGORIES[category].heading && section(CATEGORIES[category].heading, items, category == "change" ? "\n\n" : "\n")),
     section("Other Commits", unique.length ? [unique.map((e) => `- ${escapeText(e)}`).join("\n")] : []),
   );
 }
