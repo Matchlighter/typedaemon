@@ -87,3 +87,26 @@ jobs:
       - name: Tests
         run: pytest
         working-directory: test/companion
+
+  docker-build:
+    name: Docker build check (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      # Build only (never pushed); catches Dockerfile breakage before release.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=ci-amd64
+          cache-to: type=gha,scope=ci-amd64,mode=max
+          build-args: |
+            BUILD_VERSION=0.0.0-ci
+            BUILD_CHANNEL=ci
