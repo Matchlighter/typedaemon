@@ -1,7 +1,7 @@
 ---
 name: Set up Node and install dependencies
 description: >-
-  setup-node at the version in .tool-versions (with the yarn cache), then `yarn install --frozen-lockfile`.
+  Node and yarn at the versions in .tool-versions (with a yarn cache), then `yarn install --frozen-lockfile`.
   Local action: callers check out the repo first (with whatever checkout options they need).
 
 inputs:
@@ -9,7 +9,7 @@ inputs:
     description: Directory to install in
     default: .
   cache-dependency-path:
-    description: Lockfile(s) keying the yarn cache; setup-node's default (the root yarn.lock) when empty
+    description: Newline-separated lockfile(s) keying the yarn cache; the root yarn.lock when empty
     default: ""
   ignore-scripts:
     description: Pass --ignore-scripts (skips the root postinstall, patch-package)
@@ -22,8 +22,26 @@ runs:
       with:
         # One Node version source for CI and local dev; the Dockerfile's node: image is separate and must be kept in step
         node-version-file: .tool-versions
-        cache: yarn
-        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+    # Yarn pinned from .tool-versions (the Dockerfile installs the same version), not whatever the runner image ships.
+    # setup-node's `cache: yarn` needs yarn before it runs, so the cache is handled here.
+    - id: yarn
+      shell: bash
+      env:
+        LOCKFILES: ${{ inputs.cache-dependency-path || 'yarn.lock' }}
+      run: |
+        version="$(awk '$1 == "yarn" { print $2 }' .tool-versions)"
+        [ -n "$version" ] || { echo "No yarn version in .tool-versions" >&2; exit 1; }
+        npm install --global --silent "yarn@$version"
+        echo "cache-dir=$(yarn cache dir)" >> "$GITHUB_OUTPUT"
+        hash="$(echo "$LOCKFILES" | xargs cat | sha256sum | cut -c1-64)"
+        echo "key=yarn-$RUNNER_OS-$RUNNER_ARCH-$version-$hash" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v6
+      with:
+        path: ${{ steps.yarn.outputs.cache-dir }}
+        key: ${{ steps.yarn.outputs.key }}
+        restore-keys: yarn-${{ runner.os }}-${{ runner.arch }}-
 
     # Lockfile is enforced so a PR can't silently change resolved dependencies
     - shell: bash
