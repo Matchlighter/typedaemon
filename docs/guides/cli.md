@@ -27,7 +27,7 @@ cd /config/typedaemon
 The container runs an SSH server on port `7722`. It only accepts key logins as `root`, using the key in `.typedaemon/connection_key`, which only the owner of the config directory can read. `td` reads `.typedaemon/connection_params` and tries these routes in order, using the first that works:
 
 1. **Local socket** (`.typedaemon/ssh_sock`): used automatically when `td` runs on the machine that hosts the container. It needs `socat`.
-2. **Direct TCP**: publish port `7722`. The add-on has this port disabled until you set a host port for it in the add-on's **Network** settings; once set, the add-on writes `TD_SSH_HOST_DETECTED=<hostname>.local:<port>` to `connection_params` on start. With plain Docker, or if that name doesn't resolve from your machine, set `TD_SSH_HOST=host:port` in the environment or in `connection_params`; it takes precedence.
+2. **Direct TCP**: publish port `7722`. The add-on has this port disabled until you set a host port for it in the add-on's **Network** settings; once set, the add-on writes `TD_SSH_HOST_DETECTED=<host LAN IP>:<port>` to `connection_params` on start. With plain Docker, or if that address isn't reachable from your machine, set `TD_SSH_HOST=host:port` in the environment or in `connection_params`; it takes precedence.
 3. **[tailcat](https://github.com/tailscale/tailcat)**: remote access with no open port. Turn on the add-on's `tailcat` option and restart the add-on (with plain Docker, set `TYPEDAEMON_TAILCAT=true`). TypeDaemon then generates a key and writes the tunnel address to `connection_params` as `TD_TAILCAT_ADDR`. `td` needs the `tailcat` binary on your `PATH` or in `.typedaemon/bin`.
 
 If no route works, `td` prints each one it tried and why it failed.

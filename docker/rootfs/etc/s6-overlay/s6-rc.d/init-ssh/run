@@ -71,18 +71,17 @@ set_param() {
 
 set_param TD_CONNECTION_MODE SSH
 
-# Add-on: detect the host port the Supervisor publishes 7722 on. Both endpoints are open to add-ons without `hassio_api`.
-# The Supervisor can't tell us the host's LAN IP without `hassio_api`, so use its mDNS name; a user's TD_SSH_HOST overrides it
+# Add-on: detect the host's LAN IP and the host port the Supervisor publishes 7722 on. A user's TD_SSH_HOST overrides it
 if [ -n "$SUPERVISOR_TOKEN" ]; then
     supervisor_get() {
         curl -fsS --max-time 5 -H "Authorization: Bearer $SUPERVISOR_TOKEN" "http://supervisor$1"
     }
     # On a failed lookup, keep whatever was detected before rather than dropping a working route
-    if addon_info="$(supervisor_get /addons/self/info)" && host_info="$(supervisor_get /info)"; then
+    if addon_info="$(supervisor_get /addons/self/info)" && network_info="$(supervisor_get /network/info)"; then
         ssh_port="$(echo "$addon_info" | jq -r '.data.network["7722/tcp"] // empty')"
-        host_name="$(echo "$host_info" | jq -r '.data.hostname // empty')"
-        if [ -n "$ssh_port" ] && [ -n "$host_name" ]; then
-            set_param TD_SSH_HOST_DETECTED "$host_name.local:$ssh_port"
+        host_ip="$(echo "$network_info" | jq -r 'first(.data.interfaces[] | select(.primary) | .ipv4.address[]? | split("/")[0]) // empty')"
+        if [ -n "$ssh_port" ] && [ -n "$host_ip" ]; then
+            set_param TD_SSH_HOST_DETECTED "$host_ip:$ssh_port"
         else
             sed -i "/^TD_SSH_HOST_DETECTED=/d" "$params"
         fi
