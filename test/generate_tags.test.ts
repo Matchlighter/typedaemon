@@ -57,8 +57,16 @@ describe("generateTags", () => {
         version: "feat/x-def-2026-12-13T10:20:30.456000",
         channel: "dev",
         image: IMAGE,
-        tags: [`${IMAGE}:branch-feat/x`],
+        tags: [`${IMAGE}:branch-feat-x`],
       });
+    });
+
+    it("makes the branch tag a valid Docker tag (no '/', at most 128 chars)", () => {
+      const ref = `refs/heads/fix/${"a".repeat(200)}@v2`;
+      const [tag] = generateTags({ event: "push", ref, sha: "def", now }).tags;
+      const name = tag.slice(`${IMAGE}:`.length);
+      expect(name).toMatch(/^branch-fix-a+-v2$|^branch-fix-a+$/);
+      expect(name).toMatch(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/);
     });
   });
 });

@@ -46,6 +46,11 @@ function datecode(now: Date): string {
   return now.toISOString().replace(/\.(\d{3})Z$/, ".$1000");
 }
 
+// Docker tags allow [A-Za-z0-9_.-], at most 128 chars; branch names may contain '/' and more
+function dockerTag(name: string): string {
+  return name.replace(/[^A-Za-z0-9_.-]+/g, "-").slice(0, 128);
+}
+
 export function generateTags(inputs: TagInputs): TagOutputs {
   let version: string;
   const tags: string[] = [];
@@ -61,7 +66,7 @@ export function generateTags(inputs: TagInputs): TagOutputs {
       version = `${branch}-${inputs.sha}-${datecode(inputs.now)}`;
     }
     if (branch === "master") tags.push("edge");
-    tags.push(`branch-${branch}`);
+    tags.push(dockerTag(`branch-${branch}`));
   }
   const { channel, majorMinor } = parseVersion(version);
   tags.push(...channelTags(channel, majorMinor));
