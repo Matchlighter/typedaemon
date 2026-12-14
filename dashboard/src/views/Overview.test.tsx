@@ -3,6 +3,7 @@ import type { AppRow, LifecycleEvent, PluginRow, ServerMessage, TopicName } from
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from '../test/fake_socket';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +29,7 @@ const card = (name: string) => host.querySelector(`[data-card="${name}"]`) as HT
 async function mount() {
     const { Overview } = await import('./Overview');
     await act(async () => { root.render(<Overview />) });
-    act(() => sock.current.onopen());
+    act(() => sock.current.open());
 }
 
 function loadAll(over: { apps?: AppRow[]; orphans?: string[]; plugins?: PluginRow[]; events?: LifecycleEvent[]; calls?: any[]; entities?: any[]; schedules?: any[]; resumables?: any[] } = {}) {
@@ -45,7 +46,7 @@ beforeEach(async () => {
     const { ConnectionStore } = await import('../stores/connection_store');
     sock.connection = new ConnectionStore({
         url: 'ws://x/ws',
-        createSocket: () => (sock.current = { sent: [] as any[], send(r: string) { this.sent.push(JSON.parse(r)) }, close() { }, onopen: null, onclose: null, onmessage: null }),
+        createSocket: () => (sock.current = new FakeSocket()),
     });
     const { TopicStore } = await import('../stores/topic_store');
     sock.system = new TopicStore(sock.connection, 'system');

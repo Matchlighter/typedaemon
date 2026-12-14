@@ -3,6 +3,7 @@ import type { PluginRow, ServerMessage } from '@protocol';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from '../test/fake_socket';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +29,7 @@ const delta = (d: object) => serverSend({ type: 'delta', id: 1, data: d });
 async function mount(node: (m: any) => React.ReactNode) {
     const m = await import('./Plugins');
     await act(async () => { root.render(node(m)) });
-    act(() => sock.current.onopen());
+    act(() => sock.current.open());
 }
 
 // The log list is virtualized: give it a viewport
@@ -43,7 +44,7 @@ beforeEach(async () => {
     const { ConnectionStore } = await import('../stores/connection_store');
     sock.connection = new ConnectionStore({
         url: 'ws://x/ws',
-        createSocket: () => (sock.current = { sent: [] as any[], send(r: string) { this.sent.push(JSON.parse(r)) }, close() { }, onopen: null, onclose: null, onmessage: null }),
+        createSocket: () => (sock.current = new FakeSocket()),
     });
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });

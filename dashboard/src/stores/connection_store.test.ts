@@ -1,29 +1,18 @@
 import type { ServerMessage } from '@protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConnectionStore, type SocketLike } from './connection_store';
+import { FakeSocket } from '../test/fake_socket';
+import { ConnectionStore } from './connection_store';
 
-class FakeSocket implements SocketLike {
-    static all: FakeSocket[] = [];
-    sent: any[] = [];
-    onopen: (() => void) | null = null;
-    onclose: (() => void) | null = null;
-    onmessage: ((e: { data: string }) => void) | null = null;
-    constructor(public url: string) { FakeSocket.all.push(this); }
-    send(raw: string) { this.sent.push(JSON.parse(raw)); }
-    close() { this.onclose?.(); }
-    // test helpers
-    open() { this.onopen?.(); }
-    serverSend(m: ServerMessage) { this.onmessage?.({ data: JSON.stringify(m) }); }
-    serverDrop() { this.onclose?.(); }
-}
-const last = () => FakeSocket.all[FakeSocket.all.length - 1];
+/** Every socket the store opened, oldest first */
+let sockets: FakeSocket[] = [];
+const last = () => sockets[sockets.length - 1];
 
 function make() {
-    return new ConnectionStore({ url: 'ws://h/ws', createSocket: u => new FakeSocket(u) });
+    return new ConnectionStore({ url: 'ws://h/ws', createSocket: () => { const s = new FakeSocket(); sockets.push(s); return s; } });
 }
 
 describe('ConnectionStore', () => {
-    beforeEach(() => { vi.useFakeTimers(); FakeSocket.all = []; });
+    beforeEach(() => { vi.useFakeTimers(); sockets = []; });
     afterEach(() => vi.useRealTimers());
 
     it('subscribes once the socket is open and exposes snapshot data', () => {
@@ -93,9 +82,9 @@ describe('ConnectionStore', () => {
         expect(sub.status).toBe('stale');
         expect(sub.data).toEqual({ version: 'v', startedAt: 1, now: 2 }); // kept while stale
 
-        expect(FakeSocket.all).toHaveLength(1);
+        expect(sockets).toHaveLength(1);
         vi.advanceTimersByTime(600);
-        expect(FakeSocket.all).toHaveLength(2);
+        expect(sockets).toHaveLength(2);
         last().open();
         expect(last().sent).toEqual([{ type: 'subscribe', id: 1, topic: 'system', params: undefined }]);
         last().serverSend({ type: 'snapshot', id: 1, data: { version: 'v2', startedAt: 5, now: 6 } });
@@ -108,18 +97,36 @@ describe('ConnectionStore', () => {
         store.subscribe('system');
         last().serverDrop(); // never opened
         vi.advanceTimersByTime(499);
-        expect(FakeSocket.all).toHaveLength(1);
+        expect(sockets).toHaveLength(1);
         vi.advanceTimersByTime(1);
-        expect(FakeSocket.all).toHaveLength(2);
+        expect(sockets).toHaveLength(2);
         last().serverDrop();
         vi.advanceTimersByTime(999);
-        expect(FakeSocket.all).toHaveLength(2);
+        expect(sockets).toHaveLength(2);
         vi.advanceTimersByTime(1);
-        expect(FakeSocket.all).toHaveLength(3);
+        expect(sockets).toHaveLength(3);
         last().open();
         last().serverDrop();
         vi.advanceTimersByTime(500);
-        expect(FakeSocket.all).toHaveLength(4);
+        expect(sockets).toHaveLength(4);
+    });
+
+    it('waits for the server greeting, so a proxy that accepts then drops the socket keeps backing off (HA Ingress after sleep)', () => {
+        const store = make();
+        store.subscribe('system');
+        for (const [i, wait] of [500, 1000, 2000, 4000].entries()) {
+            expect(last().sent).toEqual([]); // nothing sent before `hello`
+            last().serverDrop();
+            expect(store.status).toBe('reconnecting');
+            expect(store.failures).toBe(i + 1);
+            vi.advanceTimersByTime(wait - 1);
+            expect(sockets).toHaveLength(i + 1);
+            vi.advanceTimersByTime(1);
+        }
+        expect(store.health).toBe('unreachable');
+        last().open();
+        expect(store.health).toBe('live');
+        expect(last().sent).toEqual([{ type: 'subscribe', id: 1, topic: 'system', params: undefined }]);
     });
 
     it('surfaces topic errors on the subscription', () => {
@@ -173,19 +180,19 @@ describe('ConnectionStore', () => {
             const store = make();
             last().open();
             last().serverDrop();
-            const before = FakeSocket.all.length;
+            const before = sockets.length;
             store.retryNow();
-            expect(FakeSocket.all.length).toBe(before + 1);
+            expect(sockets.length).toBe(before + 1);
             vi.runOnlyPendingTimers(); // old backoff timer must have been cancelled
-            expect(FakeSocket.all.length).toBe(before + 1);
+            expect(sockets.length).toBe(before + 1);
         });
 
         it('retryNow is a no-op while open', () => {
             const store = make();
             last().open();
-            const n = FakeSocket.all.length;
+            const n = sockets.length;
             store.retryNow();
-            expect(FakeSocket.all.length).toBe(n);
+            expect(sockets.length).toBe(n);
         });
     });
 

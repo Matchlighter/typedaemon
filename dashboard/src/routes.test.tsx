@@ -3,6 +3,7 @@ import type { ServerMessage } from '@protocol';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from './test/fake_socket';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,7 +16,7 @@ beforeEach(async () => {
     const { ConnectionStore } = await import('./stores/connection_store');
     sock.connection = new ConnectionStore({
         url: 'ws://x/ws',
-        createSocket: () => (sock.current = { sent: [] as any[], send(r: string) { this.sent.push(JSON.parse(r)) }, close() { }, onopen: null, onclose: null, onmessage: null }),
+        createSocket: () => (sock.current = new FakeSocket()),
     });
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -25,7 +26,7 @@ async function renderRoute(segments: string[]) {
     const { routes } = await import('./routes');
     const def = routes.find(r => r.key === 'apps')!;
     await act(async () => { root.render(<>{def.render({ segments } as any)}</>) });
-    act(() => sock.current.onopen());
+    act(() => sock.current.open());
 }
 
 describe('apps route', () => {
@@ -51,7 +52,7 @@ describe('plugins route', () => {
         const { routes } = await import('./routes');
         const def = routes.find(r => r.key === 'plugins')!;
         await act(async () => { root.render(<>{def.render({ segments } as any)}</>) });
-        act(() => sock.current.onopen());
+        act(() => sock.current.open());
     }
 
     it('shows the list at /plugins', async () => {

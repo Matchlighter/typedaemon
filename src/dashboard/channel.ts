@@ -21,6 +21,7 @@ export class AdminChannel {
     constructor(private registry: TopicRegistry, private socket: AdminSocket, private actions?: ActionRegistry) {
         socket.onMessage(raw => this.handle(raw));
         socket.onClose(() => this.dispose());
+        this.send({ type: 'hello' });
     }
 
     private send(msg: ServerMessage) {
