@@ -34,10 +34,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      # script/generate_tags.ts only needs ts-node; skip postinstall (patch-package)
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          python-version: "3.12"
+          ignore-scripts: true
 
       # A master push releases package.json's version until its tag exists. A release that fails (eg missing notes) is
       # retried by the next push or a manual run, with no second version bump.
@@ -58,7 +58,7 @@ jobs:
       - name: Generate short tags
         id: tags
         run: |
-          script/generate_tags.py --package-version="${{ steps.check.outputs.version }}" --package-version-changed="${{ steps.check.outputs.changed }}"
+          yarn -s generate-tags --package-version="${{ steps.check.outputs.version }}" --package-version-changed="${{ steps.check.outputs.changed }}"
 
     outputs:
       image: ${{ steps.tags.outputs.image }}
