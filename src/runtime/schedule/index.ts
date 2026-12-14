@@ -87,7 +87,7 @@ export interface ScheduleOpts {
  * Specific weekdays may be specified before the time part:
  * - `MON 4:23:00 PM`
  * - `MON-FRI 4:23:00 PM`
- * - `{*}/{*}/{1-15} MON,TUE 4:23:00 PM` (Runs every Monday and Tuesday during the first half of the month)
+ * - `{*}/{*}/{1-15} MON,TUE 4:23:00 PM` (Runs every Monday and Tuesday during the first half of the month: unlike cron, a day must match both the date and the weekday)
  * 
  * A timezone may be suffixed to the time, like so:
  * - `4:23:00 PM America/Denver`
@@ -291,7 +291,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
 
     // Sun-relative time
     if (parsed.time?.ref) {
-        const srel_cron = cron.parseExpression(cronifyBits([
+        const srel_cron = parseTDCron([
             "59",
             "59",
             "23",
@@ -299,9 +299,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
             parsed.date.month,
             parsed.day_of_week,
             parsed.date.year,
-        ]), {
-            tz,
-        });
+        ], tz);
 
         const applySunOffset = (dt: moment.Moment, sunrel: { ref: keyof SunCalc.GetTimesResult, offset: any }) => {
             const mdt = dt.clone().tz(tz);
@@ -340,28 +338,29 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
             tz,
             sunRelative: true,
             nextAfter(date: number) {
-                srel_cron.reset(date);
-
-                let next_day = toMoment(srel_cron.next());
-                next_day = applySunOffset(next_day, parsed.time);
+                let day = srel_cron.nextAfter(date);
+                if (!day) return null;
+                let next_day = applySunOffset(toMoment(day), parsed.time);
 
                 // Get sun___ on next_day. If past, bump next_day
                 if (next_day.isBefore(date)) {
-                    next_day = toMoment(srel_cron.next());
-                    next_day = applySunOffset(next_day, parsed.time);
+                    day = srel_cron.nextAfter(day.getTime());
+                    if (!day) return null;
+                    next_day = applySunOffset(toMoment(day), parsed.time);
                 }
 
                 return next_day;
             },
             prevBefore(date: number) {
-                srel_cron.reset(date);
-                let prev_day = toMoment(srel_cron.prev());
-                prev_day = applySunOffset(prev_day, parsed.time);
+                let day = srel_cron.prevBefore(date);
+                if (!day) return null;
+                let prev_day = applySunOffset(toMoment(day), parsed.time);
 
                 // Get sun___ on prev_day. If past, bump prev_day
                 if (prev_day.isAfter(date)) {
-                    prev_day = toMoment(srel_cron.prev());
-                    prev_day = applySunOffset(prev_day, parsed.time);
+                    day = srel_cron.prevBefore(day.getTime());
+                    if (!day) return null;
+                    prev_day = applySunOffset(toMoment(day), parsed.time);
                 }
 
                 return prev_day;
@@ -369,7 +368,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
         }
 
     } else {
-        const cron_time = cron.parseExpression(cronifyBits([
+        const cron_time = parseTDCron([
             parsed.time.second || '0',
             parsed.time.minute,
             applyMeridian(parsed.time.hour, parsed.time.meridian),
@@ -377,34 +376,18 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
             parsed.date.month,
             parsed.day_of_week,
             parsed.date.year,
-        ]), {
-            tz,
-            startDate: moment().subtract(5, 'year').toDate(),
-            endDate: moment().add(5, 'year').toDate(),
-        });
-
-        // TODO In Cron, day-of-month w/ day-of-week is OR. Here, AND is wanted. Need to handle that here.
+        ], tz);
 
         return {
             tz,
             sunRelative: false,
             nextAfter(date: number) {
-                cron_time.reset(date);
-                try {
-                    const next_time = cron_time.next();
-                    return next_time && toMoment(next_time);
-                } catch (e) {
-                    return null;
-                }
+                const next_time = cron_time.nextAfter(date);
+                return next_time && toMoment(next_time);
             },
             prevBefore(date: number) {
-                cron_time.reset(date);
-                try {
-                    const prev_time = cron_time.prev();
-                    return prev_time && toMoment(prev_time);
-                } catch (e) {
-                    return null;
-                }
+                const prev_time = cron_time.prevBefore(date);
+                return prev_time && toMoment(prev_time);
             }
         }
     }
@@ -454,6 +437,48 @@ const cronifyBit = (bit) => {
 
 const cronifyBits = (bits: any[]) => {
     return bits.map(cronifyBit).join(' ')
+}
+
+/**
+ * Parse TD-format cron `bits` (second, minute, hour, day, month, weekday, year). Unlike plain cron, which runs on days
+ * matching EITHER a restricted day-of-month or a restricted weekday, days must match BOTH.
+ * `nextAfter`/`prevBefore` return null when nothing matches within 5 years of parsing.
+ */
+const parseTDCron = (bits: any[], tz: string) => {
+    const options: cron.ParserOptions = {
+        tz,
+        startDate: moment().subtract(5, 'year').toDate(),
+        endDate: moment().add(5, 'year').toDate(),
+    };
+    const weekdays = new Set(cron.parseExpression(cronifyBits(bits), options).fields.dayOfWeek.map(d => d % 7));
+    // Days matching the date part; the weekday part is checked below
+    const days = cron.parseExpression(cronifyBits(bits.with(5, '*')), options);
+
+    const step = (from: number, reverse: boolean) => {
+        try {
+            while (true) {
+                days.reset(new Date(from));
+                const found = reverse ? days.prev() : days.next();
+                if (weekdays.has(found.getDay())) return found;
+                // Skip the rest of the day, just past its edge since the search excludes `from`
+                if (reverse) {
+                    found.subtractDay();
+                    from = found.getTime() + 1;
+                } else {
+                    found.addDay();
+                    from = found.getTime() - 1;
+                }
+            }
+        } catch (e) {
+            // Out of the timespan range
+            return null;
+        }
+    }
+
+    return {
+        nextAfter: (date: number) => step(date, false),
+        prevBefore: (date: number) => step(date, true),
+    }
 }
 
 const schedule_cleanups = () => current.application.cleanups.unorderedGroup("schedules");
