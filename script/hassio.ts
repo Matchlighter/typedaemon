@@ -34,7 +34,7 @@ export interface Publish {
 }
 
 /** File content: text, or raw bytes for binary add-on files such as icon.png. */
-type Content = string | Buffer;
+export type Content = string | Buffer;
 
 export interface RenderedStore {
   /** Path (relative to the store root) -> content. */

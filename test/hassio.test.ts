@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as yaml from "js-yaml";
 import * as path from "path";
 
-import { channelsForVersion, loadStore, renderStore, StoreSpec } from "../script/hassio";
+import { channelsForVersion, Content, loadStore, renderStore, StoreSpec } from "../script/hassio";
 
 const spec: StoreSpec = {
   repository: { name: "TD", url: "https://example.com/td#hassio" },
@@ -14,7 +14,7 @@ const spec: StoreSpec = {
   },
 };
 const addonFiles = { "DOCS.md": "docs", "translations/en.yaml": "tr" };
-const config = (files: Record<string, string>, dir: string) => yaml.load(files[`${dir}/config.yaml`]) as any;
+const config = (files: Record<string, Content>, dir: string) => yaml.load(String(files[`${dir}/config.yaml`])) as any;
 
 describe("channelsForVersion", () => {
   it("publishes a stable version to stable and beta", () => {
@@ -36,7 +36,7 @@ describe("channelsForVersion", () => {
 describe("renderStore", () => {
   it("always writes repository.json", () => {
     const { files, dirs } = renderStore(spec, addonFiles, {});
-    expect(JSON.parse(files["repository.json"])).toEqual(spec.repository);
+    expect(JSON.parse(String(files["repository.json"]))).toEqual(spec.repository);
     expect(dirs).toEqual([]);
   });
 
