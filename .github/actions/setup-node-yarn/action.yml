@@ -18,7 +18,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         # One Node version source for CI, the Dockerfile and local dev
         node-version-file: .tool-versions
