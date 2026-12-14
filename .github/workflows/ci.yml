@@ -62,9 +62,6 @@ jobs:
       - name: Tests
         run: yarn test
         working-directory: dashboard
-        env:
-          # AppSchedulesTab.test.tsx asserts local-time output and was written in UTC-6 (MDT on its fixed date)
-          TZ: America/Denver
 
   companion:
     name: Companion integration tests
