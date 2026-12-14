@@ -138,6 +138,37 @@ describe("nowIsBetween", () => {
     expect(nowIsBetween("sunset", "sunset+8:00", { timezone: tz })).toBe(false);
   });
 
+  describe("with a Date or moment bound", () => {
+    // now: 2025-11-18T10:00:00Z (05:00 EST)
+    const t = (iso: string) => new Date(iso);
+
+    it("two instants: start <= now < end, never wrapping", () => {
+      expect(nowIsBetween(t("2025-11-18T09:00:00Z"), moment("2025-11-18T11:00:00Z"))).toBe(true);
+      expect(nowIsBetween(t("2025-11-18T10:00:00Z"), t("2025-11-18T11:00:00Z"))).toBe(true);
+      expect(nowIsBetween(t("2025-11-18T09:00:00Z"), t("2025-11-18T10:00:00Z"))).toBe(false);
+      expect(nowIsBetween(t("2025-11-18T11:00:00Z"), t("2025-11-18T09:00:00Z"))).toBe(false);
+    });
+
+    it("an instant start runs until the next occurrence of a time end", () => {
+      expect(nowIsBetween(t("2025-11-17T23:00:00Z"), "7:00 AM", { timezone: tz })).toBe(true); // 18:00 EST yesterday → 07:00 today
+      expect(nowIsBetween(t("2025-11-18T11:00:00Z"), "7:00 AM", { timezone: tz })).toBe(false); // not started
+      expect(nowIsBetween(t("2025-11-17T10:00:00Z"), "4:00 AM", { timezone: tz })).toBe(false); // ended at 04:00 today
+    });
+
+    it("a time start runs until an instant end", () => {
+      expect(nowIsBetween("4:00 AM", t("2025-11-18T11:00:00Z"), { timezone: tz })).toBe(true);
+      expect(nowIsBetween("4:00 AM", t("2025-11-18T09:30:00Z"), { timezone: tz })).toBe(false);
+    });
+
+    it("re-runs a derivation when an instant bound passes", () => {
+      const seen: boolean[] = [];
+      const dispose = autorun(() => { seen.push(nowIsBetween("4:00 AM", t("2025-11-18T10:30:00Z"), { timezone: tz })) });
+      vi.advanceTimersByTime(30 * 60_000);
+      expect(seen).toEqual([true, false]);
+      dispose();
+    });
+  });
+
   it("honors a timezone embedded in a bound", () => {
     // 10:00Z == 05:00 EST == 03:00 MST
     expect(nowIsBetween("02:00 America/Denver", "04:00 America/Denver", { timezone: tz })).toBe(true);

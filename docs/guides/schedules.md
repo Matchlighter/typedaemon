@@ -120,7 +120,7 @@ All of these return resumable promises. Inside a `@resumable` method they are sa
 
 ## Time windows
 
-[`nowIsBetween(start, end)`](/api/functions/_td.schedule.nowIsBetween) checks whether the current time falls within a window. The bounds use the same time format, including weekdays and sun times. It is true when the last `start` is more recent than the last `end`, so if `end` is earlier than `start` the window wraps past midnight, and `nowIsBetween("FRI 10:00 PM", "SAT 2:00 AM")` covers Friday night.
+[`nowIsBetween(start, end)`](/api/functions/_td.schedule.nowIsBetween) checks whether the current time falls within a window. The bounds use the same time format, including weekdays and sun times. It is true when the last `start` is more recent than the last `end`, so if `end` is earlier than `start` the window wraps past midnight, and `nowIsBetween("FRI 10:00 PM", "SAT 2:00 AM")` covers Friday night. A bound can also be a `Date` or moment, which occurs once: `nowIsBetween(snoozedAt, "7:00 AM")` is true from `snoozedAt` until the next 7:00 AM.
 
 It is MobX-aware: inside a derivation it triggers a re-run when the window opens or closes. That makes it work in entity getters and [`when`](./home-assistant#when) conditions:
 
@@ -134,4 +134,4 @@ get quiet_hours() {
 
 [`parseTimeOfDay("sunset")`](/api/functions/_td.schedule.parseTimeOfDay) returns when a time falls today, or `null` if it doesn't fall today (`"MON 7:00 AM"` on a Tuesday, or no sunset near the poles). It doesn't take a sun offset, since `"sunset+4h"` could mean tonight's sunset or a time falling today. Adjust the result instead: `parseTimeOfDay("sunset")?.add(4, "h")`.
 
-[`nextOccurrence("sunset+4h")`](/api/functions/_td.schedule.nextOccurrence) returns the next time it comes round from now, offsets included, or `null` if it never does (a date that has passed).
+[`nextOccurrence("sunset+4h")`](/api/functions/_td.schedule.nextOccurrence) returns the next time it comes round from now, offsets included, or `null` if it never does (a date that has passed). [`previousOccurrence`](/api/functions/_td.schedule.previousOccurrence) returns the most recent one at or before now.

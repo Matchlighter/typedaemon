@@ -1,5 +1,5 @@
 import moment from "moment-timezone";
-import { parseTimeOfDay, nextOccurrence, parseDuration, _parseTDFormatInternal } from "./index";
+import { parseTimeOfDay, nextOccurrence, previousOccurrence, parseDuration, _parseTDFormatInternal } from "./index";
 
 // Mock the current module to avoid dependencies on hypervisor
 vi.mock("../../hypervisor/current", () => ({
@@ -417,6 +417,32 @@ describe("nextOccurrence", () => {
 
   it("is null when there is none", () => {
     expect(nextOccurrence("2025/11/17 7:00 AM", { timezone: tz })).toBeNull();
+  });
+});
+
+describe("previousOccurrence", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-11-18T10:00:00Z")); // Tue 05:00 EST
+  });
+  afterEach(() => { vi.useRealTimers() });
+
+  const tz = "America/New_York";
+  const fmt = (m: moment.Moment | null) => m?.tz(tz).format("ddd YYYY-MM-DD HH:mm");
+
+  it("is the most recent time at or before now", () => {
+    expect(fmt(previousOccurrence("6:00 AM", { timezone: tz }))).toBe("Mon 2025-11-17 06:00");
+    expect(fmt(previousOccurrence("5:00 AM", { timezone: tz }))).toBe("Tue 2025-11-18 05:00");
+    expect(fmt(previousOccurrence("FRI 7:00 AM", { timezone: tz }))).toBe("Fri 2025-11-14 07:00");
+  });
+
+  it("takes a sun offset, carried past midnight", () => {
+    const opts = { timezone: tz, sun: { lat: 40.7128, long: -74.0060 } };
+    expect(fmt(previousOccurrence("sunset+8h", opts))).toMatch(/^Tue 2025-11-18 00:/); // Monday's sunset + 8h
+  });
+
+  it("is null when there is none", () => {
+    expect(previousOccurrence("2025/11/19 7:00 AM", { timezone: tz })).toBeNull();
   });
 });
 

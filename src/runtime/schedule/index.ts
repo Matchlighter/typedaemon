@@ -241,16 +241,42 @@ export const nextOccurrence = (sched: string, options?: ScheduleOpts): moment.Mo
 }
 
 /**
+ * The most recent occurrence of `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-30m"`) at or
+ * before now, as a moment; null if there is none (eg a date still to come). Same timezone rules as {@link schedule}.
+ */
+export const previousOccurrence = (sched: string, options?: ScheduleOpts): moment.Moment | null => {
+    // prevBefore excludes its argument; step forward so an occurrence at exactly now counts
+    return _parseTDFormatInternal(sched, options).prevBefore(Date.now() + 1);
+}
+
+/** A bound of {@link nowIsBetween}: a time in the {@link schedule} format, or a fixed instant */
+export type TimeBound = string | Date | moment.Moment;
+
+/** `bound` as occurrences: a parsed time, or a fixed instant that occurs once */
+const boundOccurrences = (bound: TimeBound, options?: ScheduleOpts) => {
+    if (typeof bound == "string") return { ..._parseTDFormatInternal(bound, options), fixed: false };
+    const at = moment(bound);
+    return {
+        fixed: true,
+        nextAfter: (date: number) => at.valueOf() > date ? at : null,
+        prevBefore: (date: number) => at.valueOf() < date ? at : null,
+    };
+}
+
+/**
  * True if the current time is within [start, end): the last occurrence of `start` is no older than the last
- * occurrence of `end`. Bounds use the {@link schedule} time format (incl. weekdays, sun-relative and tz), with the
- * same timezone rules. If end <= start, the range wraps past midnight; `"FRI 10:00 PM"`–`"SAT 2:00 AM"` spans the night.
+ * occurrence of `end`. String bounds use the {@link schedule} time format (incl. weekdays, sun-relative and tz), with
+ * the same timezone rules. If end <= start, the range wraps past midnight; `"FRI 10:00 PM"`–`"SAT 2:00 AM"` spans the night.
+ *
+ * A `Date` or moment bound is a fixed instant, occurring once: `nowIsBetween(snoozedAt, "7:00 AM")` is true from
+ * `snoozedAt` until the next 7:00 AM. With two fixed instants, it is plainly `start <= now < end`.
  *
  * Observable: inside a MobX derivation (computed/autorun/reaction), dependents re-evaluate at the next start/end boundary.
  */
-export const nowIsBetween = (start: string, end: string, options?: ScheduleOpts) => {
+export const nowIsBetween = (start: TimeBound, end: TimeBound, options?: ScheduleOpts) => {
     const now = Date.now();
-    const startTime = _parseTDFormatInternal(start, options);
-    const endTime = _parseTDFormatInternal(end, options);
+    const startTime = boundOccurrences(start, options);
+    const endTime = boundOccurrences(end, options);
     if (_getGlobalState().trackingDerivation) {
         // Invalidate at the next boundary; timer only lives while observed
         const flips = [startTime.nextAfter(now), endTime.nextAfter(now)].filter(m => m).map(m => m.valueOf());
@@ -267,6 +293,8 @@ export const nowIsBetween = (start: string, end: string, options?: ScheduleOpts)
     // prevBefore excludes its argument; step forward so a bound at exactly now counts
     const lastStart = startTime.prevBefore(now + 1);
     const lastEnd = endTime.prevBefore(now + 1);
+    // Two instants can't wrap: start <= now < end
+    if (startTime.fixed && endTime.fixed) return !!lastStart && !lastEnd;
     return !!lastStart && (!lastEnd || lastStart.valueOf() >= lastEnd.valueOf());
 }
 
