@@ -40,6 +40,10 @@ Reach TypeDaemon's SSH server (used by `td` and remote development) through a [t
 
 The admin dashboard listens on port `8099` and is only reachable through Home Assistant's ingress proxy unless you set `dashboard.token` in your TypeDaemon config.
 
+## MQTT
+
+Many features need an MQTT broker: every `ha.entity.*` entity (sensors, switches, buttons, snapshot cameras, device triggers and more are created through MQTT discovery) and the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and stream cameras work without it.
+
 ## Companion integration
 
-Custom actions and stream cameras need the TypeDaemon integration in Home Assistant (Home Assistant 2024.6 or newer). Install it with HACS: add `https://github.com/Matchlighter/typedaemon` as a custom repository of type *Integration*, download *TypeDaemon*, restart Home Assistant, then add it under Settings > Devices & Services.
+Custom actions and stream cameras need the TypeDaemon integration in Home Assistant (Home Assistant 2024.6 or newer). Install it with the Marketplace: add `https://github.com/Matchlighter/typedaemon` as a custom repository of type *Integration*, download *TypeDaemon*, restart Home Assistant, then add it under Settings > Devices & Services.
