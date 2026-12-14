@@ -38,10 +38,12 @@ const IGNORED_SUBJECT = /^bump( version| to\b)/i;
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const FENCE = /^\s*(```|~~~)/;
+/** Attribution footers AI tools append to MR/PR descriptions ("🤖 Generated with [Claude Code](…)"). */
+const TOOL_FOOTER = /^[^\w\n]*Generated with \[[^\]\n]+\]\([^)\n]+\)\s*$/gm;
 
 /**
  * The `Release notes` section (any heading level, any case) of a commit body: everything up to the next heading of the
- * same or a higher level, outside fenced code. HTML comments are dropped. Undefined if absent or empty.
+ * same or a higher level, outside fenced code. HTML comments and tool footers are dropped. Undefined if absent or empty.
  */
 export function extractReleaseNotes(body: string): string | undefined {
   let level = 0;
@@ -57,7 +59,7 @@ export function extractReleaseNotes(body: string): string | undefined {
     if (heading && heading[1].length <= level) break;
     out.push(line);
   }
-  const notes = out.join("\n").replace(/<!--[\s\S]*?-->/g, "").trim();
+  const notes = out.join("\n").replace(/<!--[\s\S]*?-->/g, "").replace(TOOL_FOOTER, "").trim();
   return notes || undefined;
 }
 

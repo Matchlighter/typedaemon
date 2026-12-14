@@ -43,6 +43,12 @@ describe("extractReleaseNotes", () => {
     expect(extractReleaseNotes("## Release notes\n<!--\n  none\n-->\n\n## Evidence")).toBeUndefined();
   });
 
+  it("strips tool footers", () => {
+    const footer = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    expect(extractReleaseNotes(`## Release notes\n\n- y\n\n${footer}\n`)).toBe("- y");
+    expect(extractReleaseNotes(`## Release notes\n\n${footer}`)).toBeUndefined();
+  });
+
   it("accepts a colon after the heading", () => {
     expect(extractReleaseNotes("## Release Notes:\n- y")).toBe("- y");
   });
