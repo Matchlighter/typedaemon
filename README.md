@@ -1,3 +1,5 @@
+<img src="icon/typedaemon-o3-upright-bg.svg" width="96" align="right" alt="">
+
 # TypeDaemon
 
 Write Home Assistant automations as typed TypeScript. Similar in principle to AppDaemon, with JavaScript/TypeScript instead of Python.
