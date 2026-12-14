@@ -114,6 +114,28 @@ describe("renderNotes", () => {
     );
   });
 
+  it("files every alias under its section, in section order, and drops internal items", () => {
+    const notes = [
+      "- (bugfix) f1", "- (bug) f2", "- (fixes) f3",
+      "- (new) a1", "- (added) a2", "- (add) a3",
+      "- (deprecated) d1", "- (deprecate) d2", "- (Deprecation) d3",
+      "- (Breaking Change) b1", "- (breaking-change) b2", "- (bc) b3",
+      "- Plain.", "- (removed) r1", "- (remove) r2", "- (changed) c1",
+      "- (internal) i1", "- (chore) i2", "- (refactor) i3",
+    ].join("\n");
+    expect(renderNotes([merge("m", `## Release notes\n\n${notes}`)])).toBe([
+      "## Breaking Changes", "", "- b1\n- b2\n- b3", "",
+      "## Deprecations", "", "- d1\n- d2\n- d3", "",
+      "## Features", "", "- a1\n- a2\n- a3", "",
+      "## Fixes", "", "- f1\n- f2\n- f3", "",
+      "## Changes", "", "- Plain.\n- r1\n- r2\n- c1",
+    ].join("\n"));
+  });
+
+  it("drops a merge whose notes are all internal", () => {
+    expect(renderNotes([merge("m", "Title\n\n## Release notes\n\n- (internal) Refactored x.")])).toBe("");
+  });
+
   it("leaves unknown or mid-line prefixes alone", () => {
     expect(renderNotes([merge("m", "## Release notes\n\n- (optional) x\n- y (fix) z")])).toBe("## Changes\n\n- (optional) x\n- y (fix) z");
   });

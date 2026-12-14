@@ -7,7 +7,7 @@ description: Release notes for a typedaemon release (docs/releases/<version>.md)
 
 `docs/releases/<version>.md` is the whole of a release's notes: CI publishes it verbatim as the GitHub release body, and the docs site renders it. Majors and minors require it; a patch gets one only when it has something to say beyond the generated list.
 
-`yarn release-notes collect` drafts it from the mainline commits since the previous tag: a `# <version>` title, an editing comment, "Breaking Changes", "Features" and "Fixes" (items in MR/PR `Release notes` sections prefixed `(breaking)`, `(feat)` or `(fix)`), "Changes" (the rest of those sections), then "Other Commits" (MRs/PRs without notes by title, direct commits by subject). You turn that draft into the notes; it is committed with the `package.json` version bump.
+`yarn release-notes collect` drafts it from the mainline commits since the previous tag: a `# <version>` title, an editing comment, "Breaking Changes", "Deprecations", "Features" and "Fixes" (items in MR/PR `Release notes` sections prefixed `(breaking)`, `(deprecated)`, `(feat)` or `(fix)`, or an alias from `CATEGORIES` in `script/release_notes.ts`), "Changes" (the rest of those sections, minus `(internal)` items), then "Other Commits" (MRs/PRs without notes by title, direct commits by subject). You turn that draft into the notes; it is committed with the `package.json` version bump.
 
 ## Steps
 
