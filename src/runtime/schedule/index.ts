@@ -16,6 +16,7 @@ import { bind_callback_env, get_plugin, handle_client_error } from "../../plugin
 import type { HomeAssistantPlugin } from "../../plugins/home_assistant/plugin";
 import { ResumableCallbackPromise } from "../resumable/resumable_method";
 import { sleep_until } from "../sleep";
+import { toMs } from "../../common/duration";
 
 import grammar_cmp from "./schedule2_grammar";
 import type { ScheduleDefinition, ScheduleTracker } from "./registry";
@@ -97,7 +98,7 @@ export interface ScheduleOpts {
  * - `2023/05/30 sunset+1:00`
  * - `2023/05/30 sunrise-1:00:30`
  * - `sunrise-1:00:30`
- * - `sunset-30m`, `sunrise+1h30m` (offset as a duration in `h`, `m`, `s`)
+ * - `sunset-30m`, `sunrise+1h30m` (offset as a duration, as in {@link run_in}, without spaces)
  *
  * Durations such as `"5m"` are rejected: use {@link run_every} or {@link run_in}.
  * Times use TypeDaemon's `location` when configured, else Home Assistant's; see {@link ScheduleOpts}.
@@ -302,7 +303,9 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
             parsed.date.year,
         ], tz);
 
-        const applySunOffset = (dt: moment.Moment, sunrel: { ref: keyof SunCalc.GetTimesResult, offset: any }) => {
+        const offsetMs = sunOffsetMs(parsed.time.offset);
+
+        const applySunOffset = (dt: moment.Moment, sunrel: { ref: keyof SunCalc.GetTimesResult }) => {
             const mdt = dt.clone().tz(tz);
             const dtStart = mdt.clone().startOf('day');
             const dtEnd = mdt.clone().endOf('day');
@@ -324,15 +327,7 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
                 }
             }
 
-            const off = sunrel.offset
-            if (off?.dir) {
-                const mthd = sunrel.offset.dir == '+' ? "add" : "subtract";
-                chosen[mthd](off.hour || 0, 'hours');
-                chosen[mthd](off.minute || 0, 'minutes');
-                chosen[mthd](off.second || 0, 'seconds');
-            }
-
-            return chosen;
+            return chosen.add(offsetMs, 'ms');
         }
 
         return {
@@ -392,6 +387,15 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
             }
         }
     }
+}
+
+/** Signed milliseconds of a sun offset: a clock form (`-0:30`) or a duration (`-30m`) */
+const sunOffsetMs = (off: { dir: '+' | '-', duration?: string, hour?: any, minute?: any, second?: any } | null) => {
+    if (!off) return 0;
+    const ms = off.duration != null
+        ? toMs(off.duration.toLowerCase())
+        : ((Number(off.hour) || 0) * 3600 + (Number(off.minute) || 0) * 60 + (Number(off.second) || 0)) * 1000;
+    return off.dir == '-' ? -ms : ms;
 }
 
 /** The current time in `tz`: an IANA name or a `±HH:MM` offset, as `resolveTimezone` returns */

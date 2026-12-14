@@ -238,10 +238,16 @@ describe("parseTimeOfDay", () => {
       ["sunrise+1h30m", "sunrise+1:30"],
       ["sunset-90s", "sunset-0:01:30"],
       ["sunset+1h5m10s", "sunset+1:05:10"],
+      ["sunset-30min", "sunset-0:30"],
+      ["sunrise+1d", "sunrise+24:00"],
     ])("should accept a duration offset: %s == %s", (dur, clock) => {
       const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060, elev: 10 } };
       expect(parseTimeOfDay(`2025/11/18 ${dur}`, opts).valueOf()).toBe(parseTimeOfDay(`2025/11/18 ${clock}`, opts).valueOf());
     });
+  });
+
+  it("should reject an unknown duration unit in a sun offset", () => {
+    expect(() => parseTimeOfDay("sunset-30x", { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060 } })).toThrow(/Invalid duration/);
   });
 
   describe("date patterns with wildcards", () => {
