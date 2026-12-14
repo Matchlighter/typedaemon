@@ -33,20 +33,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      # TypeDoc type-checks src/, which needs the runtime package's dependencies (and its patch-package patches)
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          node-version: 22
-          cache: yarn
           cache-dependency-path: |
             yarn.lock
             docs/yarn.lock
-
-      # TypeDoc type-checks src/, which needs the runtime package's dependencies (and its patch-package patches)
-      - run: yarn install --frozen-lockfile
 
       - run: yarn install --frozen-lockfile
         working-directory: docs
@@ -56,7 +52,7 @@ jobs:
         working-directory: docs
 
       - if: inputs.deploy || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs/.vitepress/dist
 
@@ -78,4 +74,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

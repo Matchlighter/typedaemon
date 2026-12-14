@@ -14,7 +14,8 @@
     "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "release-notes": "ts-node --transpile-only script/release_notes.ts"
+    "release-notes": "ts-node --transpile-only script/release_notes.ts",
+    "generate-tags": "ts-node --transpile-only script/generate_tags.ts"
   },
   "dependencies": {
     "@babel/core": "^7.23.6",

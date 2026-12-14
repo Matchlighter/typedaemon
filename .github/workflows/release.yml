@@ -21,17 +21,25 @@ on:
 permissions:
   contents: read
 
+# Never cancel a run midway (images, releases and the store are pushed); a newer run only supersedes a pending one
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   determine-version:
     name: Determine Version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v4
+      - uses: actions/checkout@v7
         with:
-          python-version: "3.12"
+          persist-credentials: false
+
+      # script/generate_tags.ts only needs ts-node; skip postinstall (patch-package)
+      - uses: ./.github/actions/setup-node-yarn
+        with:
+          ignore-scripts: true
 
       # A master push releases package.json's version until its tag exists. A release that fails (eg missing notes) is
       # retried by the next push or a manual run, with no second version bump.
@@ -51,8 +59,11 @@ jobs:
 
       - name: Generate short tags
         id: tags
+        env:
+          PACKAGE_VERSION: ${{ steps.check.outputs.version }}
+          PACKAGE_VERSION_CHANGED: ${{ steps.check.outputs.changed }}
         run: |
-          script/generate_tags.py --package-version="${{ steps.check.outputs.version }}" --package-version-changed="${{ steps.check.outputs.changed }}"
+          yarn -s generate-tags --package-version="$PACKAGE_VERSION" --package-version-changed="$PACKAGE_VERSION_CHANGED"
 
     outputs:
       image: ${{ steps.tags.outputs.image }}
@@ -69,17 +80,19 @@ jobs:
       - determine-version
     if: github.repository == 'matchlighter/typedaemon' && needs.determine-version.outputs.channel == 'release'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # The staleness check walks history since the notes file was committed
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          node-version: 22
-          cache: yarn
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn -s release-notes check "${{ needs.determine-version.outputs.version }}"
+          ignore-scripts: true
+      - env:
+          VERSION: ${{ needs.determine-version.outputs.version }}
+        run: yarn -s release-notes check "$VERSION"
 
   build-docker:
     name: Build and publish Typedaemon # ${{ matrix.image.title}}
@@ -88,7 +101,9 @@ jobs:
     permissions:
       contents: read
       packages: write
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    # Native builds on both arches (no QEMU)
+    timeout-minutes: 30
     needs:
       - determine-version
       - check-release-notes
@@ -96,10 +111,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform:
-          - linux/amd64
-          #! - linux/arm/v7
-          - linux/arm64
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          #! - platform: linux/arm/v7
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Prepare
         run: |
@@ -108,18 +125,13 @@ jobs:
 
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            ${{ env.GHCR_REPO }}
+        uses: docker/metadata-action@v6
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v2
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to the GitHub container registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -127,7 +139,7 @@ jobs:
 
       - name: Build and push by digest
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -144,13 +156,14 @@ jobs:
             BUILD_CHANNEL=${{ needs.determine-version.outputs.channel }}
 
       - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          mkdir -p ${{ runner.temp }}/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "${{ runner.temp }}/digests/${digest#sha256:}"
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
 
       - name: Upload digest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: digests-${{ env.PLATFORM_PAIR }}
           path: ${{ runner.temp }}/digests/*
@@ -165,32 +178,36 @@ jobs:
       contents: read
       packages: write
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs:
       - determine-version
       - build-docker
     steps:
       - name: Download digests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
           pattern: digests-*
           merge-multiple: true
 
       - name: Log in to the GitHub container registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Create manifest list and push
         working-directory: ${{ runner.temp }}/digests
+        env:
+          TAGS_JSON: ${{ needs.determine-version.outputs.tags_json }}
+          IMAGE: ${{ needs.determine-version.outputs.image }}
         run: |
-          docker buildx imagetools create $(jq -cr 'map("-t " + .) | join(" ")' <<< '${{ needs.determine-version.outputs.tags_json }}') \
-            $(printf '${{ needs.determine-version.outputs.image }}@sha256:%s ' *)
+          docker buildx imagetools create $(jq -cr 'map("-t " + .) | join(" ")' <<< "$TAGS_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
 
   create-release:
     if: github.repository == 'matchlighter/typedaemon' && github.event_name != 'release' && needs.determine-version.outputs.channel == 'release'
@@ -200,23 +217,26 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - name: Fetch tags
-        run: git fetch --prune --unshallow --tags
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: 22
-          cache: yarn
+          persist-credentials: false
+          # Full history and tags: patch notes are generated since the previous tag
+          fetch-depth: 0
 
       # script/release_notes.ts only needs ts-node; skip postinstall (patch-package)
-      - run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup-node-yarn
+        with:
+          ignore-scripts: true
 
       # docs/releases/<version>.md verbatim, or for a patch without one the notes generated since the previous tag
       - name: Generate Release Message
         id: message
+        env:
+          VERSION: ${{ needs.determine-version.outputs.version }}
         run: |
-          body="$(yarn -s release-notes body "${{ needs.determine-version.outputs.version }}")"
+          body="$(yarn -s release-notes body "$VERSION")"
           {
             echo "body<<RELEASE_NOTES_EOF"
             echo "$body"
@@ -225,7 +245,7 @@ jobs:
 
       - name: Release
         id: release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           body: ${{ steps.message.outputs.body }}
           tag_name: ${{ needs.determine-version.outputs.version }}
@@ -254,6 +274,7 @@ jobs:
   publish-ha-addon-store:
     if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' && (github.ref == 'refs/heads/master' || needs.determine-version.outputs.channel == 'release') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     # Serialises edge runs (a pending one may be superseded by a newer push). Releases get their own group so a newer
@@ -266,15 +287,13 @@ jobs:
       - release-docker
       - create-release
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: yarn
+      # Keeps credentials: the step below pushes the hassio branch
+      - uses: actions/checkout@v7
 
       # script/hassio.ts only needs ts-node + js-yaml; skip postinstall (patch-package)
-      - run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/setup-node-yarn
+        with:
+          ignore-scripts: true
 
       - name: Render and push store
         env:

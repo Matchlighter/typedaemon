@@ -93,11 +93,13 @@ RUN \
     \
     && c_rehash \
     \
-    && S6_ARCH="${TARGETARCH}" \
-    && if [ "${TARGETARCH}" = "i386" ]; then S6_ARCH="i686"; \
-    elif [ "${TARGETARCH}" = "amd64" ]; then S6_ARCH="x86_64"; \
-    elif [ "${TARGETARCH}" = "armv7" ]; then S6_ARCH="arm"; \
-    elif [ "${TARGETARCH}" = "arm64" ]; then S6_ARCH="arm"; fi \
+    && case "${TARGETARCH}" in \
+        amd64) S6_ARCH="x86_64" ;; \
+        arm64) S6_ARCH="aarch64" ;; \
+        arm) S6_ARCH="arm" ;; \
+        386) S6_ARCH="i686" ;; \
+        *) echo "Unsupported TARGETARCH '${TARGETARCH}'" >&2; exit 1 ;; \
+    esac \
     \
     && curl -L -s "https://github.com/just-containers/s6-overlay/releases/download/v${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" \
         | tar -C / -Jxpf - \
