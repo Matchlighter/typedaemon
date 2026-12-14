@@ -4,7 +4,7 @@ import { ResumablePromise } from "./resumable";
 import { ResumableMethod } from "./resumable/resumable_method";
 import { SerializeContext, type ResumableWait } from "./resumable/resumable_promise";
 import { toMs, type Duration } from "../common/duration";
-import { _nextOccurrence, _parseTimeOrDuration, type ScheduleOpts } from "./schedule";
+import { _requireNextDate, _parseTimeOrDuration, type ScheduleOpts } from "./schedule";
 import { sleep, sleep_until } from "./sleep";
 
 /** Options for `wait(condition)` */
@@ -43,7 +43,7 @@ export function wait(a, b?): ResumablePromise<any> {
         return sleep(a);
     } else if (typeof a == 'string') {
         const when = _parseTimeOrDuration(a, b);
-        return when.kind == 'time' ? sleep_until(_nextOccurrence(when.time, a)) : sleep(when.ms);
+        return when.kind == 'time' ? sleep_until(_requireNextDate(when.time, a)) : sleep(when.ms);
     }
 }
 

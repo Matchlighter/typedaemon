@@ -212,18 +212,32 @@ function resolveSunConfig(sun_options: SunOptions | undefined): SunConfig {
 }
 
 /**
- * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-0:30"`) falls at today, as a moment;
+ * The time `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset"`) falls at today, as a moment;
  * null if it doesn't fall today (eg `"MON 7:00 AM"` on a Tuesday, or no sunset near the poles).
+ *
+ * A sun offset (`"sunset-30m"`) is rejected: whether it means today's sunset or a time falling today is ambiguous.
+ * Adjust the result instead: `parseTimeOfDay("sunset")?.subtract(30, "m")`. See {@link nextOccurrence}, which takes one.
  *
  * "Today" is taken in the same timezone the time is read in: one written in `sched`, else the one described in
  * {@link ScheduleOpts}.
  */
 export const parseTimeOfDay = (sched: string, options?: ScheduleOpts): moment.Moment | null => {
     const parsed = _parseTDFormatInternal(sched, options);
+    if (parsed.sunOffset) {
+        throw new Error(`parseTimeOfDay doesn't take a sun offset (${JSON.stringify(sched)}); adjust the result instead, eg parseTimeOfDay("sunset")?.subtract(30, "m")`);
+    }
     const today = nowIn(parsed.tz).startOf('day');
     // nextAfter excludes its argument; step back so a time at exactly midnight counts
     const at = parsed.nextAfter(today.valueOf() - 1);
     return at && at.isBefore(today.clone().add(1, 'day')) ? at : null;
+}
+
+/**
+ * The next occurrence of `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-30m"`) from now, as a
+ * moment; null if there is none (eg a date that has passed). Same timezone rules as {@link schedule}.
+ */
+export const nextOccurrence = (sched: string, options?: ScheduleOpts): moment.Moment | null => {
+    return _parseTDFormatInternal(sched, options).nextAfter(Date.now());
 }
 
 /**
@@ -285,8 +299,8 @@ export const _parseTDFormatInternal = (sched: string, options?: ScheduleOpts) =>
     return buildTDTime(sched, syntax, options);
 }
 
-/** @internal The next occurrence of `time` from now. Throws if there is none */
-export const _nextOccurrence = (time: TDTime, expression: string) => {
+/** @internal The next occurrence of `time` from now, as a Date. Throws if there is none */
+export const _requireNextDate = (time: TDTime, expression: string) => {
     const at = time.nextAfter(Date.now());
     if (!at) throw new Error(`${JSON.stringify(expression)} has no future occurrence`);
     return at.toDate();
@@ -370,6 +384,8 @@ const buildTDTime = (sched: string, parsed: any, options?: ScheduleOpts) => {
         return {
             tz,
             sunRelative: true,
+            /** Whether an offset was written (`sunset-30m`) */
+            sunOffset: !!parsed.time.offset,
             // Walk matching days until one has the event at or past `date`. Starts `slack` early, since the offset can
             // move a day's event into a neighbouring day. Ends: srel_cron gives null past its range
             nextAfter(date: number) {
@@ -402,6 +418,7 @@ const buildTDTime = (sched: string, parsed: any, options?: ScheduleOpts) => {
         return {
             tz,
             sunRelative: false,
+            sunOffset: false,
             nextAfter(date: number) {
                 const next_time = cron_time.nextAfter(date);
                 return next_time && toMoment(next_time);
@@ -628,7 +645,7 @@ export function run_at(time: string, options?: ScheduleOpts) {
     if (when.kind == 'duration') throw new Error(`run_at needs a time, not a duration (${JSON.stringify(time)}). Did you mean to use run_in?`);
     const parsed = when.time;
 
-    const run_time = _nextOccurrence(parsed, time);
+    const run_time = _requireNextDate(parsed, time);
     const func = (cb) => scheduleOnce(run_time, cb, { expression: time, kind: parsed.sunRelative ? 'sun' : 'at', method: callbackName(cb) });
 
     /** Save the timer so it survives restarts, and call the app's method named `action` when it fires. Returns a function that cancels it */

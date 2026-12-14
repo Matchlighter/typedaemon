@@ -1,5 +1,5 @@
 import moment from "moment-timezone";
-import { parseTimeOfDay, parseDuration, _parseTDFormatInternal } from "./index";
+import { parseTimeOfDay, nextOccurrence, parseDuration, _parseTDFormatInternal } from "./index";
 
 // Mock the current module to avoid dependencies on hypervisor
 vi.mock("../../hypervisor/current", () => ({
@@ -208,7 +208,7 @@ describe("parseTimeOfDay", () => {
     });
 
     it("should parse date with sunset and positive offset", () => {
-      const result = parseTimeOfDay("2025/11/18 sunset+1:00", {
+      const result = nextOccurrence("2025/11/18 sunset+1:00", {
         timezone: testTimezone,
         sun: {
           lat: 40.7128,
@@ -221,7 +221,7 @@ describe("parseTimeOfDay", () => {
     });
 
     it("should parse date with sunrise and negative offset", () => {
-      const result = parseTimeOfDay("2025/11/18 sunrise-1:00:30", {
+      const result = nextOccurrence("2025/11/18 sunrise-1:00:30", {
         timezone: testTimezone,
         sun: {
           lat: 40.7128,
@@ -241,8 +241,15 @@ describe("parseTimeOfDay", () => {
       ["sunset-30min", "sunset-0:30"],
     ])("should accept a duration offset: %s == %s", (dur, clock) => {
       const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060, elev: 10 } };
-      expect(parseTimeOfDay(`2025/11/18 ${dur}`, opts).valueOf()).toBe(parseTimeOfDay(`2025/11/18 ${clock}`, opts).valueOf());
+      expect(nextOccurrence(`2025/11/18 ${dur}`, opts)!.valueOf()).toBe(nextOccurrence(`2025/11/18 ${clock}`, opts)!.valueOf());
     });
+  });
+
+  it("should reject a sun offset, which leaves which day ambiguous", () => {
+    const opts = { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060 } };
+    expect(() => parseTimeOfDay("sunset+4h", opts)).toThrow(/doesn't take a sun offset/);
+    expect(() => parseTimeOfDay("FRI sunset-0:30", opts)).toThrow(/doesn't take a sun offset/);
+    expect(parseTimeOfDay("4:23 PM -07:00", opts)).not.toBeNull(); // a timezone, not an offset
   });
 
   it("should accept a day-sized sun offset", () => {
@@ -252,7 +259,7 @@ describe("parseTimeOfDay", () => {
   });
 
   it("should reject an unknown duration unit in a sun offset", () => {
-    expect(() => parseTimeOfDay("sunset-30x", { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060 } })).toThrow(/Invalid duration/);
+    expect(() => nextOccurrence("sunset-30x", { timezone: testTimezone, sun: { lat: 40.7128, long: -74.0060 } })).toThrow(/Invalid duration/);
   });
 
   describe("date patterns with wildcards", () => {
@@ -383,6 +390,33 @@ describe("parseTimeOfDay", () => {
       const now = moment().tz(testTimezone);
       expect(result.isAfter(now.clone().startOf("day")) || result.isSame(now.clone().startOf("day"))).toBe(true);
     });
+  });
+});
+
+describe("nextOccurrence", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-11-18T10:00:00Z")); // Tue 05:00 EST
+  });
+  afterEach(() => { vi.useRealTimers() });
+
+  const tz = "America/New_York";
+  const fmt = (m: moment.Moment | null) => m?.tz(tz).format("ddd YYYY-MM-DD HH:mm");
+
+  it("is the next time from now, past today if need be", () => {
+    expect(fmt(nextOccurrence("4:00 AM", { timezone: tz }))).toBe("Wed 2025-11-19 04:00");
+    expect(fmt(nextOccurrence("MON 7:00 AM", { timezone: tz }))).toBe("Mon 2025-11-24 07:00");
+  });
+
+  it("takes a sun offset, carried past midnight", () => {
+    const opts = { timezone: tz, sun: { lat: 40.7128, long: -74.0060 } };
+    const sunset = nextOccurrence("sunset", opts)!;
+    expect(nextOccurrence("sunset+8h", opts)!.valueOf()).toBe(sunset.valueOf() + 8 * 3_600_000);
+    expect(fmt(nextOccurrence("sunset+8h", opts))).toMatch(/^Wed 2025-11-19 00:/);
+  });
+
+  it("is null when there is none", () => {
+    expect(nextOccurrence("2025/11/17 7:00 AM", { timezone: tz })).toBeNull();
   });
 });
 

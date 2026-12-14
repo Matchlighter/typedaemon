@@ -132,4 +132,6 @@ get quiet_hours() {
 }
 ```
 
-[`parseTimeOfDay("sunset")`](/api/functions/_td.schedule.parseTimeOfDay) returns when a time falls today, or `null` if it doesn't fall today (`"MON 7:00 AM"` on a Tuesday, or no sunset near the poles).
+[`parseTimeOfDay("sunset")`](/api/functions/_td.schedule.parseTimeOfDay) returns when a time falls today, or `null` if it doesn't fall today (`"MON 7:00 AM"` on a Tuesday, or no sunset near the poles). It doesn't take a sun offset, since `"sunset+4h"` could mean tonight's sunset or a time falling today. Adjust the result instead: `parseTimeOfDay("sunset")?.add(4, "h")`.
+
+[`nextOccurrence("sunset+4h")`](/api/functions/_td.schedule.nextOccurrence) returns the next time it comes round from now, offsets included, or `null` if it never does (a date that has passed).
