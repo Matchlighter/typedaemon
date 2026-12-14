@@ -4,7 +4,7 @@ Bug reports, fixes and docs improvements are welcome. For a larger change, open 
 
 ## Setup
 
-You need Node.js and Yarn 1 (classic). CI runs on Node 22; `.tool-versions` and the Dockerfile use Node 25. Either works for development.
+You need Node.js and Yarn 1 (classic). CI and local dev (asdf/mise) read the Node version from `.tool-versions` (26); the Dockerfile's `node:` image must be kept in step.
 
 ```sh
 yarn install --frozen-lockfile        # also applies patches/ via patch-package
@@ -24,6 +24,8 @@ yarn --cwd dashboard typecheck
 yarn --cwd dashboard test             # vitest
 (cd test/companion && pip install -r requirements.txt && pytest)   # `companion` job: custom_components tests
 ```
+
+The `docker-build` job in `ci.yml` builds the Dockerfile (amd64, no push) on every PR, so Dockerfile changes are checked there; locally that needs Docker.
 
 The fresh-install e2e (`yarn test:e2e:fresh-install`, `e2e.yml`) runs on master pushes and releases, not PRs. It needs Docker and network.
 

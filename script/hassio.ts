@@ -14,7 +14,7 @@ import * as fs from "fs";
 import * as yaml from "js-yaml";
 import * as path from "path";
 import { parseArgs } from "util";
-import { parseVersion } from "./generate_tags";
+import { parseVersion } from "./version";
 
 export type Channel = "stable" | "beta" | "edge";
 type Config = Record<string, unknown>;
@@ -42,7 +42,7 @@ export interface RenderedStore {
 
 const GENERATED_MARKER = "FILES ARE GENERATED DO NOT EDIT";
 
-/** The add-on channels a version publishes to, by the image's release-version grammar (script/generate_tags.ts). */
+/** The add-on channels a version publishes to, by the image's release-version grammar (script/version.ts). */
 export function channelsForVersion(version: string): Channel[] {
   const { channel } = parseVersion(version);
   if (channel === "dev") throw new Error(`Not a release version: ${version}`);

@@ -20,7 +20,7 @@ runs:
   steps:
     - uses: actions/setup-node@v7
       with:
-        # One Node version source for CI, the Dockerfile and local dev
+        # One Node version source for CI and local dev; the Dockerfile's node: image is separate and must be kept in step
         node-version-file: .tool-versions
         cache: yarn
         cache-dependency-path: ${{ inputs.cache-dependency-path }}

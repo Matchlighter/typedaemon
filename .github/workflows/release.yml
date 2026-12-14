@@ -21,10 +21,10 @@ on:
 permissions:
   contents: read
 
-# Never cancel a master run midway (it may be mid-push or mid-release); a newer push only supersedes a pending one
+# Never cancel a run midway (images, releases and the store are pushed); a newer run only supersedes a pending one
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  cancel-in-progress: false
 
 jobs:
   determine-version:
@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # script/generate_tags.ts only needs ts-node; skip postinstall (patch-package)
       - uses: ./.github/actions/setup-node-yarn
@@ -57,8 +59,11 @@ jobs:
 
       - name: Generate short tags
         id: tags
+        env:
+          PACKAGE_VERSION: ${{ steps.check.outputs.version }}
+          PACKAGE_VERSION_CHANGED: ${{ steps.check.outputs.changed }}
         run: |
-          yarn -s generate-tags --package-version="${{ steps.check.outputs.version }}" --package-version-changed="${{ steps.check.outputs.changed }}"
+          yarn -s generate-tags --package-version="$PACKAGE_VERSION" --package-version-changed="$PACKAGE_VERSION_CHANGED"
 
     outputs:
       image: ${{ steps.tags.outputs.image }}
@@ -79,12 +84,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # The staleness check walks history since the notes file was committed
           fetch-depth: 0
       - uses: ./.github/actions/setup-node-yarn
         with:
           ignore-scripts: true
-      - run: yarn -s release-notes check "${{ needs.determine-version.outputs.version }}"
+      - env:
+          VERSION: ${{ needs.determine-version.outputs.version }}
+        run: yarn -s release-notes check "$VERSION"
 
   build-docker:
     name: Build and publish Typedaemon # ${{ matrix.image.title}}
@@ -148,10 +156,11 @@ jobs:
             BUILD_CHANNEL=${{ needs.determine-version.outputs.channel }}
 
       - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          mkdir -p ${{ runner.temp }}/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "${{ runner.temp }}/digests/${digest#sha256:}"
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
 
       - name: Upload digest
         uses: actions/upload-artifact@v7
@@ -193,9 +202,12 @@ jobs:
 
       - name: Create manifest list and push
         working-directory: ${{ runner.temp }}/digests
+        env:
+          TAGS_JSON: ${{ needs.determine-version.outputs.tags_json }}
+          IMAGE: ${{ needs.determine-version.outputs.image }}
         run: |
-          docker buildx imagetools create $(jq -cr 'map("-t " + .) | join(" ")' <<< '${{ needs.determine-version.outputs.tags_json }}') \
-            $(printf '${{ needs.determine-version.outputs.image }}@sha256:%s ' *)
+          docker buildx imagetools create $(jq -cr 'map("-t " + .) | join(" ")' <<< "$TAGS_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
 
   create-release:
     if: github.repository == 'matchlighter/typedaemon' && github.event_name != 'release' && needs.determine-version.outputs.channel == 'release'
@@ -209,6 +221,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           # Full history and tags: patch notes are generated since the previous tag
           fetch-depth: 0
 
@@ -220,8 +233,10 @@ jobs:
       # docs/releases/<version>.md verbatim, or for a patch without one the notes generated since the previous tag
       - name: Generate Release Message
         id: message
+        env:
+          VERSION: ${{ needs.determine-version.outputs.version }}
         run: |
-          body="$(yarn -s release-notes body "${{ needs.determine-version.outputs.version }}")"
+          body="$(yarn -s release-notes body "$VERSION")"
           {
             echo "body<<RELEASE_NOTES_EOF"
             echo "$body"

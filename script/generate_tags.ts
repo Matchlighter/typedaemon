@@ -13,8 +13,7 @@
  * Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA and GITHUB_OUTPUT. The pure logic is exported for tests.
  */
 import * as fs from "fs";
-
-export type Channel = "dev" | "beta" | "release";
+import { Channel, parseVersion } from "./version";
 
 export interface TagInputs {
   event: string;
@@ -34,16 +33,6 @@ export interface TagOutputs {
 }
 
 const IMAGE = "ghcr.io/matchlighter/typedaemon";
-
-/** Release-version grammar: `<major>.<minor>[.<patch>][b<n>]`. Anything else is a dev build. */
-const RELEASE_VERSION = /^(\d+\.\d+)(?:\.\d+)?(b\d+)?$/;
-
-/** The channel a version publishes to; `majorMinor` only for a (non-beta) release. */
-export function parseVersion(version: string): { channel: Channel; majorMinor?: string } {
-  const m = version.match(RELEASE_VERSION);
-  if (!m) return { channel: "dev" };
-  return m[2] ? { channel: "beta" } : { channel: "release", majorMinor: m[1] };
-}
 
 /** Tags a channel adds besides the version's own. A release goes to beta too. */
 function channelTags(channel: Channel, majorMinor?: string): string[] {
