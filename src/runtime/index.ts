@@ -12,7 +12,7 @@ export { persistence } from './persistence';
 export { resumable } from './resumable';
 export * as schedule from './schedule';
 export { parseTimeOfDay, nextOccurrence, previousOccurrence, nowIsBetween } from './schedule';
-export type { TimeBound } from './schedule';
+export type { TimeBound, Instant } from './schedule';
 export { sleep, sleep_until } from "./sleep";
 export { script } from "./script";
 export { when } from "./when";

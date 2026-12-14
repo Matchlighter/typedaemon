@@ -28,7 +28,13 @@ function isCronValid(freq) {
 }
 
 /** What {@link schedule} accepts: a schedule string, or a `Date` to run once at */
-export type Schedule = string | Date;
+export type Schedule = TimeBound;
+
+/** A fixed point in time */
+export type Instant = Date | moment.Moment;
+
+/** A time in the {@link schedule} format, or a fixed instant */
+export type TimeBound = string | Instant;
 
 /** A scheduled callback */
 export interface SchedulerHandler {
@@ -132,8 +138,9 @@ export const schedule = callback_or_decorator2((func: SchedulerHandler, sched: S
     }
 
     // Run once at the date
-    if (sched instanceof Date) {
-        return scheduleOnce(sched, func, { expression: sched.toISOString(), kind: 'at', method: callbackName(func) });
+    if (sched instanceof Date || moment.isMoment(sched)) {
+        const at = moment(sched).toDate();
+        return scheduleOnce(at, func, { expression: at.toISOString(), kind: 'at', method: callbackName(func) });
     }
 })
 
@@ -232,25 +239,31 @@ export const parseTimeOfDay = (sched: string, options?: ScheduleOpts): moment.Mo
     return at && at.isBefore(today.clone().add(1, 'day')) ? at : null;
 }
 
+/** Options of {@link nextOccurrence} and {@link previousOccurrence} */
+export interface OccurrenceOpts extends ScheduleOpts {
+    /** Search from this instant instead of now, eg the first sunrise after a given sunset */
+    from?: Instant;
+}
+
 /**
- * The next occurrence of `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-30m"`) from now, as a
- * moment; null if there is none (eg a date that has passed). Same timezone rules as {@link schedule}.
+ * The next occurrence of `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-30m"`) after now (or
+ * `options.from`), as a moment; null if there is none (eg a date that has passed). Same timezone rules as {@link schedule}.
  */
-export const nextOccurrence = (sched: string, options?: ScheduleOpts): moment.Moment | null => {
-    return _parseTDFormatInternal(sched, options).nextAfter(Date.now());
+export const nextOccurrence = (sched: string, options?: OccurrenceOpts): moment.Moment | null => {
+    const from = options?.from != null ? moment(options.from).valueOf() : Date.now();
+    return _parseTDFormatInternal(sched, options).nextAfter(from);
 }
 
 /**
  * The most recent occurrence of `sched` (same format as {@link schedule}, eg `"7:00 AM"`, `"sunset-30m"`) at or
- * before now, as a moment; null if there is none (eg a date still to come). Same timezone rules as {@link schedule}.
+ * before now (or `options.from`), as a moment; null if there is none (eg a date still to come). Same timezone rules
+ * as {@link schedule}.
  */
-export const previousOccurrence = (sched: string, options?: ScheduleOpts): moment.Moment | null => {
-    // prevBefore excludes its argument; step forward so an occurrence at exactly now counts
-    return _parseTDFormatInternal(sched, options).prevBefore(Date.now() + 1);
+export const previousOccurrence = (sched: string, options?: OccurrenceOpts): moment.Moment | null => {
+    const from = options?.from != null ? moment(options.from).valueOf() : Date.now();
+    // prevBefore excludes its argument; step forward so an occurrence at exactly `from` counts
+    return _parseTDFormatInternal(sched, options).prevBefore(from + 1);
 }
-
-/** A bound of {@link nowIsBetween}: a time in the {@link schedule} format, or a fixed instant */
-export type TimeBound = string | Date | moment.Moment;
 
 /** `bound` as occurrences: a parsed time, or a fixed instant that occurs once */
 const boundOccurrences = (bound: TimeBound, options?: ScheduleOpts) => {
@@ -662,19 +675,25 @@ export function run_in(period: Duration) {
 }
 
 /**
- * Run a function once at the next occurrence of `time` (the {@link schedule} format, eg `"7:00 AM"`):
- * `run_at("7:00 AM")(fn)`. Returns a function that cancels it.
+ * Run a function once at the next occurrence of `time` (the {@link schedule} format, eg `"7:00 AM"`), or at an
+ * instant (a `Date` or moment; at once if it has passed): `run_at("7:00 AM")(fn)`. Returns a function that cancels it.
  *
  * `run_at(time).persisted("method_name")` instead saves the timer, so it survives restarts, and then calls that
  * method of the app. It returns a function that cancels it.
  */
-export function run_at(time: string, options?: ScheduleOpts) {
-    const when = _parseTimeOrDuration(time, options);
-    if (when.kind == 'duration') throw new Error(`run_at needs a time, not a duration (${JSON.stringify(time)}). Did you mean to use run_in?`);
-    const parsed = when.time;
-
-    const run_time = _requireNextDate(parsed, time);
-    const func = (cb) => scheduleOnce(run_time, cb, { expression: time, kind: parsed.sunRelative ? 'sun' : 'at', method: callbackName(cb) });
+export function run_at(time: TimeBound, options?: ScheduleOpts) {
+    let run_time: Date;
+    let def: Omit<ScheduleDefinition, 'method'>;
+    if (typeof time == 'string') {
+        const when = _parseTimeOrDuration(time, options);
+        if (when.kind == 'duration') throw new Error(`run_at needs a time, not a duration (${JSON.stringify(time)}). Did you mean to use run_in?`);
+        run_time = _requireNextDate(when.time, time);
+        def = { expression: time, kind: when.time.sunRelative ? 'sun' : 'at' };
+    } else {
+        run_time = moment(time).toDate();
+        def = { expression: run_time.toISOString(), kind: 'at' };
+    }
+    const func = (cb) => scheduleOnce(run_time, cb, { ...def, method: callbackName(cb) });
 
     /** Save the timer so it survives restarts, and call the app's method named `action` when it fires. Returns a function that cancels it */
     func.persisted = (action: string) => {

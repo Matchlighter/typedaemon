@@ -6,6 +6,8 @@ import { current } from "../hypervisor/current";
 import { ResumableMethod } from "./resumable/resumable_method";
 import { ResumablePromise } from "./resumable/resumable_promise";
 import { wait } from "./wait";
+import { sleep_until } from "./sleep";
+import moment from "moment-timezone";
 
 const NOW = 1_700_000_000_000;
 
@@ -40,6 +42,11 @@ describe("wait(string)", () => {
 
     it("waits a duration", () => {
         expect(until(wait("90s"))).toBe("2025-11-18T10:01:30.000Z");
+    });
+
+    it("sleep_until takes a Date or a moment", () => {
+        expect(until(sleep_until(new Date("2025-11-18T11:00:00Z")))).toBe("2025-11-18T11:00:00.000Z");
+        expect(until(sleep_until(moment("2025-11-18T12:00:00Z")))).toBe("2025-11-18T12:00:00.000Z");
     });
 
     it("throws on a string that is neither", () => {

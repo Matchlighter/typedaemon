@@ -418,6 +418,14 @@ describe("nextOccurrence", () => {
   it("is null when there is none", () => {
     expect(nextOccurrence("2025/11/17 7:00 AM", { timezone: tz })).toBeNull();
   });
+
+  it("searches from `from` instead of now", () => {
+    const opts = { timezone: tz, sun: { lat: 40.7128, long: -74.0060 } };
+    const sunset = nextOccurrence("sunset", opts)!;
+    const sunrise = nextOccurrence("sunrise", { ...opts, from: sunset })!;
+    expect(fmt(sunrise)).toMatch(/^Wed 2025-11-19 0[67]:/);
+    expect(fmt(nextOccurrence("7:00 AM", { timezone: tz, from: new Date("2025-11-20T15:00:00Z") }))).toBe("Fri 2025-11-21 07:00");
+  });
 });
 
 describe("previousOccurrence", () => {
@@ -443,6 +451,11 @@ describe("previousOccurrence", () => {
 
   it("is null when there is none", () => {
     expect(previousOccurrence("2025/11/19 7:00 AM", { timezone: tz })).toBeNull();
+  });
+
+  it("searches from `from` instead of now, counting an occurrence exactly at it", () => {
+    expect(fmt(previousOccurrence("7:00 AM", { timezone: tz, from: moment.tz("2025-11-21 07:00", tz) }))).toBe("Fri 2025-11-21 07:00");
+    expect(fmt(previousOccurrence("7:00 AM", { timezone: tz, from: moment.tz("2025-11-21 06:59", tz) }))).toBe("Thu 2025-11-20 07:00");
   });
 });
 

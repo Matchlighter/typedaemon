@@ -63,7 +63,7 @@ started() {
 ```
 
 - [`run_in(duration)`](/api/functions/_td.schedule.run_in) runs once after a [duration](#durations) such as `"90s"`, `"10m"` or `"1h30m"`.
-- [`run_at(time)`](/api/functions/_td.schedule.run_at) runs once at the next occurrence of a time.
+- [`run_at(time)`](/api/functions/_td.schedule.run_at) runs once at the next occurrence of a time, or at a `Date` or moment (at once if it has passed).
 - [`run_every(duration)`](/api/functions/_td.schedule.run_every) repeats. The next run is scheduled when the previous one finishes, so runs drift by however long the callback takes.
 
 Timers and schedules belong to the app. They are cancelled when it stops, and they show up on the app's **Schedules** tab in the [dashboard](./dashboard) with their next run time.
@@ -85,7 +85,7 @@ Every TypeDaemon option that takes a length of time (`run_in`, `run_every`, `wai
 
 ## Sleeping and waiting
 
-In async code, [`sleep(ms)`](/api/functions/_td.sleep) and [`sleep_until(date)`](/api/functions/_td.sleep_until) pause for a while. [`wait`](/api/functions/_td.wait) is more flexible. It takes:
+In async code, [`sleep(ms)`](/api/functions/_td.sleep) and [`sleep_until(date)`](/api/functions/_td.sleep_until) (a `Date` or moment) pause for a while. [`wait`](/api/functions/_td.wait) is more flexible. It takes:
 
 - milliseconds: `wait(30_000)`
 - a duration: `wait("5m")`
@@ -134,4 +134,4 @@ get quiet_hours() {
 
 [`parseTimeOfDay("sunset")`](/api/functions/_td.schedule.parseTimeOfDay) returns when a time falls today, or `null` if it doesn't fall today (`"MON 7:00 AM"` on a Tuesday, or no sunset near the poles). It doesn't take a sun offset, since `"sunset+4h"` could mean tonight's sunset or a time falling today. Adjust the result instead: `parseTimeOfDay("sunset")?.add(4, "h")`.
 
-[`nextOccurrence("sunset+4h")`](/api/functions/_td.schedule.nextOccurrence) returns the next time it comes round from now, offsets included, or `null` if it never does (a date that has passed). [`previousOccurrence`](/api/functions/_td.schedule.previousOccurrence) returns the most recent one at or before now.
+[`nextOccurrence("sunset+4h")`](/api/functions/_td.schedule.nextOccurrence) returns the next time it comes round from now, offsets included, or `null` if it never does (a date that has passed). [`previousOccurrence`](/api/functions/_td.schedule.previousOccurrence) returns the most recent one at or before now. Both take `{ from }` to search from another instant: `nextOccurrence("sunrise", { from: sunset })`.

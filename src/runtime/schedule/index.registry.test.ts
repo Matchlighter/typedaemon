@@ -17,6 +17,7 @@ vi.mock("../../plugins/base", () => ({
 }));
 
 import * as baseMock from "../../plugins/base";
+import moment from "moment-timezone";
 import { run_at, run_every, run_in, schedule } from "./index";
 
 const NOW = new Date("2025-11-18T10:00:00Z").getTime();
@@ -105,6 +106,24 @@ describe("schedules are registered with the app's ScheduleRegistry", () => {
         expect(() => run_at("5m")).toThrow(/Did you mean to use run_in/);
         expect(() => run_at("bogus")).toThrow(/neither a time/);
         expect(() => run_at("2025/11/17 7:00 AM")).toThrow(/no future occurrence/);
+    });
+
+    it("run_at/schedule: take a Date or moment, firing at once if it has passed", async () => {
+        const fired: string[] = [];
+        run_at(new Date(NOW + 5_000))(function a() { fired.push("a") });
+        run_at(moment(NOW + 6_000))(function b() { fired.push("b") });
+        schedule(moment(NOW + 7_000))(function c() { fired.push("c") });
+        run_at(new Date(NOW - 60_000))(function d() { fired.push("d") });
+        expect(registry.list().map(s => [s.expression, s.kind, s.nextAt])).toEqual([
+            [new Date(NOW + 5_000).toISOString(), "at", NOW + 5_000],
+            [new Date(NOW + 6_000).toISOString(), "at", NOW + 6_000],
+            [new Date(NOW + 7_000).toISOString(), "at", NOW + 7_000],
+            [new Date(NOW - 60_000).toISOString(), "at", NOW - 60_000],
+        ]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fired).toEqual(["d"]);
+        await vi.advanceTimersByTimeAsync(7_000);
+        expect(fired).toEqual(["d", "a", "b", "c"]);
     });
 
     it("schedule(): names the string it can't read", () => {

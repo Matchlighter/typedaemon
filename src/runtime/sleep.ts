@@ -2,6 +2,7 @@
 import { current } from "../hypervisor/current";
 import { ResumablePromise } from "./resumable";
 import { CancellableResumablePromise, SerializeContext, type ResumableWait } from "./resumable/resumable_promise";
+import type { Moment } from "moment-timezone";
 
 /**
  * Returned by {@link sleep} and {@link sleep_until}. Resolves with how late it fired, in ms
@@ -73,9 +74,9 @@ export function sleep(time_ms: number) {
     return new SleeperPromise(Date.now() + time_ms);
 }
 
-/** Wait until `u`. Resumable, like {@link sleep} */
-export function sleep_until(u: Date) {
-    return new SleeperPromise(u.getTime());
+/** Wait until `u` (a `Date` or moment). Resumable, like {@link sleep}. For a time such as `"7:00 AM"`, use `wait` */
+export function sleep_until(u: Date | Moment) {
+    return new SleeperPromise(u.valueOf());
 }
 
 /** Same as {@link sleep_until} */
