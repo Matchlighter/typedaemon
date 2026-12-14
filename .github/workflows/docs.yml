@@ -12,6 +12,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  # release.yml calls this after creating a release
+  workflow_call:
+    inputs:
+      deploy:
+        type: boolean
+        default: false
 
 # Read-only by default; only the deploy job gets Pages permissions.
 permissions:
@@ -49,7 +55,7 @@ jobs:
       - run: yarn build
         working-directory: docs
 
-      - if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+      - if: inputs.deploy || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/.vitepress/dist
@@ -57,7 +63,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
-    if: github.repository == 'matchlighter/typedaemon' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'matchlighter/typedaemon' && (inputs.deploy || github.event_name == 'release' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

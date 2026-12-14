@@ -23,7 +23,7 @@ function compareSemverDesc(a: string, b: string) {
     return (mb[4] ?? "").localeCompare(ma[4] ?? "", undefined, { numeric: true });
 }
 
-/** Hand-written release notes (`releases/<version>.md`, see script/release_notes.ts), newest first. */
+/** Release notes (`releases/<version>.md`, drafted by `yarn release-notes collect`), newest first. */
 export function listReleases(dir = RELEASES_DIR): ReleaseEntry[] {
     if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir)

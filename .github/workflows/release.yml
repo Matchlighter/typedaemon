@@ -33,19 +33,21 @@ jobs:
         with:
           python-version: "3.12"
 
+      # A master push releases package.json's version until its tag exists. A release that fails (eg missing notes) is
+      # retried by the next push or a manual run, with no second version bump.
       - id: check
-        uses: EndBug/version-check@v2
-        with:
-          diff-search: true
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-          # You can use this to make the action use the current version (either from the
-          # local file or the provided URL, see the `file-url` option) as either the added
-          # or deleted version.
-          # Accepted values are 'new' (if you want that version to be the "added" one) and
-          # 'old' (to make it the "deleted" one).
-          # Default: ''
-          # assume-same-version: old
+        name: Release if the version is untagged
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$version" >/dev/null || status=$?
+          case "$status" in
+            0) changed=false ;;
+            2) changed=true ;;
+            *) echo "git ls-remote failed ($status)"; exit 1 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Generate short tags
         id: tags
@@ -59,7 +61,8 @@ jobs:
       tags: ${{ steps.tags.outputs.tags }}
       tags_json: ${{ steps.tags.outputs.tags_json }}
 
-  # Majors (X.0.0) must have docs/releases/<version>.md. Fail here, before any image is pushed.
+  # Majors and minors must have docs/releases/<version>.md, and it must not predate later changes. Fail here, before any
+  # image is pushed.
   check-release-notes:
     name: Check release notes
     needs:
@@ -68,12 +71,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The staleness check walks history since the notes file was committed
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn -s ts-node --transpile-only script/release_notes.ts --version "${{ needs.determine-version.outputs.version }}" --check
+      - run: yarn -s release-notes check "${{ needs.determine-version.outputs.version }}"
 
   build-docker:
     name: Build and publish Typedaemon # ${{ matrix.image.title}}
@@ -198,24 +204,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch tags
         run: git fetch --prune --unshallow --tags
-      - name: Find last release
-        id: last
-        uses: actions/github-script@v7
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const last_release_resp = await github.rest.repos.getLatestRelease({
-              owner: "matchlighter",
-              repo: "typedaemon",
-            }).catch((err) => {
-              if (err.status === 404) {
-                return null;
-              }
-              throw err;
-            });
-            // Empty => whole history
-            core.setOutput("ref", last_release_resp ? `refs/tags/${last_release_resp.data.tag_name}` : "");
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -224,12 +212,11 @@ jobs:
       # script/release_notes.ts only needs ts-node; skip postinstall (patch-package)
       - run: yarn install --frozen-lockfile --ignore-scripts
 
+      # docs/releases/<version>.md verbatim, or for a patch without one the notes generated since the previous tag
       - name: Generate Release Message
         id: message
-        env:
-          LAST_RELEASE_REF: ${{ steps.last.outputs.ref }}
         run: |
-          body="$(yarn -s ts-node --transpile-only script/release_notes.ts --from "$LAST_RELEASE_REF" --version "${{ needs.determine-version.outputs.version }}")"
+          body="$(yarn -s release-notes body "${{ needs.determine-version.outputs.version }}")"
           {
             echo "body<<RELEASE_NOTES_EOF"
             echo "$body"
@@ -248,6 +235,18 @@ jobs:
     outputs:
       body: ${{ steps.message.outputs.body }}
       release_id: ${{ steps.release.outputs.id }}
+
+  # A release created with GITHUB_TOKEN triggers no workflows, so docs.yml's `release` trigger never sees it: call it.
+  publish-docs:
+    needs:
+      - create-release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      deploy: true
 
   # Renders hassio/ into the GitHub-only `hassio` branch: the HA add-on store (https://github.com/Matchlighter/typedaemon#hassio).
   # Only CI writes that branch, so it must stay out of any GitLab mirroring. Edge is re-rendered on every master push;
