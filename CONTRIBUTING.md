@@ -51,9 +51,9 @@ cd docs && yarn install --frozen-lockfile && yarn build
 
 Name branches `feat/...`, `fix/...` or `docs/...`, and merge through an MR/PR (merge or squash commit, not fast-forward): the merge commit carries the MR/PR title and description, which is where release notes come from.
 
-Describe user-facing changes under a `## Release notes` heading in the MR/PR description (the templates include it). The section ends at the next heading of the same level. Edit the description before merging: after the merge it's fixed in history.
+Describe user-facing changes under a `## Release notes` heading in the MR/PR description (the templates include it). The section ends at the next heading of the same level. Start an item with `(breaking)`, `(feat)` or `(fix)` to file it under "Breaking Changes", "Features" or "Fixes"; the rest goes under "Changes". Edit the description before merging: after the merge it's fixed in history.
 
-To release, run `yarn release-notes collect <version>`. It drafts `docs/releases/<version>.md` from the commits since the previous tag: each MR/PR's release notes under "Changes", then MRs/PRs without notes (by title) and commits made directly on master (by subject) under "Other Changes". Edit it (title, highlights, pruning; see `.claude/skills/release-notes/SKILL.md`), then commit it together with the `package.json` version bump.
+To release, run `yarn release-notes collect <version>`. It drafts `docs/releases/<version>.md` from the commits since the previous tag: each MR/PR's release notes under "Breaking Changes", "Features", "Fixes" (by prefix) and "Changes", then MRs/PRs without notes (by title) and commits made directly on master (by subject) under "Other Commits". Edit it (title, highlights, pruning; see `.claude/skills/release-notes/SKILL.md`), then commit it together with the `package.json` version bump.
 
 That file is the release's notes: CI publishes it verbatim as the GitHub release body and on the docs site. Majors and minors must have one, and CI fails if a change landed after it was committed (`yarn release-notes collect <version> --force` re-drafts it). A patch without one gets the generated notes on GitHub and no page on the docs site.
 

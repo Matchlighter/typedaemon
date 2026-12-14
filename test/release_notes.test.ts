@@ -69,7 +69,7 @@ describe("mergeTitle", () => {
 });
 
 describe("renderNotes", () => {
-  it("puts merge notes under Changes, and other merges and direct commits under Other Changes", () => {
+  it("puts merge notes under Changes, and other merges and direct commits under Other Commits", () => {
     expect(
       renderNotes([
         merge("Merge branch 'feat/x' into 'master'", "Add x\n\n## Release notes\n\n- X.\n\n## Checks\n- [x] ok"),
@@ -79,11 +79,36 @@ describe("renderNotes", () => {
         direct("Tweak readme"),
         merge("Merge pull request #8 from o/feat/z", "Add z\n\n## Release notes\n- Z."),
       ]),
-    ).toBe(["## Changes", "", "- X.", "", "- Z.", "", "## Other Changes", "", "- Fix y", "- Tweak readme"].join("\n"));
+    ).toBe(["## Changes", "", "- X.", "", "- Z.", "", "## Other Commits", "", "- Fix y", "- Tweak readme"].join("\n"));
   });
 
   it("escapes HTML in titles", () => {
-    expect(renderNotes([direct("Add docs/releases/<version>.md & more")])).toBe("## Other Changes\n\n- Add docs/releases/&lt;version>.md &amp; more");
+    expect(renderNotes([direct("Add docs/releases/<version>.md & more")])).toBe("## Other Commits\n\n- Add docs/releases/&lt;version>.md &amp; more");
+  });
+
+  it("groups (breaking)/(feat)/(fix) lines into their own sections, ahead of Changes", () => {
+    expect(
+      renderNotes([
+        merge("m1", "A\n\n## Release notes\n\n- (fix) Fixed a.\n- (FEAT) Added b.\n- Tweaked c.\n\nSome prose.\n"),
+        merge("m2", "B\n\n## Release notes\n\n(breaking) Renamed d.\n  Migrate with e.\n- (fix) Fixed f,\n  wrapped.\n"),
+      ]),
+    ).toBe([
+      "## Breaking Changes", "", "- Renamed d.\n  Migrate with e.", "",
+      "## Features", "", "- Added b.", "",
+      "## Fixes", "", "- Fixed a.", "", "- Fixed f,\n  wrapped.", "",
+      "## Changes", "", "- Tweaked c.\n\nSome prose.",
+    ].join("\n"));
+  });
+
+  it("keeps a tagged item's nested lines, lazy continuations and code with it", () => {
+    const notes = ["- (feat) Added x:", "  - nested", "lazy continuation", "  ```ts", "# code", "  ```", "- Plain."].join("\n");
+    expect(renderNotes([merge("m", `## Release notes\n\n${notes}`)])).toBe(
+      ["## Features", "", "- Added x:", "  - nested", "lazy continuation", "  ```ts", "# code", "  ```", "", "## Changes", "", "- Plain."].join("\n"),
+    );
+  });
+
+  it("leaves unknown or mid-line prefixes alone", () => {
+    expect(renderNotes([merge("m", "## Release notes\n\n- (optional) x\n- y (fix) z")])).toBe("## Changes\n\n- (optional) x\n- y (fix) z");
   });
 
   it("renders nothing as empty string", () => {
