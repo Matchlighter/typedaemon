@@ -13,7 +13,8 @@
     "test:types": "tsc -p tsconfig.spec.json",
     "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "release-notes": "ts-node --transpile-only script/release_notes.ts"
   },
   "dependencies": {
     "@babel/core": "^7.23.6",
