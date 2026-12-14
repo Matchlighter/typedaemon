@@ -19,7 +19,7 @@ export class App extends Component {
         return (
             <div className="shell">
                 <header className="top">
-                    <div className="logo" aria-hidden>T›</div>
+                    <img className="logo" src="./typedaemon-o3-upright-bg.svg" alt="" />
                     <span className="brand">TypeDaemon</span>
                     {chrome?.backHref && <a className="page-back" href={chrome.backHref} aria-label="Back"><Icon path={mdiChevronLeft} size={24} /></a>}
                     <span className="page-name">{chrome?.title ?? current.label}</span>

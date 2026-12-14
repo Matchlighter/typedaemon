@@ -7,6 +7,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
     base: './',
     plugins: [react()],
+    // Brand icons (favicon, header mark) are served from the repo's icon/ sources, unhashed at the root
+    publicDir: path.resolve(__dirname, '../icon'),
     resolve: {
         alias: { '@protocol': path.resolve(__dirname, '../src/dashboard/protocol.ts') },
     },

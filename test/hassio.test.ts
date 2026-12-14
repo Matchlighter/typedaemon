@@ -88,6 +88,7 @@ describe("hassio/ store definition", () => {
     for (const dir of dirs) {
       expect(config(files, dir)).toMatchObject({ slug: dir, ingress_port: 8099 });
       expect(files[`${dir}/DOCS.md`]).toBeTruthy();
+      expect(files[`${dir}/icon.png`]).toEqual(fs.readFileSync(path.resolve(__dirname, "../hassio/addon/icon.png")));
     }
   });
 });

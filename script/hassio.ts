@@ -33,9 +33,12 @@ export interface Publish {
   release?: { version: string; notes?: string };
 }
 
+/** File content: text, or raw bytes for binary add-on files such as icon.png. */
+type Content = string | Buffer;
+
 export interface RenderedStore {
   /** Path (relative to the store root) -> content. */
-  files: Record<string, string>;
+  files: Record<string, Content>;
   /** Add-on directories rendered: replace them wholesale so files dropped from the template disappear. */
   dirs: string[];
 }
@@ -49,8 +52,8 @@ export function channelsForVersion(version: string): Channel[] {
   return channel === "beta" ? ["beta"] : ["stable", "beta"];
 }
 
-export function renderStore(spec: StoreSpec, addonFiles: Record<string, string>, publish: Publish): RenderedStore {
-  const files: Record<string, string> = { "repository.json": JSON.stringify(spec.repository, null, 2) + "\n" };
+export function renderStore(spec: StoreSpec, addonFiles: Record<string, Content>, publish: Publish): RenderedStore {
+  const files: Record<string, Content> = { "repository.json": JSON.stringify(spec.repository, null, 2) + "\n" };
   const dirs: string[] = [];
 
   const render = (channel: Channel, version: string, changelog?: string) => {
@@ -75,14 +78,15 @@ export function renderStore(spec: StoreSpec, addonFiles: Record<string, string>,
 }
 
 /** Reads `<hassioDir>/store.yaml` and every file under `<hassioDir>/addon/`. */
-export function loadStore(hassioDir: string): { spec: StoreSpec; addonFiles: Record<string, string> } {
+export function loadStore(hassioDir: string): { spec: StoreSpec; addonFiles: Record<string, Content> } {
   const spec = yaml.load(fs.readFileSync(path.join(hassioDir, "store.yaml"), "utf8")) as StoreSpec;
   const addonDir = path.join(hassioDir, "addon");
-  const addonFiles: Record<string, string> = {};
+  const addonFiles: Record<string, Content> = {};
   for (const entry of fs.readdirSync(addonDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const abs = path.join(entry.parentPath, entry.name);
-    addonFiles[path.relative(addonDir, abs).split(path.sep).join("/")] = fs.readFileSync(abs, "utf8");
+    // Raw bytes: copied verbatim, so binary files (icon.png) survive
+    addonFiles[path.relative(addonDir, abs).split(path.sep).join("/")] = fs.readFileSync(abs);
   }
   return { spec, addonFiles };
 }
