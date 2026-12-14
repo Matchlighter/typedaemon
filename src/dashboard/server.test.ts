@@ -19,10 +19,16 @@ const minimalHost = (): any => ({
     state: 'running', sharedStorages: { list: () => [], on() { }, off() { } }, crossCallStore: { listCalls: () => [], onChange: () => () => { } },
 });
 
+/** Parsed server messages after the connection greeting (asserted once in 'greets each connection') */
+const onServerMessage = (ws: WebSocket, cb: (m: any) => void) => ws.on('message', d => {
+    const m = JSON.parse(d.toString());
+    if (m.type !== 'hello') cb(m);
+});
+
 const firstMessage = (url: string, topic: string) => new Promise<any>((resolve, reject) => {
     const ws = new WebSocket(url);
     ws.on('open', () => ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic })));
-    ws.on('message', d => { ws.close(); resolve(JSON.parse(d.toString())) });
+    onServerMessage(ws, m => { ws.close(); resolve(m) });
     ws.on('error', reject);
 });
 
@@ -121,11 +127,21 @@ describe('mountDashboard (real http + ws)', () => {
         await new Promise(r => server.close(r));
     });
 
+    it('greets each connection over /ws', async () => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+        const msg = await new Promise<any>((resolve, reject) => {
+            ws.on('message', d => resolve(JSON.parse(d.toString())));
+            ws.on('error', reject);
+        });
+        ws.close();
+        expect(msg).toEqual({ type: 'hello' });
+    });
+
     it('round-trips a system topic snapshot over /ws', async () => {
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msg = await new Promise<any>((resolve, reject) => {
             ws.on('open', () => ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'system' })));
-            ws.on('message', d => resolve(JSON.parse(d.toString())));
+            onServerMessage(ws, resolve);
             ws.on('error', reject);
         });
         ws.close();
@@ -142,7 +158,7 @@ describe('mountDashboard (real http + ws)', () => {
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msg = await new Promise<any>((resolve, reject) => {
             ws.on('open', () => ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'apps' })));
-            ws.on('message', d => resolve(JSON.parse(d.toString())));
+            onServerMessage(ws, resolve);
             ws.on('error', reject);
         });
         ws.close();
@@ -161,7 +177,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'app', params: { id: 'a' } }));
         ws.send(JSON.stringify({ type: 'call', id: 2, action: 'app.restart', params: { id: 'a' } }));
@@ -192,7 +208,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'appEntities', params: { id: 'a' } }));
         ws.send(JSON.stringify({ type: 'call', id: 2, action: 'entity.delete', params: { app: 'a', key: 'ha:x-sensor' } }));
@@ -220,7 +236,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'appStorage', params: { id: 'a' } }));
         ws.send(JSON.stringify({ type: 'call', id: 2, action: 'storage.value', params: { app: 'a', key: 'k' } }));
@@ -253,7 +269,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'appResumables', params: { id: 'a' } }));
         ws.send(JSON.stringify({ type: 'call', id: 2, action: 'resumable.discard', params: { app: 'a', key: '4' } }));
@@ -286,7 +302,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'appSchedules', params: { id: 'a' } }));
         await new Promise<void>(r => { const t = setInterval(() => { if (msgs.length >= 1) { clearInterval(t); r() } }, 5) });
@@ -313,7 +329,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'appHttp', params: { id: 'a' } }));
         await new Promise<void>(r => { const t = setInterval(() => { if (msgs.length >= 1) { clearInterval(t); r() } }, 5) });
@@ -338,7 +354,7 @@ describe('mountDashboard (real http + ws)', () => {
         unmount = mountDashboard(server, express(), host);
         const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
         const msgs: any[] = [];
-        ws.on('message', d => msgs.push(JSON.parse(d.toString())));
+        onServerMessage(ws, m => msgs.push(m));
         await new Promise<void>(r => ws.on('open', () => r()));
         ws.send(JSON.stringify({ type: 'subscribe', id: 1, topic: 'appConfig', params: { id: 'a' } }));
         await new Promise<void>(r => { const t = setInterval(() => { if (msgs.length >= 1) { clearInterval(t); r() } }, 5) });

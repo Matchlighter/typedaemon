@@ -6,7 +6,6 @@ import { TOPIC_REDUCERS, type TopicReducer } from './topic_reducers';
 export interface SocketLike {
     send(raw: string): void;
     close(): void;
-    onopen: (() => void) | null;
     onclose: (() => void) | null;
     onmessage: ((e: { data: string }) => void) | null;
 }
@@ -154,13 +153,6 @@ export class ConnectionStore {
         if (this.disposed) return;
         const socket = (this.opts.createSocket ?? (u => new WebSocket(u) as unknown as SocketLike))(this.opts.url);
         this.socket = socket;
-        socket.onopen = () => runInAction(() => {
-            this.status = 'open';
-            this.failures = 0;
-            this.lastLiveAt = Date.now();
-            this.backoff = this.opts.minBackoffMs ?? 500;
-            for (const sub of this.subs.values()) this.sendSubscribe(sub);
-        });
         socket.onmessage = e => runInAction(() => this.handle(JSON.parse(e.data)));
         socket.onclose = () => runInAction(() => {
             if (this.socket !== socket) return;
@@ -177,8 +169,17 @@ export class ConnectionStore {
         });
     }
 
+    /** The server greeted us: only now is the connection up (not on socket open, see `ServerMessage`) */
+    private established() {
+        this.status = 'open';
+        this.failures = 0;
+        this.backoff = this.opts.minBackoffMs ?? 500;
+        for (const sub of this.subs.values()) this.sendSubscribe(sub);
+    }
+
     private handle(msg: ServerMessage) {
         this.lastLiveAt = Date.now();
+        if (msg.type === 'hello') return this.established();
         if (msg.type === 'result') {
             const call = this.calls.get(msg.id);
             this.calls.delete(msg.id);

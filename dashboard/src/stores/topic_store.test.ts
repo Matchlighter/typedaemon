@@ -1,12 +1,13 @@
 import type { ServerMessage } from '@protocol';
 import { describe, expect, it } from 'vitest';
-import { ConnectionStore, type SocketLike } from './connection_store';
+import { ConnectionStore } from './connection_store';
 import { combinedListStatus, TopicStore } from './topic_store';
+import { FakeSocket } from '../test/fake_socket';
 
 function setup() {
-    let sock!: SocketLike & { sent: any[] };
-    const conn = new ConnectionStore({ url: 'ws://h/ws', createSocket: () => (sock = { sent: [], send(r: string) { this.sent.push(JSON.parse(r)) }, close() { }, onopen: null, onclose: null, onmessage: null }) });
-    sock.onopen!();
+    let sock!: FakeSocket;
+    const conn = new ConnectionStore({ url: 'ws://h/ws', createSocket: () => (sock = new FakeSocket()) });
+    sock.open();
     const serverSend = (m: ServerMessage) => sock.onmessage!({ data: JSON.stringify(m) });
     return { conn, sock, serverSend };
 }
