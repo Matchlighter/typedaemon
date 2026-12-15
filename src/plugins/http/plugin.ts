@@ -1,5 +1,6 @@
 import type { Express } from 'express';
-import { Server, createServer } from "http";
+import { IncomingMessage, Server, createServer } from "http";
+import type { Duplex } from "stream";
 
 // const express = require('express')
 import express from 'express';
@@ -7,7 +8,7 @@ import express from 'express';
 import { promisify } from "util";
 import { TD_VERSION_PRECISE } from "../../common/util";
 import { Plugin } from "../base";
-import { AppHttpStore, HttpApi, httpApi } from "./api";
+import { AppHttpStore, HttpApi, httpApi, rejectUpgrade } from "./api";
 import { HttpRouteRegistry } from "./routes";
 
 /** The port the plugin listens on unless `HttpPluginConfig.port` says otherwise */
@@ -38,10 +39,11 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
 
     get statusSummary() {
         const all = this.routes.list();
-        const statics = all.filter(r => r.kind === 'static').length;
         const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-        const parts = [plural(all.length - statics, 'route')];
-        if (statics) parts.push(plural(statics, 'static mount'));
+        const count = (kind: string) => all.filter(r => r.kind === kind).length;
+        const parts = [plural(count('route'), 'route')];
+        if (count('static')) parts.push(plural(count('static'), 'static mount'));
+        if (count('ws')) parts.push(plural(count('ws'), 'websocket'));
         return [{ label: 'Routes', value: parts.join(' · ') }];
     }
 
@@ -58,6 +60,7 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
         this.server.listen(this.port);
         this.app = express();
         this.server.on('request', this.app);
+        this.server.on('upgrade', (req, socket, head) => this.handleUpgrade(req, socket, head));
 
         this.app.use(express.json({}));
 
@@ -79,11 +82,26 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
         })
     }
 
+    /** Websocket upgrades: `/app/<uuid>/...` goes to that app's ws routes; anything else is refused */
+    private handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
+        const m = /^\/app\/([^/?#]+)(.*)$/.exec(req.url ?? '');
+        let store: AppHttpStore | undefined;
+        try {
+            store = m ? this.app_stores[decodeURIComponent(m[1])] : undefined;
+        } catch { /* malformed escape */ }
+        if (!store) return rejectUpgrade(socket, 404);
+        (req as any).originalUrl = req.url;
+        req.url = m![2].startsWith('/') ? m![2] : `/${m![2]}`;
+        store.handle_upgrade(req, socket, head);
+    }
+
     async shutdown() {
         await this.closeServer();
     }
 
     private async closeServer() {
+        // Upgraded sockets are no longer the server's connections: closeAllConnections() misses them
+        Object.values(this.app_stores).forEach(store => store.closeWebSockets());
         this.server.closeAllConnections();
         await promisify(this.server.close).bind(this.server)();
     }

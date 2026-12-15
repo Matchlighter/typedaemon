@@ -45,6 +45,11 @@ describe("routes an app registers are recorded for the dashboard", () => {
         expect(routes.list("u-1")).toEqual([expect.objectContaining({ kind: "static", path: "/ui", directory: path.resolve("/w/apps/lights", "www") })]);
     });
 
+    it("records websocket routes with their handler name", () => {
+        http.ws("/live/:room")(function live_room() { });
+        expect(routes.list("u-1")).toEqual([expect.objectContaining({ kind: "ws", path: "/live/:room", handler: "live_room" })]);
+    });
+
     it("forgets the app's routes when the app cleans up (restart)", async () => {
         http.handle.get("/a")(function a() { });
         const changed = vi.fn();

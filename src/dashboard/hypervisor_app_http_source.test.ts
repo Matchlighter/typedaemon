@@ -29,6 +29,12 @@ describe('hypervisorAppHttpSource.list', () => {
         expect(source.list('b')).toEqual([{ key: '1', kind: 'static', path: '/ui', handler: 'apps/b/www', url: '/app/b/ui' }]);
     });
 
+    it('maps websocket routes to rows with their handler', () => {
+        const { source, routes } = setup();
+        routes.add({ appUuid: 'u-a', kind: 'ws', path: '/live', handler: 'live' });
+        expect(source.list('a')).toEqual([{ key: '1', kind: 'ws', path: '/live', handler: 'live', url: '/app/u-a/live' }]);
+    });
+
     it('is empty for a configured app without routes (or without an HTTP plugin) and unknown for others', () => {
         expect(setup().source.list('a')).toEqual([]);
         expect(setup({ withPlugin: false }).source.list('a')).toEqual([]);

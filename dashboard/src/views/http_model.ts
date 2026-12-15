@@ -10,5 +10,8 @@ export const displayPath = (r: HttpRouteRow) => r.kind === 'static' ? `${r.path.
 /** URL to reach the route from this page: the page's host and the HTTP plugin's port (it is not the dashboard's origin under Ingress) */
 export function fullUrl(r: HttpRouteRow, port: number | undefined, here: { protocol: string; hostname: string }) {
     const url = r.kind === 'static' ? `${r.url.replace(/\/+$/, '')}/` : r.url;
-    return port === undefined ? url : `${here.protocol}//${here.hostname}:${port}${url}`;
+    if (port === undefined) return url;
+    // Same scheme as the page, as for HTTP routes; websockets use its ws counterpart
+    const scheme = r.kind === 'ws' ? here.protocol.replace(/^http/, 'ws') : here.protocol;
+    return `${scheme}//${here.hostname}:${port}${url}`;
 }

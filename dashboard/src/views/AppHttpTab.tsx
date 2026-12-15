@@ -10,7 +10,7 @@ import '../styles/http.css';
 import { displayPath, fullUrl } from './http_model';
 import { inRegistrationOrder } from './keyed_rows';
 
-/** Mock: GET is green, other verbs the accent blue; STATIC stays neutral. */
+/** Mock: GET is green, other verbs the accent blue; STATIC (and WS) stay neutral. */
 const methodTone = (m?: string) => (m === 'GET' ? 'ok' : m ? 'run' : undefined);
 
 /**
@@ -42,7 +42,7 @@ export class AppHttpTab extends Component<{ appId: string }> {
                                     const url = fullUrl(r, data?.port, window.location);
                                     return (
                                         <tr key={r.key}>
-                                            <td>{r.kind === 'static' ? <Chip>STATIC</Chip> : <Chip tone={methodTone(r.method)}>{r.method}</Chip>}</td>
+                                            <td>{r.kind === 'route' ? <Chip tone={methodTone(r.method)}>{r.method}</Chip> : <Chip>{r.kind === 'ws' ? 'WS' : 'STATIC'}</Chip>}</td>
                                             <td className="mono">{displayPath(r)}</td>
                                             <td className="mono http-handler">{r.handler}</td>
                                             <td className="mono http-url">{url}</td>

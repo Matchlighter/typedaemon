@@ -22,7 +22,7 @@ const httpProvider = (host: Pick<Hypervisor, 'listPlugins'>): AppHttpProvider | 
 /** The `<uuid>` in `/app/<uuid>/...`: known from the config, so also before the app has an instance */
 const appUuid = (host: Pick<Hypervisor, 'currentConfig'>, appId: string) => host.currentConfig.apps?.[appId]?.uuid || appId;
 
-/** Tab count: routes and static mounts; undefined if there is no HTTP plugin to ask */
+/** Tab count: routes, static mounts and websocket routes; undefined if there is no HTTP plugin to ask */
 export function appHttpCounts(host: Pick<Hypervisor, 'listPlugins' | 'currentConfig'>, appId: string) {
     const provider = httpProvider(host);
     return provider && { http: provider.routes.list(appUuid(host, appId)).length };
@@ -43,6 +43,9 @@ function toRow(host: Pick<Hypervisor, 'working_directory'>, r: HttpRouteInfo): H
     const url = `/app/${encodeURIComponent(r.appUuid)}${r.path}`;
     if (r.kind === 'static') {
         return { key: String(r.id), kind: 'static', path: r.path, handler: path.relative(host.working_directory, r.directory!), url };
+    }
+    if (r.kind === 'ws') {
+        return { key: String(r.id), kind: 'ws', path: r.path, handler: r.handler!, url };
     }
     return { key: String(r.id), kind: 'route', method: r.method, path: r.path, handler: r.handler!, url };
 }

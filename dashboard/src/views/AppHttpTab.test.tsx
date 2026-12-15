@@ -59,6 +59,13 @@ describe('App HTTP tab', () => {
         expect(cells(rowEls()[0])[3]).toMatch(/:9000\/app\/lights\/ui\/$/);
     });
 
+    it('lists websocket routes as WS with a ws(s):// URL', async () => {
+        await mount();
+        await snapshot([row('1', { kind: 'ws', method: undefined, path: '/live', handler: 'live', url: '/app/lights/live' })]);
+        const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        expect(cells(rowEls()[0])).toEqual(['WS', '/live', 'live', `${scheme}//${location.hostname}:9000/app/lights/live`]);
+    });
+
     it('shows the URL as plain text with a copy button, and tints methods', async () => {
         await mount();
         await snapshot([row('1'), row('2', { method: 'POST' })]);
