@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { PluginLoadError, localPluginSource, pluginDefinitionFromModule } from './external';
+import { localPluginSource, packagePluginSource, pluginDefinitionFromModule } from './external';
+import { PluginLoadError } from './resolver';
 
 function tmpdir() {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'td-plugin-src-'));
@@ -84,7 +85,73 @@ describe('localPluginSource', () => {
     });
 });
 
-describe('pluginDefinitionFromModule', () => {
+describe('packagePluginSource', () => {
+    const pkg = (name: string, files: Record<string, string>, json: object = {}) => ({
+        [`node_modules/${name}/package.json`]: JSON.stringify({ name, version: '1.0.0', main: 'index.js', ...json }),
+        ...Object.fromEntries(Object.entries(files).map(([f, c]) => [`node_modules/${name}/${f}`, c])),
+    });
+
+    it('loads the plugin type an installed package (plain or scoped) exports, and remembers the package', async () => {
+        const dir = tmpdir();
+        write(dir, {
+            ...pkg('td-plugin-hello', { 'index.js': `const { greeting } = require("greeter"); exports.default = { load: () => class Hello { greet() { return greeting } } };` }),
+            'node_modules/td-plugin-hello/node_modules/greeter/index.js': `exports.greeting = "hi";`,
+            ...pkg('@acme/td-plugin', { 'lib/main.js': `module.exports = { load: () => class Acme {} };` }, { main: 'lib/main.js' }),
+        });
+        const src = packagePluginSource(() => dir);
+
+        const hello = await src.resolve({ type: 'td-plugin-hello' });
+        expect(new (await hello!.definition.load() as any)().greet()).toBe('hi');
+        expect(hello!.files).toBeUndefined();
+        expect((await (await src.resolve({ type: '@acme/td-plugin' }))!.definition.load()).name).toBe('Acme');
+        expect([...src.packages]).toEqual(['td-plugin-hello', '@acme/td-plugin']);
+    });
+
+    it('leaves entries with `source`, or types that are no package name, to other sources', async () => {
+        const dir = tmpdir();
+        write(dir, pkg('p', { 'index.js': `module.exports = { load: () => class {} };` }));
+        const src = packagePluginSource(() => dir);
+        expect(await src.resolve({ type: 'p', source: './p.ts' })).toBeUndefined();
+        for (const type of [null, undefined, '../p', '/abs', 'node_modules/p', 'Has Space']) {
+            expect(await src.resolve({ type })).toBeUndefined();
+        }
+    });
+
+    it('a package that is not installed in the config directory is not resolved, with a hint', async () => {
+        const dir = tmpdir();
+        const src = packagePluginSource(() => dir);
+        expect(await src.resolve({ type: 'td-plugin-nope' })).toBeUndefined();
+        expect(src.unresolvedHint!({ type: 'td-plugin-nope' })).toBe(`no package "td-plugin-nope" is installed in ${path.join(dir, 'node_modules')} (add it to \`dependencies\`)`);
+        expect(src.unresolvedHint!({ type: 'nope', source: './x.ts' })).toBeUndefined();
+        expect(src.unresolvedHint!({ type: '../x' })).toBeUndefined();
+    });
+
+    it.each([
+        ['exports no definition', { 'index.js': `exports.x = 1;` }, /td-plugin-bad does not export a plugin definition/],
+        ['throws when loaded', { 'index.js': `throw new Error("kaboom")` }, /Failed to load plugin package "td-plugin-bad": kaboom/],
+    ])('a package that %s is a clear error', async (_n, files, message) => {
+        const dir = tmpdir();
+        write(dir, pkg('td-plugin-bad', files));
+        const err = await Promise.resolve().then(() => packagePluginSource(() => dir).resolve({ type: 'td-plugin-bad' })).catch(e => e);
+        expect(err).toBeInstanceOf(PluginLoadError);
+        expect(err.message).toMatch(message);
+    });
+
+    it('warns when the package depends on its own copy of TypeDaemon instead of a peerDependency', async () => {
+        const dir = tmpdir();
+        const def = { 'index.js': `module.exports = { load: () => class {} };` };
+        write(dir, {
+            ...pkg('ok', def, { peerDependencies: { typedaemon: '>=0.9' } }),
+            ...pkg('bundled', def, { dependencies: { typedaemon: '*' } }),
+        });
+        const src = packagePluginSource(() => dir);
+        expect((await src.resolve({ type: 'ok' }))!.warnings).toBeUndefined();
+        expect((await src.resolve({ type: 'bundled' }))!.warnings).toEqual([`Plugin package "bundled" lists typedaemon in \`dependencies\`; make it a peerDependency (the running daemon's copy is used either way)`]);
+    });
+});
+
+describe('pluginDefinitionFromModule'
+, () => {
     const def = { load: () => class { } };
     it('takes the default export, or the module itself', () => {
         expect(pluginDefinitionFromModule({ default: def }, 'm')).toBe(def);

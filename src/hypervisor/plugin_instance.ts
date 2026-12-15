@@ -9,8 +9,7 @@ import { PluginConfiguration } from "../hypervisor/config_plugin";
 import { BaseInstance, InstanceLogConfig } from "../hypervisor/managed_apps";
 import { Plugin } from "../plugins/base";
 import { registerPluginManifest } from "../plugins/definition";
-import { PluginLoadError } from "../plugins/external";
-import type { PluginResolution } from "../plugins/resolver";
+import { PluginLoadError, type PluginResolution } from "../plugins/resolver";
 import { configChangeHandler } from "./managed_config_events";
 
 export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
@@ -50,6 +49,7 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
             throw ex;
         }
         this.watchSourceFiles(resolution.files);
+        for (const warning of resolution.warnings ?? []) this.logMessage("warn", warning);
 
         const { definition } = resolution;
         registerPluginManifest(definition);

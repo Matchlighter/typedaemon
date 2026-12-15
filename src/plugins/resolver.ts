@@ -9,12 +9,16 @@ export interface PluginResolution {
     definition: PluginDefinition;
     /** Files the definition was loaded from afresh (so a restart picks up edits); watched to restart on change */
     files?: string[];
+    /** Problems worth telling the user about that don't stop the plugin loading (logged by the plugin) */
+    warnings?: string[];
 }
 
 /** Somewhere plugin types come from (built-ins, local files, packages...) */
 export interface PluginSource {
     /** The definition for this config entry, or `undefined` if this source doesn't provide it */
     resolve(config: PluginLookup): PluginResolution | undefined | Promise<PluginResolution | undefined>;
+    /** Why this source didn't resolve `config`, if it's worth saying (eg. "package not installed"); added to the error */
+    unresolvedHint?(config: PluginLookup): string | undefined;
 }
 
 /** A source backed by a fixed map of type -> definition */
@@ -24,9 +28,18 @@ export function pluginSourceFromMap(definitions: Record<string, PluginDefinition
     };
 }
 
+/** A plugin type could not be loaded from where its config entry points */
+export class PluginLoadError extends Error {
+    /** `files`: what the load got to, so they can be watched for a fix */
+    constructor(message: string, readonly files: string[] = [], options?: ErrorOptions) {
+        super(message, options);
+        this.name = "PluginLoadError";
+    }
+}
+
 export class UnknownPluginTypeError extends Error {
-    constructor(readonly type: string | null | undefined, readonly plugin_id?: string) {
-        super(`No such plugin type ${JSON.stringify(type ?? null)}${plugin_id ? ` (plugin id ${JSON.stringify(plugin_id)})` : ""}`);
+    constructor(readonly type: string | null | undefined, readonly plugin_id?: string, readonly hints: string[] = []) {
+        super(`No such plugin type ${JSON.stringify(type ?? null)}${plugin_id ? ` (plugin id ${JSON.stringify(plugin_id)})` : ""}${hints.length ? `: ${hints.join("; ")}` : ""}`);
         this.name = "UnknownPluginTypeError";
     }
 }
@@ -40,7 +53,8 @@ export class PluginResolver {
             const resolution = await source.resolve(config);
             if (resolution) return resolution;
         }
-        throw new UnknownPluginTypeError(config.type, plugin_id);
+        const hints = this.sources.map(s => s.unresolvedHint?.(config)).filter(Boolean);
+        throw new UnknownPluginTypeError(config.type, plugin_id, hints);
     }
 
     async resolveClass(config: PluginLookup, plugin_id?: string): Promise<PluginClass> {

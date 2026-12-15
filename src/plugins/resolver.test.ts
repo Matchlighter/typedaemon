@@ -31,6 +31,12 @@ describe("PluginResolver", () => {
         await expect(r.resolve({ type: null }, "p")).rejects.toThrow(/No such plugin type/);
     });
 
+    it("adds what sources say about an unresolved entry to the error", async () => {
+        const r = new PluginResolver([pluginSourceFromMap({ fake }), { resolve: () => undefined, unresolvedHint: ({ type }) => type == "pkg" ? "no package \"pkg\" installed" : undefined }]);
+        await expect(r.resolve({ type: "pkg" }, "p")).rejects.toThrow(/No such plugin type "pkg" \(plugin id "p"\): no package "pkg" installed$/);
+        await expect(r.resolve({ type: "x" }, "p")).rejects.toThrow(/No such plugin type "x" \(plugin id "p"\)$/);
+    });
+
     it("loads the class (sync or async loader)", async () => {
         const asyncDef = definePlugin({ load: async () => FakePlugin as any });
         const r = new PluginResolver([pluginSourceFromMap({ fake, asyncDef })]);
@@ -45,6 +51,11 @@ describe("PluginResolver", () => {
 });
 
 describe("built-in plugins", () => {
+    it("refuse `source` (a local file can't replace a built-in type)", async () => {
+        const r = new PluginResolver([builtinPluginSource]);
+        await expect(r.resolve({ type: "http", source: "./my_http.ts" }, "web")).rejects.toThrow(/"http" is a built-in plugin type.*`source`/);
+    });
+
     it.each(Object.keys(BUILTIN_PLUGINS))("%s resolves to its plugin class", async (type) => {
         const Cls = await new PluginResolver([builtinPluginSource]).resolveClass({ type });
         const { Plugin } = await import("./base.js");

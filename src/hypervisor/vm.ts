@@ -295,7 +295,7 @@ export async function createApplicationVM(app: ApplicationInstance) {
     const vmResolver: VMInternalResolver = vm['_resolver'];
 
     patch(vmResolver, 'pathContext', original => function (filename, filetype) {
-        return determineModuleContext(filename, app.hypervisor.currentConfig?.hosted_modules);
+        return determineModuleContext(filename, app.hypervisor.hostedModules);
     });
 
     // Can the specified file be loaded by the VM

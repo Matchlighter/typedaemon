@@ -54,10 +54,13 @@ describe('a plugin loaded from a local file (`source`)', () => {
         expect((globalThis as any).__echo).toEqual({ version: 'v1', label: 'L', word: 'hello' });
     });
 
-    it('a built-in type wins over `source`', async () => {
-        plugins(t, { web: { type: 'http', port: 0, source: './nope.ts' } });
+    it('a built-in type with `source` is an error (not silently the built-in)', async () => {
+        plugins(t, { web: { type: 'http', port: 0, source: './my_http.ts' } });
+        const log = vi.spyOn((t.hv as any).pluginInstances, 'logMessage');
         await t.hv.start();
-        expect((await pluginInState(t, 'web', 'started')).instance.constructor.name).toBe('HttpPlugin');
+        expect(t.hv.getPlugin('web')!.state).toBe('dead');
+        const errors = log.mock.calls.filter(c => c[0] === 'error').map(c => c.slice(1).join(' ')).join('\n');
+        expect(errors).toContain('"http" is a built-in plugin type; it can\'t be loaded from `source`');
     });
 
     it('a missing source file leaves the plugin dead with a clear error, others unaffected', async () => {

@@ -86,3 +86,93 @@ describe('a local plugin file, in a real daemon', () => {
         });
     }, 40000);
 });
+
+describe('a plugin package, in a real daemon', () => {
+    let wd: string;
+    beforeEach(() => { wd = fs.mkdtempSync(path.join(os.tmpdir(), 'td-package-plugin-')) });
+    afterEach(() => fs.rmSync(wd, { recursive: true, force: true }));
+
+    it('loads from the config dir\'s node_modules; it, its dependencies and apps importing it share the daemon\'s instances', async () => {
+        const pkg = 'node_modules/td-plugin-counter';
+        write(wd, {
+            'typedaemon_config.ts': `
+                export default {
+                    dashboard: { port: 0 },
+                    sentry: { system_dsn: null },
+                    plugins: {
+                        http: { type: "http", port: 0 },
+                        counter: { type: "td-plugin-counter", start: 3 },
+                    },
+                    apps: { a: { source: "./a.ts" } },
+                };
+            `,
+            [`${pkg}/package.json`]: JSON.stringify({
+                name: 'td-plugin-counter', version: '1.0.0', main: 'index.js',
+                peerDependencies: { typedaemon: '*' }, dependencies: { 'counter-base': '1.0.0' },
+            }),
+            [`${pkg}/index.js`]: `
+                const { definePlugin } = require("typedaemon/plugin");
+                const { CounterBase } = require("counter-base");
+                const td = require("@td");
+                class CounterPlugin extends CounterBase {
+                    seen = { td, sdk: require("typedaemon/plugin") };
+                    async initialize() { this.value = this.config.start ?? 0 }
+                    configuration_updated() { }
+                }
+                exports.default = definePlugin({ load: () => CounterPlugin });
+            `,
+            [`${pkg}/api.js`]: `exports.shared = { name: "shared" };`,
+            // A transitive dependency, with its own (stale) copy of typedaemon installed next to it
+            [`${pkg}/node_modules/counter-base/package.json`]: JSON.stringify({ name: 'counter-base', version: '1.0.0', main: 'index.js' }),
+            [`${pkg}/node_modules/counter-base/index.js`]: `
+                const { Plugin } = require("typedaemon/plugin");
+                class CounterBase extends Plugin { value = 0; bump() { return this.value += 2 } }
+                exports.CounterBase = CounterBase;
+                exports.sdk = require("typedaemon/plugin");
+            `,
+            [`${pkg}/node_modules/typedaemon/package.json`]: JSON.stringify({ name: 'typedaemon', version: '0.0.1', main: 'index.js' }),
+            [`${pkg}/node_modules/typedaemon/index.js`]: `throw new Error("stale typedaemon copy loaded")`,
+            [`${pkg}/node_modules/typedaemon/plugin.js`]: `throw new Error("stale typedaemon copy loaded")`,
+            'a.ts': `
+                import { shared } from "td-plugin-counter/api";
+                export default class A { shared = shared }
+            `,
+            'check.ts': `
+                import * as sdk from "typedaemon/plugin";
+                import * as td from "@td";
+                import { Plugin } from "typedaemon/plugin";
+                import { shared } from "td-plugin-counter/api";
+                import { sdk as baseSdk } from "td-plugin-counter/node_modules/counter-base";
+                export default async (hv) => {
+                    const inst = hv.getPlugin("counter");
+                    const plugin = inst.instance;
+                    let app;
+                    for (let i = 0; i < 100 && (app = hv.getApplication("a"))?.state != "started"; i++) await new Promise(r => setTimeout(r, 50));
+                    return {
+                        state: inst.state,
+                        appState: app?.state,
+                        isDaemonPlugin: plugin instanceof Plugin,
+                        sameSdk: plugin.seen.sdk === sdk,
+                        sameSdkInDependency: baseSdk === sdk,
+                        sameTd: plugin.seen.td === td,
+                        wrapper: plugin[sdk.HyperWrapper] === inst,
+                        appSharesPackage: app?.instance?.shared === shared,
+                        bumped: plugin.bump(),
+                    };
+                };
+            `,
+        });
+
+        expect(await runNodeHypervisor(wd, path.join(wd, 'check.ts'))).toEqual({
+            state: 'started',
+            appState: 'started',
+            isDaemonPlugin: true,
+            sameSdk: true,
+            sameSdkInDependency: true,
+            sameTd: true,
+            wrapper: true,
+            appSharesPackage: true,
+            bumped: 5,
+        });
+    }, 40000);
+});
