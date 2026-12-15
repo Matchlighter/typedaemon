@@ -265,6 +265,17 @@ describe('HTTP plugin server', () => {
             expect(plugin.routes.list(uuid)).toEqual([]);
         });
 
+        it('drops a socket from the server\'s clients when it closes during app teardown (ws\'s own listeners still run)', async () => {
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            const wss = (Object.values((plugin as any).app_stores)[0] as any).wss;
+            expect(wss.clients.size).toBe(1);
+            await t.hv.restartApplication('web');
+            expect(await closed(ws)).toBe(1001);
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(wss.clients.size).toBe(0);
+        });
+
         it('closes open sockets with 1001 when the server re-listens on a new port', async () => {
             const accepted = liveRoute();
             const ws = await open(wsUrl('/live'));

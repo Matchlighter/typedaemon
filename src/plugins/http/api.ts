@@ -29,6 +29,7 @@ const ACCEPT_WS = Symbol("accept_ws");
 /** @internal */
 export class AppHttpStore {
     constructor(readonly plugin: HttpPlugin, readonly app: ApplicationInstance) {
+        this.wss = new WebSocketServer({ noServer: true, WebSocket: appWebSocketClass(app) });
         app.cleanups.append(() => this.cleanup());
         plugin.registerAppStore(this);
     }
@@ -65,7 +66,7 @@ export class AppHttpStore {
      * stand-in that is never written: a refused upgrade is answered by `rejectUpgrade`.
      */
     readonly wsApp = express().disable('x-powered-by');
-    private readonly wss = new WebSocketServer({ noServer: true });
+    private readonly wss: WebSocketServer;
 
     /** `req.url` is relative to the app's root (`req.baseUrl`). Accepts the upgrade on a matching ws route, else answers 404 */
     handle_upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
@@ -85,25 +86,6 @@ export class AppHttpStore {
 
     private accept(ws: WebSocket, req: WebSocketRequest, handler: WebSocketHandler) {
         const app = this.app;
-        // Socket events come from the connection, outside the app's context: emit them as the app. A throwing
-        // listener goes to the app's log instead of taking the process down; the event's other listeners still
-        // run, then the socket is closed with 1011 (unless it is already closing: a 'close' listener only logs)
-        ws.emit = function (this: WebSocket, event: string | symbol, ...args: any[]) {
-            const listeners = this.rawListeners(event);
-            let threw = false;
-            app.invoke(() => {
-                for (const listener of listeners) {
-                    try {
-                        listener.apply(this, args);
-                    } catch (ex) {
-                        threw = true;
-                        handle_client_error(ex);
-                    }
-                }
-            });
-            if (threw && event !== 'close') this.close(1011);
-            return listeners.length > 0;
-        };
         // The app may not listen for 'error'; the socket closes after one regardless
         ws.on('error', (err) => { if (ws.listenerCount('error') === 1) handle_client_error(err) });
 
@@ -150,6 +132,33 @@ export class AppHttpStore {
             sock.destroy();
         }
     }
+}
+
+/**
+ * A WebSocket class whose events are emitted as `app` (socket events come from the connection, outside the app's
+ * context). A throwing listener goes to the app's log instead of taking the process down; the event's other listeners
+ * still run, then the socket is closed with 1011 (unless it is already closing: a 'close' listener only logs).
+ * One class per store: ws instantiates the class itself, so the app can't be passed per instance.
+ */
+function appWebSocketClass(app: ApplicationInstance) {
+    return class AppWebSocket extends WebSocket {
+        emit(event: string | symbol, ...args: any[]): boolean {
+            const listeners = this.rawListeners(event);
+            let threw = false;
+            app.invoke(() => {
+                for (const listener of listeners) {
+                    try {
+                        listener.apply(this, args);
+                    } catch (ex) {
+                        threw = true;
+                        handle_client_error(ex);
+                    }
+                }
+            });
+            if (threw && event !== 'close') this.close(1011);
+            return listeners.length > 0;
+        }
+    };
 }
 
 /** Close `ws` with `code`, resolving once it is closed; terminated if the handshake has not finished within `timeoutMs` */
