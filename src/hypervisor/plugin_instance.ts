@@ -2,10 +2,15 @@ import * as path from "path";
 import chalk from "chalk";
 import deepEqual from "deep-eql";
 
+import { debounce } from "@matchlighter/common_library/limit";
+
+import { watchFile } from "../common/util";
 import { PluginConfiguration } from "../hypervisor/config_plugin";
 import { BaseInstance, InstanceLogConfig } from "../hypervisor/managed_apps";
 import { Plugin } from "../plugins/base";
 import { registerPluginManifest } from "../plugins/definition";
+import { PluginLoadError } from "../plugins/external";
+import type { PluginResolution } from "../plugins/resolver";
 import { configChangeHandler } from "./managed_config_events";
 
 export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
@@ -36,7 +41,17 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
 
     private async _startUnguarded() {
 
-        const definition = await this.hypervisor.pluginResolver.resolve(this.options, this.id);
+        let resolution: PluginResolution;
+        try {
+            resolution = await this.hypervisor.pluginResolver.resolve(this.options, this.id);
+        } catch (ex) {
+            // Watch what a failed load got to, so fixing the file restarts the plugin
+            if (ex instanceof PluginLoadError) this.watchSourceFiles(ex.files);
+            throw ex;
+        }
+        this.watchSourceFiles(resolution.files);
+
+        const { definition } = resolution;
         registerPluginManifest(definition);
         const PluginClass = await definition.load();
         this._instance = new PluginClass(this);
@@ -59,5 +74,21 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
         await this.instance?.initialize();
 
         this.transitionState('started');
+    }
+
+    /** Restart on changes to the files the plugin type was loaded from (watchers outlive a failed start) */
+    private watchSourceFiles(files: string[] | undefined) {
+        if (!files?.length || !this.options.watch?.source) return;
+        for (const file of files) {
+            this.logMessage("debug", `Watching plugin source ${chalk.green(file)} for changes`);
+            const watcher = watchFile(file, () => this.restartAfterSourceChange());
+            this.cleanups.append(() => watcher.close(), { tags: ["watcher"] });
+        }
+    }
+
+    @debounce({ timeToStability: 2000, unref: true })
+    private restartAfterSourceChange() {
+        this.logMessage("info", `Plugin source updated. Restarting`);
+        this.namespace.reinitializeInstance(this, 'source_change');
     }
 }

@@ -13,14 +13,14 @@ describe("PluginResolver", () => {
     it("resolves a type through the first source that provides it", async () => {
         const other = definePlugin({ load: () => FakePlugin as any });
         const r = new PluginResolver([pluginSourceFromMap({ fake }), pluginSourceFromMap({ fake: other, other })]);
-        expect(await r.resolve({ type: "fake" })).toBe(fake);
-        expect(await r.resolve({ type: "other" })).toBe(other);
+        expect((await r.resolve({ type: "fake" })).definition).toBe(fake);
+        expect((await r.resolve({ type: "other" })).definition).toBe(other);
     });
 
     it("asks async sources, passing the whole config entry", async () => {
         const seen: any[] = [];
-        const r = new PluginResolver([{ async resolve(cfg) { seen.push(cfg); return cfg.source == "./x.ts" ? fake : undefined } }]);
-        expect(await r.resolve({ type: "custom", source: "./x.ts" })).toBe(fake);
+        const r = new PluginResolver([{ async resolve(cfg) { seen.push(cfg); return cfg.source == "./x.ts" ? { definition: fake, files: ["/x.ts"] } : undefined } }]);
+        expect(await r.resolve({ type: "custom", source: "./x.ts" })).toEqual({ definition: fake, files: ["/x.ts"] });
         expect(seen).toEqual([{ type: "custom", source: "./x.ts" }]);
     });
 

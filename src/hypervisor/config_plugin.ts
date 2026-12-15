@@ -6,9 +6,20 @@ import { LogLevel } from "./logging";
 
 /** Options every plugin entry accepts */
 export interface BasePluginConfig {
+    /**
+     * Load the plugin type from this TS/JS file (relative to the config directory), which must
+     * `export default definePlugin({ ... })` (from `typedaemon/plugin`). Built-in types take precedence over `source`.
+     * The file runs in the daemon, unsandboxed. Edits apply on plugin restart (automatic with `watch.source`).
+     *
+     * @experimental
+     */
+    source?: string;
+
     watch?: {
         /** Restart the plugin when its config entry changes (unless the plugin applies the change in place) */
         config?: boolean;
+        /** Restart the plugin when a file it was loaded from (`source` and its local imports) changes */
+        source?: boolean;
     }
 
     logging?: {
@@ -20,8 +31,8 @@ export interface BasePluginConfig {
 
 /** A plugin of a type not built in */
 export interface OtherPluginConfig {
-    /** The plugin type */
-    type: string;
+    /** The plugin type (absent for a `source` plugin without one) */
+    type?: string;
     [key: string]: any;
 }
 
@@ -57,16 +68,27 @@ export type PluginTypeWithApi = { [K in PluginType]: PluginRegistry[K] extends {
 /** The API of plugin type `P` */
 export type PluginApiOf<P extends PluginTypeWithApi> = PluginRegistry[P] extends { api: infer A } ? A : never;
 
+/**
+ * A plugin loaded from `source` without a `type`: needs no {@link PluginRegistry} entry, and its options aren't
+ * checked. Give `type` (registered, eg. by the plugin file's own augmentation) to have them checked.
+ */
+export interface SourcePluginConfig extends BasePluginConfig {
+    source: string;
+    type?: undefined;
+    [key: string]: any;
+}
+
 /** A plugin entry as the daemon handles it: `type` selects the plugin, the rest is that plugin's business */
 export type PluginConfiguration = BasePluginConfig & OtherPluginConfig;
 
 /**
  * Entries for `Configuration.plugins`: `type` must be a registered plugin type, and the rest is checked against that
  * type's config. (An external plugin type must be registered too; use `config: any` there to opt out of checking.)
+ * Or a {@link SourcePluginConfig}: a plugin file without `type`, unchecked.
  */
 export type PluginEntryConfiguration = [PluginType] extends [never]
     ? PluginConfiguration
-    : BasePluginConfig & { [K in PluginType]: PluginConfig<K> }[PluginType];
+    : (BasePluginConfig & { [K in PluginType]: PluginConfig<K> }[PluginType]) | SourcePluginConfig;
 
 export const defaultPluginConfig: PluginConfiguration = {
     type: null,

@@ -41,6 +41,20 @@ describe("PluginRegistry", () => {
         void bad;
     });
 
+    typeTest("a `source` entry needs no registration without `type`, and is checked with one", () => {
+        const ok: PluginEntry[] = [
+            { source: "./plugins/mine.ts", anything: [1], watch: { source: false } },
+            { type: "counter", source: "./plugins/counter.ts", start: 1 },
+        ];
+        // @ts-expect-error a registered type's options are still checked
+        const bad1: PluginEntry = { type: "counter", source: "./plugins/counter.ts", start: "x" };
+        // @ts-expect-error `type`, if given, must be registered
+        const bad2: PluginEntry = { type: "mystery", source: "./plugins/mystery.ts" };
+        // @ts-expect-error `source` must be a path
+        const bad3: PluginEntry = { source: 5 };
+        void ok; void bad1; void bad2; void bad3;
+    });
+
     typeTest("get_plugin infers the API from the plugin type", () => {
         const c: CounterApi = get_plugin("c", "counter");
         const n: number = get_plugin("c", "counter").bump();

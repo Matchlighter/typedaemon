@@ -38,6 +38,7 @@ import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orp
 import { installConfigDependencies } from "./packages";
 import { SharedStorages } from "./persistent_storage";
 import { builtinPluginSource, registerPluginManifests } from "../plugins/builtin";
+import { localPluginSource } from "../plugins/external";
 import { PluginResolver } from "../plugins/resolver";
 import { PluginInstance } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
@@ -72,8 +73,8 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         registerPluginManifests();
     }
 
-    /** Where plugin types come from. Built-ins only for now */
-    readonly pluginResolver = new PluginResolver([builtinPluginSource]);
+    /** Where plugin types come from: built-ins first, then a local file (`source`, relative to the config directory) */
+    readonly pluginResolver = new PluginResolver([builtinPluginSource, localPluginSource(() => this.working_directory)]);
 
     private _state: "running" | "shutting_down" = "running";
     get state() { return this._state }
@@ -361,8 +362,12 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         getInstanceConfig: (id) => this.getConfigEntry(`plugins.${id}`),
         summarizeInstance: (options) => {
             const bits: string[] = [
-                chalk.green((options.type)),
+                chalk.green((options.type ?? "")),
             ];
+
+            if (options.source) {
+                bits.push(chalk`from {green ${options.source}}`)
+            }
 
             if ('url' in options) {
                 bits.push(chalk`at {green ${options.url}}`)
@@ -560,6 +565,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
                 const plcfg = PluginConfigMerger.mergeConfigs(defaultPluginConfig, {
                     watch: {
                         config: cfg.daemon.watch?.app_configs,
+                        source: cfg.daemon.watch?.app_source,
                     },
                     logging: {
                         level: cfg.logging.system,
@@ -568,7 +574,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
                 }, raw_cfg);
 
                 if (no_watching) {
-                    plcfg.watch = { config: false }
+                    plcfg.watch = { config: false, source: false }
                 }
 
                 cfg.plugins[ak] = plcfg;
