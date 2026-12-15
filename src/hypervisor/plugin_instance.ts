@@ -24,6 +24,17 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
 
     async _start() {
         this.transitionState("starting");
+        try {
+            await this._startUnguarded();
+        } catch (ex) {
+            // Same as apps: "mostly dead" - the config watcher stays live so a fix can restart the plugin
+            this.transitionState("dead");
+            await this.cleanups.cleanup({ except_tags: ["watcher"] });
+            throw ex;
+        }
+    }
+
+    private async _startUnguarded() {
 
         const definition = await this.hypervisor.pluginResolver.resolve(this.options, this.id);
         registerPluginManifest(definition);
@@ -41,7 +52,7 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
                 await invoke_client_handler(ncfg, ocfg);
             });
             const disposer = this.hypervisor.watchConfigEntry<PluginConfiguration>(`plugins.${this.id}`, handler);
-            this.cleanups.append(disposer);
+            this.cleanups.append(disposer, { tags: ["watcher"] });
         }
 
         this.cleanups.append(() => this.instance.shutdown?.());
