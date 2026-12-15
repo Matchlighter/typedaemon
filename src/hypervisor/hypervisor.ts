@@ -499,7 +499,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
     }
 
     /** Apply defaults to an app's raw config entry and resolve its `source` */
-    private async normalizeAppConfig(cfg: DeepReadonly<Configuration>, id: string, raw_cfg: AppConfiguration): Promise<AppConfiguration> {
+    private async normalizeAppConfig(cfg: DeepReadonly<Pick<Configuration, "daemon" | "logging">>, id: string, raw_cfg: AppConfiguration): Promise<AppConfiguration> {
         const appcfg = AppConfigMerger.mergeConfigs(defaultAppConfig, {
             watch: {
                 config: cfg.daemon.watch?.app_configs,

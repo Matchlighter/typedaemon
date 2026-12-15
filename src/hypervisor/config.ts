@@ -11,7 +11,7 @@ import { AppConfiguration, AppEntryConfiguration } from "./config_app";
 import { createHostRequire } from "../common/daemon_modules";
 import { convertTypescript } from "../common/util";
 import { parseYaml } from "../common/ha_yaml";
-import { PluginConfiguration } from "./config_plugin";
+import { PluginConfiguration, PluginEntryConfiguration } from "./config_plugin";
 import { LogLevel } from "./logging";
 
 /**
@@ -102,16 +102,17 @@ export interface Configuration {
      */
     dependencies?: Record<string, string>;
 
-    /** Plugin instances, by id. Each needs a `type` (`home_assistant`, `mqtt` or `http`). The id is what `get_plugin()` takes */
-    plugins?: Record<string, PluginConfiguration>,
+    /** Plugin instances, by id. Each needs a `type`: `home_assistant`, `mqtt`, `http` or a registered external type (see `PluginRegistry`). The id is what `get_plugin()` takes */
+    plugins?: Record<string, PluginEntryConfiguration>,
 
     /** Apps to run, by id */
     apps: Record<string, AppEntryConfiguration>,
 }
 
 /** A `Configuration` after the hypervisor has normalized it (app entries have defaults applied and `source` resolved) */
-export type NormalizedConfiguration = Omit<Configuration, "apps"> & {
+export type NormalizedConfiguration = Omit<Configuration, "apps" | "plugins"> & {
     apps: Record<string, AppConfiguration>;
+    plugins?: Record<string, PluginConfiguration>;
 }
 
 /** Seconds, see `daemon.script_wait_timeout` */

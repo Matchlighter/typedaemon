@@ -1,6 +1,7 @@
 
 import { HyperWrapper } from "../hypervisor/managed_apps";
 import { NoSuchPluginError, Plugin, PluginNotStartedError, get_plugin as _get_plugin } from "../plugins/base";
+import type { PluginApiOf, PluginTypeWithApi } from "../hypervisor/config_plugin";
 import { ApplicationReference } from "./application";
 
 export { Application } from './application';
@@ -28,12 +29,18 @@ export const get_app = <A = any>(identifier: string) => {
 }
 
 /**
- * The API of the plugin with this id (its key in `plugins`), typed as `P`.
- * Throws if there is no such plugin, or it hasn't started.
+ * The API of the plugin with this id (its key in `plugins`).
+ * Throws if there is no such plugin (or it isn't of `type`), or it hasn't started.
+ *
+ * Pass the plugin's `type` to get its API type from `PluginRegistry`: `get_plugin("garage_mqtt", "mqtt")`.
+ * Otherwise type it explicitly: `get_plugin<MqttApi>("garage_mqtt")`.
  */
-export const get_plugin = <P>(identifier: string): P => {
+export function get_plugin<K extends PluginTypeWithApi>(identifier: string, type: K): PluginApiOf<K>;
+export function get_plugin<P>(identifier: string): P;
+export function get_plugin(identifier: string, type?: string): any {
     const pl = _get_plugin<Plugin>(identifier);
     if (!pl) throw new NoSuchPluginError(identifier);
+    if (type != null && pl.config?.type !== type) throw new Error(`Plugin '${identifier}' is of type '${pl.config?.type}', not '${type}'`);
     if (pl[HyperWrapper].state != "started") throw new PluginNotStartedError(identifier);
     return pl.getAPI();
 }

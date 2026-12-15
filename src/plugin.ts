@@ -33,4 +33,12 @@ export { current } from "./hypervisor/current";
 
 export type { ApplicationInstance } from "./hypervisor/application_instance";
 export type { PluginInstance } from "./hypervisor/plugin_instance";
-export type { BasePluginConfig } from "./hypervisor/config_plugin";
+export type {
+    BasePluginConfig,
+    PluginApiOf,
+    PluginConfig,
+    PluginRegistration,
+    PluginRegistry,
+    PluginRegistryEntry,
+    PluginType,
+} from "./hypervisor/config_plugin";

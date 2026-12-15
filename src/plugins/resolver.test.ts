@@ -65,6 +65,7 @@ describe("built-in plugin config types", () => {
         expectTypeOf<PluginConfig<"home_assistant">>().toEqualTypeOf<HomeAssistantPluginConfig>();
         expectTypeOf<PluginConfig<"mqtt">>().toEqualTypeOf<MQTTPluginConfig>();
         expectTypeOf<PluginConfig<"http">>().toEqualTypeOf<HttpPluginConfig>();
-        expectTypeOf<PluginType>().toEqualTypeOf<"home_assistant" | "mqtt" | "http">();
+        // (`extends`: other test files register external types in the same program)
+        expectTypeOf<"home_assistant" | "mqtt" | "http">().toExtend<PluginType>();
     });
 });

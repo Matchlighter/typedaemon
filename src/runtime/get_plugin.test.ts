@@ -6,7 +6,7 @@ import { get_plugin } from "./index";
 
 const api = { hello: true };
 const plugins: Record<string, any> = {
-    started: { [HyperWrapper]: { state: "started" }, getAPI: () => api },
+    started: { [HyperWrapper]: { state: "started" }, config: { type: "mqtt" }, getAPI: () => api },
 };
 
 beforeEach(() => {
@@ -21,5 +21,15 @@ describe("get_plugin.or_null", () => {
 
     it("returns null when there is no such plugin", () => {
         expect(get_plugin.or_null("missing")).toBeNull();
+    });
+});
+
+describe("get_plugin with a type", () => {
+    it("returns the API when the plugin is of that type", () => {
+        expect(get_plugin("started", "mqtt")).toBe(api);
+    });
+
+    it("throws when the plugin is of another type", () => {
+        expect(() => get_plugin("started", "http")).toThrow(/type 'mqtt', not 'http'/);
     });
 });

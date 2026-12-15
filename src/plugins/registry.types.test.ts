@@ -1,0 +1,63 @@
+import { typeTest } from "../../test/helpers/types";
+
+type Config = import("../hypervisor/config").Configuration;
+type PluginEntry = NonNullable<Config["plugins"]>[string];
+type SDK = typeof import("../plugin");
+declare const sdk: SDK;
+declare const get_plugin: typeof import("../runtime").get_plugin;
+
+interface CounterConfig { type: "counter"; start?: number }
+interface CounterApi { bump(): number }
+declare const counterPlugin: import("./definition").PluginDefinition<CounterConfig>;
+
+// An external plugin type registers exactly as a plugin author would (via the SDK module)
+declare module "../plugin" {
+    interface PluginRegistry {
+        counter: import("../plugin").PluginRegistration<typeof counterPlugin, CounterApi>;
+        // No API declared
+        quiet: import("../plugin").PluginRegistration<import("./definition").PluginDefinition<{ type: "quiet"; level?: number }>>;
+    }
+}
+
+describe("PluginRegistry", () => {
+    typeTest("config entries are checked per plugin type", () => {
+        const ok: PluginEntry[] = [
+            { type: "mqtt", host: "broker", watch: { config: false } },
+            { type: "http", port: 8080 },
+            { type: "counter", start: 3 },
+        ];
+        // @ts-expect-error wrong option type for a built-in type
+        const bad1: PluginEntry = { type: "mqtt", host: 5 };
+        // @ts-expect-error wrong option type for an external type
+        const bad2: PluginEntry = { type: "counter", start: "x" };
+        // @ts-expect-error unknown option for a registered type
+        const bad3: PluginEntry = { type: "counter", nope: 1 };
+        void ok; void bad1; void bad2; void bad3;
+    });
+
+    typeTest("unregistered plugin types are rejected", () => {
+        // @ts-expect-error not registered
+        const bad: PluginEntry = { type: "mystery" };
+        void bad;
+    });
+
+    typeTest("get_plugin infers the API from the plugin type", () => {
+        const c: CounterApi = get_plugin("c", "counter");
+        const n: number = get_plugin("c", "counter").bump();
+        const mqtt: import("./mqtt/api").MqttApi = get_plugin("m", "mqtt");
+        // @ts-expect-error `quiet` declares no API
+        get_plugin("q", "quiet");
+        // @ts-expect-error not registered
+        get_plugin("x", "mystery");
+        // Explicit type argument still works
+        const explicit = get_plugin<{ a: 1 }>("e");
+        const a: 1 = explicit.a;
+        void c; void n; void mqtt; void a;
+    });
+
+    typeTest("PluginConfig / PluginApiOf resolve registered types", () => {
+        const cfg: import("../plugin").PluginConfig<"counter"> = { type: "counter" };
+        const api: import("../plugin").PluginApiOf<"counter"> = { bump: () => 1 };
+        void cfg; void api; void sdk;
+    });
+});
