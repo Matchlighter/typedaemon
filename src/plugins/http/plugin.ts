@@ -90,7 +90,9 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
             store = m ? this.app_stores[decodeURIComponent(m[1])] : undefined;
         } catch { /* malformed escape */ }
         if (!store) return rejectUpgrade(socket, 404);
+        // As Express sets them for HTTP requests mounted at /app/:app
         (req as any).originalUrl = req.url;
+        (req as any).baseUrl = `/app/${m![1]}`;
         req.url = m![2].startsWith('/') ? m![2] : `/${m![2]}`;
         store.handle_upgrade(req, socket, head);
     }
@@ -99,9 +101,12 @@ export class HttpPlugin extends Plugin<HttpPluginConfig> {
         await this.closeServer();
     }
 
+    /** How long closing a websocket waits for its client to answer before terminating it (teardown, re-listen, shutdown) */
+    wsCloseTimeoutMs = 2000;
+
     private async closeServer() {
         // Upgraded sockets are no longer the server's connections: closeAllConnections() misses them
-        Object.values(this.app_stores).forEach(store => store.closeWebSockets());
+        await Promise.all(Object.values(this.app_stores).map(store => store.closeWebSockets()));
         this.server.closeAllConnections();
         await promisify(this.server.close).bind(this.server)();
     }

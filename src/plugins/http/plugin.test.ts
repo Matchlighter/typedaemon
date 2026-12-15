@@ -149,6 +149,22 @@ describe('HTTP plugin server', () => {
             ws.close();
         });
 
+        it('gives the handler an Express request, as HTTP handlers get', async () => {
+            asApp(() => plugin.api.ws('/rooms/:room')((socket, req) => {
+                socket.send(JSON.stringify({
+                    params: req.params, query: req.query, path: req.path, baseUrl: req.baseUrl,
+                    originalUrl: req.originalUrl, header: req.get('x-test'),
+                }));
+            }));
+            const ws = new WebSocket(wsUrl('/rooms/office?a=1&b=two'), { headers: { 'x-test': 'yes' } });
+            const msg = await new Promise<string>((resolve, reject) => { ws.once('message', d => resolve(d.toString())); ws.once('error', reject) });
+            expect(JSON.parse(msg)).toEqual({
+                params: { room: 'office' }, query: { a: '1', b: 'two' }, path: '/rooms/office', baseUrl: `/app/${app.uuid}`,
+                originalUrl: `/app/${app.uuid}/rooms/office?a=1&b=two`, header: 'yes',
+            });
+            ws.close();
+        });
+
         it('calls a handler that is an app method with the app as `this` (as decorators register it)', async () => {
             t.writeApp('web', `export default class Web { greeting = "hello from the app"; greet(socket) { socket.send(this.greeting) } }`);
             await t.hv.restartApplication('web');
@@ -187,7 +203,7 @@ describe('HTTP plugin server', () => {
             expect(await status(wsUrl('/live'))).toBe(101);
         });
 
-        it('logs a throwing or rejecting handler to the app and closes its socket with 1011; listeners that throw are logged too', async () => {
+        it('logs a throwing or rejecting handler to the app and closes its socket with 1011', async () => {
             const log = vi.spyOn(app, 'logClientMessage');
             asApp(() => {
                 plugin.api.ws('/boom')(() => { throw new Error('ws handler failed') });
@@ -202,31 +218,79 @@ describe('HTTP plugin server', () => {
             expect(await closed(await open(wsUrl('/reject')))).toBe(1011);
             expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'ws async failed' }));
 
-            const ws = await open(wsUrl('/listener'));
-            ws.send('x');
-            await vi.waitFor(() => expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'listener failed' })));
-            ws.send('y');
-            expect(await nextMessage(ws)).toBe('still here');
-            ws.close();
         });
 
-        it('closes the app\'s sockets and forgets its ws routes when the app stops', async () => {
-            asApp(() => plugin.api.ws('/live')(() => { }));
+        it('logs a throwing listener to the app and closes its socket with 1011, after the event\'s other listeners ran', async () => {
+            const log = vi.spyOn(app, 'logClientMessage');
+            asApp(() => plugin.api.ws('/listener')((socket) => {
+                socket.on('message', () => { throw new Error('listener failed') });
+                socket.on('message', () => socket.send('still here'));
+            }));
+            const ws = await open(wsUrl('/listener'));
+            ws.send('x');
+            expect(await nextMessage(ws)).toBe('still here');
+            expect(await closed(ws)).toBe(1011);
+            expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'listener failed' }));
+        });
+
+        it('only logs a throwing \'close\' listener', async () => {
+            const log = vi.spyOn(app, 'logClientMessage');
+            let serverCode: number | undefined;
+            asApp(() => plugin.api.ws('/bye')((socket) => {
+                socket.on('close', () => { throw new Error('close listener failed') });
+                socket.on('close', (code) => { serverCode = code });
+            }));
+            const ws = await open(wsUrl('/bye'));
+            ws.close(4000);
+            expect(await closed(ws)).toBe(4000);
+            await vi.waitFor(() => expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'close listener failed' })));
+            expect(serverCode).toBe(4000);
+        });
+
+        /** Registers `/live`, resolving with each server-side socket it accepts */
+        const liveRoute = () => {
+            const accepted: WebSocket[] = [];
+            asApp(() => plugin.api.ws('/live')((socket) => { accepted.push(socket) }));
+            return accepted;
+        };
+
+        it('closes the app\'s sockets with 1001, awaiting the handshake, and forgets its ws routes when the app stops', async () => {
+            const accepted = liveRoute();
             const ws = await open(wsUrl('/live'));
             const uuid = app.uuid;
             await t.hv.restartApplication('web');
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(await closed(ws)).toBe(1001);
             await t.inState('web', 'started');
-            await closed(ws);
-            expect(ws.readyState).toBe(WebSocket.CLOSED);
             expect(plugin.routes.list(uuid)).toEqual([]);
         });
 
-        it('closes open sockets when the server re-listens on a new port', async () => {
-            asApp(() => plugin.api.ws('/live')(() => { }));
+        it('closes open sockets with 1001 when the server re-listens on a new port', async () => {
+            const accepted = liveRoute();
             const ws = await open(wsUrl('/live'));
             await plugin.configuration_updated({ type: 'http', port: 0 }, { type: 'http', port: 1 });
-            await closed(ws);
-            expect(ws.readyState).toBe(WebSocket.CLOSED);
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(await closed(ws)).toBe(1001);
+        });
+
+        it('closes open sockets with 1001 on shutdown', async () => {
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            await plugin.shutdown();
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(await closed(ws)).toBe(1001);
+        });
+
+        it('terminates a socket whose client never answers the close', async () => {
+            (plugin as any).wsCloseTimeoutMs = 50;
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            (ws as any)._socket.pause(); // the client stops reading, so never sees (or answers) the close frame
+            const started = Date.now();
+            await plugin.configuration_updated({ type: 'http', port: 0 }, { type: 'http', port: 1 });
+            expect(Date.now() - started).toBeLessThan(1000);
+            await vi.waitFor(() => expect(accepted[0].readyState).toBe(WebSocket.CLOSED));
+            ws.terminate();
         });
     });
 

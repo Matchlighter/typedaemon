@@ -1,5 +1,5 @@
 
-import * as express from 'express';
+import express from 'express';
 import * as path from 'path';
 import { STATUS_CODES, ServerResponse, type IncomingMessage } from 'http';
 import { Socket } from 'net';
@@ -17,13 +17,13 @@ import { assert_application_context, bind_callback_env, getOrCreateLocalData, ha
 /** An Express request handler */
 export type RequestHandler = express.RequestHandler;
 
-/** The upgrade request a websocket handler receives: Node's request, with Express' `params` (and `baseUrl`, `originalUrl`) */
-export type WebSocketRequest = IncomingMessage & Pick<express.Request, 'params' | 'baseUrl' | 'originalUrl'>;
+/** The upgrade request a websocket handler receives: an Express request, as HTTP handlers get (`params`, `query`, `path`, `get()`...) */
+export type WebSocketRequest = express.Request;
 
 /** Handles a websocket an app accepted. Its listeners (`socket.on('message', ...)`) run as the app */
 export type WebSocketHandler = (socket: WebSocket, req: WebSocketRequest) => void | Promise<void>;
 
-/** Set on an upgrade request while `wsRouter` runs: a matching ws route calls it with its handler */
+/** Set on an upgrade request while `wsApp` runs: a matching ws route calls it with its handler */
 const ACCEPT_WS = Symbol("accept_ws");
 
 /** @internal */
@@ -59,11 +59,15 @@ export class AppHttpStore {
         })
     }
 
-    /** Matches upgrade requests to the app's ws routes, with Express path semantics; never sees regular requests */
-    readonly wsRouter = express.Router({ });
+    /**
+     * Matches upgrade requests to the app's ws routes; never sees regular requests. An Express app (not a bare
+     * Router) so the request gets Express' prototype and query parsing, like HTTP requests. Its response is a
+     * stand-in that is never written: a refused upgrade is answered by `rejectUpgrade`.
+     */
+    readonly wsApp = express().disable('x-powered-by');
     private readonly wss = new WebSocketServer({ noServer: true });
 
-    /** `req.url` is relative to the app's root. Accepts the upgrade on a matching ws route, else answers 404 */
+    /** `req.url` is relative to the app's root (`req.baseUrl`). Accepts the upgrade on a matching ws route, else answers 404 */
     handle_upgrade(req: IncomingMessage, socket: Duplex, head: Buffer) {
         console.debug(`[HTTP] WS: ${(req as any).originalUrl ?? req.url}`);
         let matched = false;
@@ -72,7 +76,8 @@ export class AppHttpStore {
             matched = true;
             this.wss.handleUpgrade(req, socket, head, ws => this.accept(ws, req as WebSocketRequest, handler));
         };
-        this.wsRouter(req as any, res as any, (err?: any) => {
+        // With a callback, Express hands errors and unmatched requests to it rather than writing to `res`
+        this.wsApp(req as any, res as any, (err?: any) => {
             if (err && err !== 'route' && err !== 'router') this.app.invoke(() => handle_client_error(err));
             if (!matched) rejectUpgrade(socket, err ? 500 : 404);
         });
@@ -80,19 +85,23 @@ export class AppHttpStore {
 
     private accept(ws: WebSocket, req: WebSocketRequest, handler: WebSocketHandler) {
         const app = this.app;
-        // Socket events come from the connection, outside the app's context: emit them as the app, and keep a
-        // throwing listener in the app's log (without skipping the others) instead of taking the process down
+        // Socket events come from the connection, outside the app's context: emit them as the app. A throwing
+        // listener goes to the app's log instead of taking the process down; the event's other listeners still
+        // run, then the socket is closed with 1011 (unless it is already closing: a 'close' listener only logs)
         ws.emit = function (this: WebSocket, event: string | symbol, ...args: any[]) {
             const listeners = this.rawListeners(event);
+            let threw = false;
             app.invoke(() => {
                 for (const listener of listeners) {
                     try {
                         listener.apply(this, args);
                     } catch (ex) {
+                        threw = true;
                         handle_client_error(ex);
                     }
                 }
             });
+            if (threw && event !== 'close') this.close(1011);
             return listeners.length > 0;
         };
         // The app may not listen for 'error'; the socket closes after one regardless
@@ -112,9 +121,14 @@ export class AppHttpStore {
         });
     }
 
-    /** Drop every open websocket of the app (app teardown, server re-listen or shutdown) */
-    closeWebSockets() {
-        for (const ws of this.wss.clients) ws.terminate();
+    /**
+     * Close every open websocket of the app with 1001 (app teardown, server re-listen or shutdown), resolving once
+     * each has finished the close handshake. A socket whose client has not answered within the plugin's
+     * `wsCloseTimeoutMs` is terminated, so a dead client cannot hold teardown up.
+     */
+    async closeWebSockets() {
+        const timeoutMs = this.plugin.wsCloseTimeoutMs;
+        await Promise.all([...this.wss.clients].map(ws => closeWebSocket(ws, 1001, timeoutMs)));
     }
 
     private openSockets = new Set<Socket>();
@@ -130,12 +144,28 @@ export class AppHttpStore {
         this.plugin.unregisterAppStore(this);
         this.routeRemovals.forEach(remove => remove());
         this.routeRemovals = [];
-        this.closeWebSockets();
+        await this.closeWebSockets();
         this.wss.close();
         for (let sock of this.openSockets) {
             sock.destroy();
         }
     }
+}
+
+/** Close `ws` with `code`, resolving once it is closed; terminated if the handshake has not finished within `timeoutMs` */
+function closeWebSocket(ws: WebSocket, code: number, timeoutMs: number) {
+    return new Promise<void>(resolve => {
+        if (ws.readyState === WebSocket.CLOSED) return resolve();
+        const timer = setTimeout(() => {
+            ws.terminate();
+            resolve();
+        }, timeoutMs);
+        ws.once('close', () => {
+            clearTimeout(timer);
+            resolve();
+        });
+        ws.close(code);
+    });
 }
 
 /** Refuse an upgrade with a bare HTTP status, closing the socket */
@@ -181,15 +211,18 @@ export function httpApi(plugin_instace: HttpPlugin) {
 
     /**
      * Accept websockets on `path` (an Express path relative to the app's base `/app/<app uuid>`):
-     * `http.ws("/live")((socket, req) => ...)` or `@http.ws("/live")`. `socket` is a `ws` WebSocket; it is closed
-     * when the app stops. A handler that throws (or rejects) is logged to the app and its socket closed with 1011.
+     * `http.ws("/live")((socket, req) => ...)` or `@http.ws("/live")`. `socket` is a `ws` WebSocket; `req` is an
+     * Express request (`params`, `query`, `get()`...). A handler that throws (or rejects), or a socket listener that
+     * throws, is logged to the app and the socket closed with 1011 (a throwing 'close' listener is only logged).
+     * When the app stops, the server re-listens or shuts down, the socket is closed with 1001; a client that does
+     * not answer within ~2s is terminated.
      */
     const ws = (path: string) => {
         return int_callback_or_decorator((f: WebSocketHandler) => {
             const handler = callbackName(f);
             const bound = bind_callback_env(f);
             const store = _store();
-            store.wsRouter.get(path, (req, _resp, _next) => (req as any)[ACCEPT_WS](bound));
+            store.wsApp.get(path, (req, _resp, _next) => (req as any)[ACCEPT_WS](bound));
             store.recordRoute({ kind: 'ws', path, handler });
         })
     }

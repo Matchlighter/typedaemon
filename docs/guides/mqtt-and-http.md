@@ -87,7 +87,7 @@ export default class Bridge extends Application {
 
 ### Websockets
 
-`http.ws(path)` accepts websocket connections on `path`, as a decorator or with a callback. The handler receives a [`ws`](https://github.com/websockets/ws) `WebSocket` and the upgrade request, whose `req.params` holds the Express path params.
+`http.ws(path)` accepts websocket connections on `path`, as a decorator or with a callback. The handler receives a [`ws`](https://github.com/websockets/ws) `WebSocket` and the upgrade request. The request is an Express request, as HTTP handlers get: `req.params` holds the path params, and `req.query`, `req.path` and `req.get(header)` work as usual.
 
 ```ts
 import { Application, http } from "@td";
@@ -103,10 +103,10 @@ export default class Bridge extends Application {
 }
 ```
 
-The socket's listeners run as the app, like its other callbacks. If the handler throws (or its promise rejects), the error goes to the app's log and the socket is closed with code 1011. A listener that throws is logged too, and the other listeners still run. Upgrades on a path with no `ws` route are refused with a 404. The socket is served at `ws://<host>:9000/app/<app uuid>/rooms/<room>`.
+The socket's listeners run as the app, like its other callbacks. If the handler throws (or its promise rejects), the error goes to the app's log and the socket is closed with code 1011. A listener that throws is handled the same way, after the event's other listeners have run; a throwing `close` listener is only logged, since the socket is already closing. Upgrades on a path with no `ws` route are refused with a 404. The socket is served at `ws://<host>:9000/app/<app uuid>/rooms/<room>`.
 
 The plugin listens on port **9000** by default (`port` in the plugin config changes it), and each app's routes live under `/app/<app uuid>/`. The routes above are served at `http://<host>:9000/app/bridge/status` and so on. The add-on publishes port 9000 on the host, so with the add-on keep the default (a different port is not published). The dashboard is not served by this plugin, so its ingress is unaffected. The app's **HTTP** tab in the [dashboard](./dashboard) lists its routes, static mounts and websockets with copyable URLs.
 
-Routes are removed when the app stops, and open connections to it are closed, websockets included. A port change also closes every open websocket.
+Routes are removed when the app stops, and open connections to it are closed. Its websockets are closed cleanly with code 1001 ("going away"); a client that does not answer the close within about 2 seconds is disconnected. A port change or shutdown closes every open websocket the same way.
 
 `http.fetch` is the standard `fetch`, for making requests of your own.
