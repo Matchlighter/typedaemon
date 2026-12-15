@@ -1,6 +1,9 @@
+import * as fs from "fs";
+import { createRequire } from "module";
+import * as os from "os";
 import * as path from "path";
 
-import { resolveDaemonModule } from "./common/daemon_modules";
+import { installDaemonModuleResolution, resolveDaemonModule } from "./common/daemon_modules";
 import { TYPEDAEMON_PATH } from "./common/util";
 import * as sdk from "./plugin";
 
@@ -56,5 +59,25 @@ describe("resolveDaemonModule", () => {
         expect(resolveDaemonModule("typedaemonx")).toBeUndefined();
         expect(resolveDaemonModule("./plugin")).toBeUndefined();
         expect(resolveDaemonModule("typedaemon/no_such_module")).toBeUndefined();
+    });
+});
+
+describe("installDaemonModuleResolution", () => {
+    test("any Node resolution of a TypeDaemon specifier, from anywhere, names the daemon's file", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "td-resolve-"));
+        try {
+            // A package with its own copy of typedaemon next to it: still the daemon's
+            fs.mkdirSync(path.join(dir, "node_modules/typedaemon"), { recursive: true });
+            fs.writeFileSync(path.join(dir, "node_modules/typedaemon/package.json"), JSON.stringify({ name: "typedaemon", main: "index.js" }));
+            fs.writeFileSync(path.join(dir, "node_modules/typedaemon/index.js"), "");
+
+            installDaemonModuleResolution();
+            const resolve = createRequire(path.join(dir, "x.js")).resolve;
+            expect(resolve("typedaemon")).toBe(path.join(TYPEDAEMON_PATH, "index.ts"));
+            expect(resolve("@td/ha")).toBe(path.join(TYPEDAEMON_PATH, "plugins/home_assistant/api.ts"));
+            expect(resolve("fs")).toBe("fs");
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

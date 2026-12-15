@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as Module from "module";
 import { createRequire } from "module";
 import * as path from "path";
 
@@ -56,11 +57,34 @@ export function resolveDaemonModule(request: string): string | undefined {
     return candidates.find(isFile);
 }
 
+type ResolveHook = (specifier: string, context: object, nextResolve: (specifier: string, context: object) => unknown) => unknown;
+/** `module.registerHooks` (Node >= 22.15; not in our @types/node yet): in-thread hooks for both `require` and `import` */
+const registerHooks: (hooks: { resolve: ResolveHook }) => void = (Module as any).registerHooks;
+
+let resolutionInstalled = false;
+
+/**
+ * Make every `require`/`import` of a TypeDaemon specifier in host (unsandboxed) code load the running daemon's own
+ * module, wherever it's made from: config files, local plugins, and plugin packages plus their dependencies, even if
+ * one installed its own copy of `typedaemon`. Process-wide and idempotent. Sandboxed apps resolve through vm2's
+ * resolver instead (see vm.ts), which maps the same specifiers.
+ */
+export function installDaemonModuleResolution() {
+    if (resolutionInstalled) return;
+    resolutionInstalled = true;
+    registerHooks({
+        resolve(specifier, context, nextResolve) {
+            // An absolute path suits both resolvers (`require` takes no file: URLs; `import` reads it as one)
+            return nextResolve(resolveDaemonModule(specifier) ?? specifier, context);
+        },
+    });
+}
+
 /**
  * A Node `require` for host-context code at `fromFile` (config files, local plugins) that loads TypeDaemon
  * specifiers from the running daemon, and everything else as Node would.
  */
 export function createHostRequire(fromFile: string) {
-    const nodeRequire = createRequire(fromFile);
-    return (request: string) => nodeRequire(resolveDaemonModule(request) ?? request);
+    installDaemonModuleResolution();
+    return createRequire(fromFile);
 }
