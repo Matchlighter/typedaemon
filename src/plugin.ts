@@ -41,6 +41,5 @@ export type {
     PluginConfig,
     PluginRegistration,
     PluginRegistry,
-    PluginRegistryEntry,
     PluginType,
 } from "./hypervisor/config_plugin";

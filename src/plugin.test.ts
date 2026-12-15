@@ -93,7 +93,7 @@ describe("installDaemonModuleResolution, where Node lacks module.registerHooks",
             const original = await importOriginal<any>();
             return { ...original, default: original.default, get registerHooks() { return registerHooks } };
         });
-        const { installDaemonModuleResolution: install } = await import("./common/daemon_modules");
+        const { installDaemonModuleResolution: install } = await import("./common/daemon_modules.js");
 
         expect(() => install()).toThrow(/needs Node\.js 22\.15 or newer/);
 

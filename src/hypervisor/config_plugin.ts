@@ -29,19 +29,11 @@ export interface BasePluginConfig {
     }
 }
 
-/** A plugin of a type not built in */
+/** The unchecked part of a {@link PluginConfiguration}: `type` plus any plugin-specific options */
 export interface OtherPluginConfig {
     /** The plugin type (absent for a `source` plugin without one) */
     type?: string;
     [key: string]: any;
-}
-
-/** What a plugin type declares in {@link PluginRegistry} */
-export interface PluginRegistryEntry {
-    /** The type's config entry (including `type: "<name>"`) */
-    config: any;
-    /** The type's API, as `get_plugin(id, "<name>")` returns it */
-    api?: any;
 }
 
 /**
@@ -61,7 +53,7 @@ export type PluginRegistration<D, A = never> = { config: PluginDefinitionConfig<
 
 /** A registered plugin type */
 export type PluginType = keyof PluginRegistry & string;
-/** The config entry type of plugin type `P` */
+/** The (checked) config entry of registered plugin type `P`, as declared in {@link PluginRegistry} */
 export type PluginConfig<P extends PluginType> = PluginRegistry[P] extends { config: infer C } ? C : never;
 /** Plugin types that declare an API */
 export type PluginTypeWithApi = { [K in PluginType]: PluginRegistry[K] extends { api: any } ? K : never }[PluginType];
@@ -78,11 +70,15 @@ export interface SourcePluginConfig extends BasePluginConfig {
     [key: string]: any;
 }
 
-/** A plugin entry as the daemon handles it: `type` selects the plugin, the rest is that plugin's business */
+/**
+ * Any plugin entry, unchecked: `type` (and/or `source`) selects the plugin, the rest is that plugin's business. What
+ * the daemon handles once config is loaded. For writing config, see {@link PluginEntryConfiguration}.
+ */
 export type PluginConfiguration = BasePluginConfig & OtherPluginConfig;
 
 /**
- * Entries for `Configuration.plugins`: `type` must be a registered plugin type, and the rest is checked against that
+ * An entry as written in `Configuration.plugins` (the checked counterpart of {@link PluginConfiguration}, as
+ * `AppEntryConfiguration` is of `AppConfiguration`): `type` must be a registered plugin type, and the rest is checked against that
  * type's config. (An external plugin type must be registered too; use `config: any` there to opt out of checking.)
  * Or a {@link SourcePluginConfig}: a plugin file without `type`, unchecked.
  */
