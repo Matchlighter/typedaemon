@@ -18,7 +18,7 @@ ports:
 ports_description:
   9000/tcp: Http interface/API
   7722/tcp: SSH (remote `td` / dev access). Disabled until a host port is set
-hassio_api: false
+hassio_api: true
 homeassistant_api: true
 auth_api: true
 uart: false
