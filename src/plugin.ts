@@ -28,6 +28,8 @@ export type { Annotable, ApiFactory, DefaultApiExport, PluginConnectionState } f
 export { plgmobx } from "./plugins/mobx";
 
 export { BaseInstanceClient, HyperWrapper } from "./hypervisor/managed_apps";
+/** Throw from `configuration_updated` when a config change can't be applied in place: the plugin restarts instead */
+export { RequireRestart } from "./hypervisor/managed_config_events";
 /** The instance (app or plugin) the calling code runs for, and the hypervisor. Host-side; apps use `current` from `@td` */
 export { current } from "./hypervisor/current";
 

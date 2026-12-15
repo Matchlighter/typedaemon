@@ -2,7 +2,8 @@
   "$schema": "https://typedoc.org/schema.json",
   "entryPoints": [
     "../src/index.ts",
-    "../src/types.ts"
+    "../src/types.ts",
+    "../src/plugin.ts"
   ],
   "tsconfig": "../tsconfig.json",
   "out": "./api",
@@ -21,7 +22,7 @@
     "AppConfigurationFor",
     "AppProxyValue",
     "AsFunc",
-    "BuiltinPluginConfig",
+    "COD2Executor",
     "COD2ReturnSignatureBase",
     "COD2ReturnSignatureDirect",
     "COD2ReturnSignatureWithDirect",
@@ -29,7 +30,28 @@
     "domain_entities",
     "homeAssistantApi",
     "httpApi",
-    "mqttApi"
+    "mqttApi",
+    // Daemon internals that `typedaemon/plugin` reaches through ApplicationInstance, PluginInstance and
+    // BaseInstanceClient. Plugin authors get those objects from the daemon and don't construct or extend them
+    "AppLifecycle",
+    "AppNamespace",
+    "BaseInstance",
+    "BaseInstanceConfig",
+    "Cleaner",
+    "DestroyerStore",
+    "ExtendedLoger",
+    "Hypervisor",
+    "InstanceContext",
+    "InstanceIssue",
+    "InstanceLogConfig",
+    "LifecycleEvents",
+    "LifecycleHelper",
+    "LifecycleHookType",
+    "PersistentStorage",
+    "ResumableStore",
+    "ScheduleRegistry",
+    "ScriptRegistry",
+    "StartCause"
   ],
   "hideGenerator": true,
   "sourceLinkTemplate": "https://github.com/Matchlighter/typedaemon/blob/{gitRevision}/{path}#L{line}",

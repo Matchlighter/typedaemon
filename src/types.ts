@@ -57,6 +57,7 @@ export type { HttpPluginConfig } from "./plugins/http/plugin"
 export type {
     PluginConfiguration, PluginEntryConfiguration, BasePluginConfig, OtherPluginConfig,
     PluginRegistry, PluginRegistration, PluginRegistryEntry, PluginType, PluginConfig, PluginApiOf,
+    PluginTypeWithApi, SourcePluginConfig,
 } from "./hypervisor/config_plugin"
 export type { Annotable } from "./plugins/base"
 export type { FuncOrNew } from "./common/alternative_calls"
