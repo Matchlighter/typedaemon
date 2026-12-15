@@ -1,3 +1,4 @@
 #!/command/with-contenv sh
 umask 000
-exec socat -lf socat.log UNIX-LISTEN:$TYPEDAEMON_CONFIG/.typedaemon/ssh_sock,reuseaddr,fork TCP:localhost:7722
+# unlink-early: a container killed uncleanly leaves ssh_sock behind, and socat refuses to bind over an existing file
+exec socat -lf socat.log UNIX-LISTEN:$TYPEDAEMON_CONFIG/.typedaemon/ssh_sock,unlink-early,reuseaddr,fork TCP:localhost:7722
