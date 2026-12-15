@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { debounce } from '@matchlighter/common_library/limit';
+
 import { ConfigLoadError, readConfigFile } from './config';
 
 function tmpdir() {
@@ -49,6 +51,21 @@ describe('readConfigFile', () => {
         expect(files.sort()).toEqual([
             'config/announce/index.ts', 'config/location.json', 'config/plugins.yaml', 'config/shared.ts', 'typedaemon_config.ts',
         ].map(f => path.join(dir, f)).sort());
+    });
+
+    it('loads TypeDaemon imports (typedaemon/*, @td/*) from the running daemon', async () => {
+        const dir = tmpdir();
+        write(dir, {
+            // Neither specifier resolves from the config dir; both name the daemon's runtime/util/func
+            'typedaemon_config.ts': `
+                import { debounce } from "@td/util/func";
+                import * as viaPackage from "typedaemon/runtime/util/func";
+                export default { debounce, same: debounce === viaPackage.debounce };
+            `,
+        });
+        const { config } = await readConfigFile(path.join(dir, 'typedaemon_config.ts')) as any;
+        expect(config.debounce).toBe(debounce);
+        expect(config.same).toBe(true);
     });
 
     it('loads imported files afresh on every read', async () => {

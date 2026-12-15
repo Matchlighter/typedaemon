@@ -1,13 +1,14 @@
 
 import * as fs from "fs";
 import * as json5 from 'json5';
-import { Module, createRequire } from "module";
+import { Module } from "module";
 import * as path from "path";
 import { TsConfigJson } from "type-fest";
 
 import { merger } from "@matchlighter/common_library/data/config"
 
 import { AppConfiguration, AppEntryConfiguration } from "./config_app";
+import { createHostRequire } from "../common/daemon_modules";
 import { convertTypescript } from "../common/util";
 import { parseYaml } from "../common/ha_yaml";
 import { PluginConfiguration } from "./config_plugin";
@@ -194,9 +195,9 @@ function loadConfigModule(file: string, loaded: Map<string, { exports: any }>) {
         mod.paths = (Module as any)._nodeModulePaths(path.dirname(file));
         // Registered before running, so import cycles see the partial exports (as with Node's own require)
         loaded.set(file, mod);
-        const nodeRequire = createRequire(file);
+        const hostRequire = createHostRequire(file);
         mod.require = (request: string) => {
-            if (!request.match(/^\.{0,2}\//)) return nodeRequire(request);
+            if (!request.match(/^\.{0,2}\//)) return hostRequire(request);
             return loadConfigModule(resolveConfigModule(request, file), loaded);
         };
         mod._compile(code, file);

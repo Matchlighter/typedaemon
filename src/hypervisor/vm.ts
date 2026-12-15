@@ -13,6 +13,7 @@ import { createMatchPath } from 'tsconfig-paths';
 import { APP_BABEL_CONFIG } from "../app_transformer";
 import { registerSourceMap } from "../app_transformer/source_maps";
 import { toMs, type Duration } from "../common/duration";
+import { PATH_ALIASES } from "../common/daemon_modules";
 import { parseYaml } from "../common/ha_yaml";
 import { TD_MODULES_PATH, TYPEDAEMON_PATH, patch } from "../common/util";
 import { ApplicationInstance } from "./application_instance";
@@ -39,16 +40,6 @@ interface VMInternalResolver {
 interface VMModule {
     _extensions: VMExtensions;
     globalPaths: string[];
-}
-
-export const PATH_ALIASES = {
-    "@td": "@TYPEDAEMON",
-    "@td/ha": "@TYPEDAEMON/plugins/home_assistant/api",
-    "@td/mqtt": "@TYPEDAEMON/plugins/mqtt/api",
-    "@td/http": "@TYPEDAEMON/plugins/http/api",
-    "@td/types": "@TYPEDAEMON/types",
-    "@td/util/*": "@TYPEDAEMON/runtime/util/*",
-    "typedaemon/*": "@TYPEDAEMON/*",
 }
 
 export const TYPE_ALIASES = {
