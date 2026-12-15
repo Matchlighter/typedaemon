@@ -16,15 +16,15 @@ describe('a plugin with an unknown or missing type', () => {
     };
 
     it.each([
-        ['unknown', { type: 'nope' }, '"nope"'],
-        ['missing', {}, 'null'],
-    ])('%s type: logs type + plugin id, plugin is dead, others unaffected', async (_n, cfg, shown) => {
+        ['unknown', { type: 'nope' }, 'No such plugin type "nope" (plugin id "bad")'],
+        ['missing', {}, 'Plugin entry has no `type` or `source` (plugin id "bad")'],
+    ])('%s type: logs type + plugin id, plugin is dead, others unaffected', async (_n, cfg, message) => {
         const { errors } = await bootWith({ bad: cfg });
         await t.inState('a', 'started');
 
         const bad = t.hv.getPlugin('bad')!;
         expect(bad.state).toBe('dead');
         expect(t.hv.getPlugin('http')!.state).toBe('started');
-        expect(errors().join('\n')).toContain(`No such plugin type ${shown} (plugin id "bad")`);
+        expect(errors().join('\n')).toContain(message);
     });
 });

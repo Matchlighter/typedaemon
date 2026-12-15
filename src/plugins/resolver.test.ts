@@ -28,7 +28,8 @@ describe("PluginResolver", () => {
         const r = new PluginResolver([pluginSourceFromMap({ fake })]);
         await expect(r.resolve({ type: "nope" }, "myplug")).rejects.toThrow(UnknownPluginTypeError);
         await expect(r.resolve({ type: "nope" }, "myplug")).rejects.toThrow(/No such plugin type "nope" \(plugin id "myplug"\)/);
-        await expect(r.resolve({ type: null }, "p")).rejects.toThrow(/No such plugin type/);
+        await expect(r.resolve({ type: null }, "p")).rejects.toThrow('Plugin entry has no `type` or `source` (plugin id "p")');
+        await expect(r.resolve({}, "p")).rejects.toThrow('Plugin entry has no `type` or `source` (plugin id "p")');
     });
 
     it("adds what sources say about an unresolved entry to the error", async () => {

@@ -44,7 +44,10 @@ export class PluginLoadError extends Error {
 
 export class UnknownPluginTypeError extends Error {
     constructor(readonly type: string | null | undefined, readonly plugin_id?: string, readonly hints: string[] = []) {
-        super(`No such plugin type ${JSON.stringify(type ?? null)}${plugin_id ? ` (plugin id ${JSON.stringify(plugin_id)})` : ""}${hints.length ? `: ${hints.join("; ")}` : ""}`);
+        const which = plugin_id ? ` (plugin id ${JSON.stringify(plugin_id)})` : "";
+        super(type == null
+            ? `Plugin entry has no \`type\` or \`source\`${which}`
+            : `No such plugin type ${JSON.stringify(type)}${which}${hints.length ? `: ${hints.join("; ")}` : ""}`);
         this.name = "UnknownPluginTypeError";
     }
 }

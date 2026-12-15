@@ -40,7 +40,12 @@ export function get_plugin<P>(identifier: string): P;
 export function get_plugin(identifier: string, type?: string): any {
     const pl = _get_plugin<Plugin>(identifier);
     if (!pl) throw new NoSuchPluginError(identifier);
-    if (type != null && pl.config?.type !== type) throw new Error(`Plugin '${identifier}' is of type '${pl.config?.type}', not '${type}'`);
+    if (type != null && pl.config?.type !== type) {
+        const actual = pl.config?.type;
+        throw new Error(actual == null
+            ? `Plugin '${identifier}' has no \`type\` (it is loaded from \`source\` alone), so it can't be '${type}'. Add \`type: ${JSON.stringify(type)}\` to its config entry`
+            : `Plugin '${identifier}' is of type '${actual}', not '${type}'`);
+    }
     if (pl[HyperWrapper].state != "started") throw new PluginNotStartedError(identifier);
     return pl.getAPI();
 }

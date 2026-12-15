@@ -7,6 +7,7 @@ import { get_plugin } from "./index";
 const api = { hello: true };
 const plugins: Record<string, any> = {
     started: { [HyperWrapper]: { state: "started" }, config: { type: "mqtt" }, getAPI: () => api },
+    untyped: { [HyperWrapper]: { state: "started" }, config: { source: "./counter.ts" }, getAPI: () => api },
 };
 
 beforeEach(() => {
@@ -31,5 +32,9 @@ describe("get_plugin with a type", () => {
 
     it("throws when the plugin is of another type", () => {
         expect(() => get_plugin("started", "http")).toThrow(/type 'mqtt', not 'http'/);
+    });
+
+    it("says so when the plugin has no `type` (loaded from `source` alone)", () => {
+        expect(() => get_plugin("untyped", "counter" as any)).toThrow("Plugin 'untyped' has no `type` (it is loaded from `source` alone), so it can't be 'counter'. Add `type: \"counter\"` to its config entry");
     });
 });
