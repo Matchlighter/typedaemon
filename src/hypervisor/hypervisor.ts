@@ -319,26 +319,29 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         });
     }
 
-    private dependenciesSync?: { key: string, done: Promise<void> };
+    private dependenciesSync?: { key: string, done: Promise<void>, failed: boolean };
     /**
      * Install pre-installed packages (`dependencies` config) into the config root's node_modules. Resolves once the
-     * current `dependencies` are installed (or failed to); installs run one at a time, once per distinct value.
+     * current `dependencies` are installed (or failed to). Installs run one at a time; a value installed (or
+     * installing) isn't installed again, but a failed install is retried on the next call.
      */
     private syncConfigDependencies(): Promise<void> {
         const dependencies = this.currentConfig.dependencies;
         const key = JSON.stringify(dependencies ?? {});
-        if (this.dependenciesSync?.key == key) return this.dependenciesSync.done;
+        const last = this.dependenciesSync;
+        if (last?.key == key && !last.failed) return last.done;
 
-        const previous = this.dependenciesSync?.done ?? Promise.resolve();
-        const done = previous.then(async () => {
+        const sync = { key, failed: false, done: undefined as Promise<void> };
+        sync.done = (last?.done ?? Promise.resolve()).then(async () => {
             try {
                 await installConfigDependencies(this.working_directory, dependencies);
             } catch (ex) {
+                sync.failed = true;
                 this.logMessage("error", "Failed to install pre-installed packages", ex);
             }
         });
-        this.dependenciesSync = { key, done };
-        return done;
+        this.dependenciesSync = sync;
+        return sync.done;
     }
 
     async shutdown() {

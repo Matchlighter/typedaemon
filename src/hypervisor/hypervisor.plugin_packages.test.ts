@@ -43,6 +43,19 @@ describe('plugin types from config `dependencies`', () => {
         expect(install.mock.calls.map(c => c[1])).toEqual([undefined, { 'td-plugin-b': '1.0.0' }]);
     });
 
+    it('a failed install is retried on a later reload, even with the same `dependencies`', async () => {
+        install.mockRejectedValueOnce(new Error('registry down'));
+        writeConfig({ dependencies: { 'td-plugin-d': '1.0.0' }, plugins: { d: { type: 'td-plugin-d' } } });
+        await t.hv.start();
+        expect(t.hv.getPlugin('d')!.state).toBe('dead');
+
+        // Another plugin entry (same `dependencies`): its start waits for the retried install
+        writeConfig({ dependencies: { 'td-plugin-d': '1.0.0' }, plugins: { d2: { type: 'td-plugin-d' } } });
+        await t.hv.reloadConfig();
+        await vi.waitFor(() => expect(t.hv.getPlugin('d2')?.state).toBe('started'));
+        expect(install).toHaveBeenCalledTimes(2);
+    });
+
     it('a type that is neither built in nor installed says so', async () => {
         writeConfig({ plugins: { c: { type: 'td-plugin-c' } } });
         const log = vi.spyOn((t.hv as any).pluginInstances, 'logMessage');
