@@ -1,0 +1,70 @@
+import { definePlugin } from "./definition";
+import { PluginResolver, UnknownPluginTypeError, pluginSourceFromMap } from "./resolver";
+import { BUILTIN_PLUGINS, builtinPluginSource } from "./builtin";
+import type { PluginConfig, PluginType } from "../hypervisor/config_plugin";
+import type { HomeAssistantPluginConfig } from "./home_assistant/plugin";
+import type { HttpPluginConfig } from "./http/plugin";
+import type { MQTTPluginConfig } from "./mqtt/plugin";
+
+class FakePlugin { constructor(readonly hw: any) { } }
+const fake = definePlugin<{ x?: number }>({ load: () => FakePlugin as any, manifest: { internalKeyPrefixes: ["fake:"] } });
+
+describe("PluginResolver", () => {
+    it("resolves a type through the first source that provides it", async () => {
+        const other = definePlugin({ load: () => FakePlugin as any });
+        const r = new PluginResolver([pluginSourceFromMap({ fake }), pluginSourceFromMap({ fake: other, other })]);
+        expect(await r.resolve({ type: "fake" })).toBe(fake);
+        expect(await r.resolve({ type: "other" })).toBe(other);
+    });
+
+    it("asks async sources, passing the whole config entry", async () => {
+        const seen: any[] = [];
+        const r = new PluginResolver([{ async resolve(cfg) { seen.push(cfg); return cfg.source == "./x.ts" ? fake : undefined } }]);
+        expect(await r.resolve({ type: "custom", source: "./x.ts" })).toBe(fake);
+        expect(seen).toEqual([{ type: "custom", source: "./x.ts" }]);
+    });
+
+    it("throws a clear error for an unknown or missing type", async () => {
+        const r = new PluginResolver([pluginSourceFromMap({ fake })]);
+        await expect(r.resolve({ type: "nope" }, "myplug")).rejects.toThrow(UnknownPluginTypeError);
+        await expect(r.resolve({ type: "nope" }, "myplug")).rejects.toThrow(/No such plugin type "nope" \(plugin id "myplug"\)/);
+        await expect(r.resolve({ type: null }, "p")).rejects.toThrow(/No such plugin type/);
+    });
+
+    it("loads the class (sync or async loader)", async () => {
+        const asyncDef = definePlugin({ load: async () => FakePlugin as any });
+        const r = new PluginResolver([pluginSourceFromMap({ fake, asyncDef })]);
+        expect(await r.resolveClass({ type: "fake" })).toBe(FakePlugin);
+        expect(await r.resolveClass({ type: "asyncDef" })).toBe(FakePlugin);
+    });
+
+    it("does not resolve inherited object keys as types", async () => {
+        const r = new PluginResolver([pluginSourceFromMap({ fake })]);
+        await expect(r.resolve({ type: "toString" })).rejects.toThrow(UnknownPluginTypeError);
+    });
+});
+
+describe("built-in plugins", () => {
+    it.each(Object.keys(BUILTIN_PLUGINS))("%s resolves to its plugin class", async (type) => {
+        const Cls = await new PluginResolver([builtinPluginSource]).resolveClass({ type });
+        const { Plugin } = await import("./base.js");
+        expect(Cls.prototype).toBeInstanceOf(Plugin);
+    });
+
+    it("covers home_assistant, mqtt and http", () => {
+        expect(Object.keys(BUILTIN_PLUGINS).sort()).toEqual(["home_assistant", "http", "mqtt"]);
+    });
+
+    it("declares home_assistant's internal key prefixes", () => {
+        expect(BUILTIN_PLUGINS.home_assistant.manifest?.internalKeyPrefixes).toEqual(["ha[", "entity_state:"]);
+    });
+});
+
+describe("built-in plugin config types", () => {
+    it("derive from the definitions", () => {
+        expectTypeOf<PluginConfig<"home_assistant">>().toEqualTypeOf<HomeAssistantPluginConfig>();
+        expectTypeOf<PluginConfig<"mqtt">>().toEqualTypeOf<MQTTPluginConfig>();
+        expectTypeOf<PluginConfig<"http">>().toEqualTypeOf<HttpPluginConfig>();
+        expectTypeOf<PluginType>().toEqualTypeOf<"home_assistant" | "mqtt" | "http">();
+    });
+});

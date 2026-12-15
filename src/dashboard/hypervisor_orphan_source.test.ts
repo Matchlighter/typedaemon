@@ -7,7 +7,7 @@ import * as path from 'path';
 vi.mock('../hypervisor/logging', () => ({ logMessage: vi.fn() }));
 
 import { PersistentStorage } from '../hypervisor/persistent_storage';
-import { registerPluginManifests } from '../plugins/manifest';
+import { registerPluginManifests } from '../plugins/builtin';
 import { hypervisorOrphanSource, type OrphanSourceHost } from './hypervisor_orphan_source';
 
 const NOW = { min_time_to_disk: 0, max_time_to_disk: 0 };
