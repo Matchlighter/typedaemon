@@ -47,10 +47,13 @@ async function resolveTypeSources(nmpath: string) {
     for (const pkg of TYPE_PACKAGES) {
         let dir = path.join(srcRoot, pkg);
         let version: string | undefined;
-        if (pkg === 'typedaemon' && TD_DEVELOPER_MODE) {
-            // TD isn't installed as a module in dev mode; use the checkout (unless the env already lives inside it)
-            if (nmpath.startsWith(__package_dir)) continue;
-            dir = __package_dir;
+        if (pkg === 'typedaemon') {
+            if (TD_DEVELOPER_MODE) {
+                // TD isn't installed as a module in dev mode; use the checkout (unless the env already lives inside it)
+                if (nmpath.startsWith(__package_dir)) continue;
+                dir = __package_dir;
+            }
+            // package.json's version is not bumped per build (eg edge images), so it can't tell builds apart
             version = TD_VERSION_PRECISE;
         } else {
             version = await readPackageVersion(dir);
