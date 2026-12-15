@@ -34,7 +34,8 @@ base:
     9000/tcp: Http interface/API
     7722/tcp: SSH (remote `td` / dev access). Disabled until a host port is set
 
-  hassio_api: false
+  # Default role: read-only `*/info` endpoints. init-ssh reads the host LAN IP from /network/info for `td`
+  hassio_api: true
   homeassistant_api: true
   auth_api: true
 
