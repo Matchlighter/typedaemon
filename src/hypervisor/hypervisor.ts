@@ -76,16 +76,16 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         installDaemonModuleResolution();
     }
 
-    private readonly pluginPackages = packagePluginSource(() => this.working_directory);
     /**
      * Where plugin types come from: built-ins first, then a local file (`source`, relative to the config directory),
      * then an npm package named by `type` (installed via config `dependencies`)
      */
-    readonly pluginResolver = new PluginResolver([builtinPluginSource, localPluginSource(() => this.working_directory), this.pluginPackages]);
+    readonly pluginResolver = new PluginResolver([builtinPluginSource, localPluginSource(() => this.working_directory), packagePluginSource(() => this.working_directory)]);
 
-    /** Packages app sandboxes load from the host (shared): `hosted_modules`, plus plugin packages */
+    /** Packages app sandboxes load from the host (shared): `hosted_modules`, plus the packages current plugins come from */
     get hostedModules(): readonly (string | RegExp)[] {
-        return [...(this.currentConfig?.hosted_modules ?? []), ...this.pluginPackages.packages];
+        const pluginPackages = this.pluginInstances.listInstances().map(p => p.hostedPackage).filter(Boolean);
+        return [...(this.currentConfig?.hosted_modules ?? []), ...new Set(pluginPackages)];
     }
 
     private _state: "running" | "shutting_down" = "running";

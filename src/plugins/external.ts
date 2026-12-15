@@ -1,8 +1,7 @@
 import * as fs from "fs";
-import { createRequire } from "module";
 import * as path from "path";
 
-import { installDaemonModuleResolution } from "../common/daemon_modules";
+import { createHostRequire } from "../common/daemon_modules";
 import { HostModuleGraph } from "../common/host_modules";
 import { resolveModuleFile } from "../common/util";
 import type { PluginDefinition } from "./definition";
@@ -51,12 +50,6 @@ export function localPluginSource(baseDirectory: () => string): PluginSource {
 /** An npm package name (optionally scoped), not a path */
 const PACKAGE_NAME = /^(@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*$/i;
 
-/** Plugin types from npm packages: a `type` that names a package installed in the config dir (config `dependencies`) */
-export interface PackagePluginSource extends PluginSource {
-    /** Packages loaded as plugin types. They run in the host, so apps importing them share the plugin's instance */
-    readonly packages: ReadonlySet<string>;
-}
-
 /**
  * Plugin types loaded from npm packages installed in `<baseDirectory()>/node_modules`: config entries without
  * `source` whose `type` is a package name (and not built in). The package's main export is the definition, as with
@@ -64,33 +57,28 @@ export interface PackagePluginSource extends PluginSource {
  * version needs a daemon restart. TypeDaemon imports anywhere in it get the running daemon (see
  * `installDaemonModuleResolution`); packages should declare `typedaemon` as a peerDependency.
  */
-export function packagePluginSource(baseDirectory: () => string): PackagePluginSource {
-    const packages = new Set<string>();
+export function packagePluginSource(baseDirectory: () => string): PluginSource {
     const installedDir = (type: unknown) => {
         if (typeof type != "string" || !PACKAGE_NAME.test(type)) return undefined;
         return path.join(baseDirectory(), "node_modules", type);
     };
 
     return {
-        packages,
         resolve({ type, source }) {
             if (source != null) return undefined;
             const dir = installedDir(type);
             if (!dir || !fs.existsSync(path.join(dir, "package.json"))) return undefined;
 
-            installDaemonModuleResolution();
             let exports: any;
             try {
                 // From the config dir, so the package's own `exports`/`main` pick the entry
-                exports = createRequire(path.join(baseDirectory(), "package.json"))(type);
+                exports = createHostRequire(path.join(baseDirectory(), "package.json"))(type);
             } catch (ex) {
                 throw new PluginLoadError(`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, [], { cause: ex });
             }
             const definition = pluginDefinitionFromModule(exports, type);
-            packages.add(type);
-
-            const warnings = peerWarnings(type, JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")));
-            return { definition, ...(warnings.length ? { warnings } : {}) };
+            const warning = peerWarning(type, JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")));
+            return { definition, hostedPackage: type, ...(warning ? { warnings: [warning] } : {}) };
         },
         unresolvedHint({ type, source }) {
             const dir = source == null && installedDir(type);
@@ -99,11 +87,9 @@ export function packagePluginSource(baseDirectory: () => string): PackagePluginS
     };
 }
 
-/** How a plugin package's `package.json` asks for TypeDaemon, if that's worth a warning */
-function peerWarnings(name: string, pkg: any) {
-    const warnings: string[] = [];
+/** A warning about how a plugin package's `package.json` asks for TypeDaemon, if it's worth one */
+function peerWarning(name: string, pkg: any): string | undefined {
     if (pkg?.dependencies?.typedaemon) {
-        warnings.push(`Plugin package ${JSON.stringify(name)} lists typedaemon in \`dependencies\`; make it a peerDependency (the running daemon's copy is used either way)`);
+        return `Plugin package ${JSON.stringify(name)} lists typedaemon in \`dependencies\`; make it a peerDependency (the running daemon's copy is used either way)`;
     }
-    return warnings;
 }

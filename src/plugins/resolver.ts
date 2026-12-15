@@ -9,6 +9,11 @@ export interface PluginResolution {
     definition: PluginDefinition;
     /** Files the definition was loaded from afresh (so a restart picks up edits); watched to restart on change */
     files?: string[];
+    /**
+     * The npm package the definition was loaded from (through Node's module cache), if any. It runs in the host, so
+     * app sandboxes load it from the host too while the plugin exists, sharing the plugin's instance
+     */
+    hostedPackage?: string;
     /** Problems worth telling the user about that don't stop the plugin loading (logged by the plugin) */
     warnings?: string[];
 }

@@ -12,6 +12,10 @@ import { configChangeHandler } from "./managed_config_events";
 export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
     get kind() { return "plugin" as const }
 
+    /** The npm package this plugin's type was loaded from, if any (see {@link PluginResolution.hostedPackage}) */
+    private _hostedPackage?: string;
+    get hostedPackage() { return this._hostedPackage }
+
     protected loggerOptions(): InstanceLogConfig {
         const lopts = this.options.logging;
         const file = lopts.file && path.resolve(this.hypervisor.working_directory, lopts.file);
@@ -46,6 +50,7 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
             throw ex;
         }
         this.watchSourceFiles(resolution.files);
+        this._hostedPackage = resolution.hostedPackage;
         for (const warning of resolution.warnings ?? []) this.logMessage("warn", warning);
 
         const { definition } = resolution;

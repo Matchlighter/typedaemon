@@ -91,7 +91,7 @@ describe('packagePluginSource', () => {
         ...Object.fromEntries(Object.entries(files).map(([f, c]) => [`node_modules/${name}/${f}`, c])),
     });
 
-    it('loads the plugin type an installed package (plain or scoped) exports, and remembers the package', async () => {
+    it('loads the plugin type an installed package (plain or scoped) exports, and names it as the hosted package', async () => {
         const dir = tmpdir();
         write(dir, {
             ...pkg('td-plugin-hello', { 'index.js': `const { greeting } = require("greeter"); exports.default = { load: () => class Hello { greet() { return greeting } } };` }),
@@ -103,8 +103,10 @@ describe('packagePluginSource', () => {
         const hello = await src.resolve({ type: 'td-plugin-hello' });
         expect(new (await hello!.definition.load() as any)().greet()).toBe('hi');
         expect(hello!.files).toBeUndefined();
-        expect((await (await src.resolve({ type: '@acme/td-plugin' }))!.definition.load()).name).toBe('Acme');
-        expect([...src.packages]).toEqual(['td-plugin-hello', '@acme/td-plugin']);
+        expect(hello!.hostedPackage).toBe('td-plugin-hello');
+        const acme = await src.resolve({ type: '@acme/td-plugin' });
+        expect((await acme!.definition.load()).name).toBe('Acme');
+        expect(acme!.hostedPackage).toBe('@acme/td-plugin');
     });
 
     it('leaves entries with `source`, or types that are no package name, to other sources', async () => {

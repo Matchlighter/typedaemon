@@ -32,6 +32,17 @@ describe('plugin types from config `dependencies`', () => {
         expect(t.hv.hostedModules).toContain('td-plugin-a');
     });
 
+    it('a plugin package stops being hosted once no plugin uses it', async () => {
+        writeConfig({ dependencies: { 'td-plugin-a': '1.0.0' }, plugins: { a: { type: 'td-plugin-a' } } });
+        await t.hv.start();
+        expect(t.hv.hostedModules).toContain('td-plugin-a');
+
+        writeConfig({ dependencies: { 'td-plugin-a': '1.0.0' }, plugins: {} });
+        await t.hv.reloadConfig();
+        await vi.waitFor(() => expect(t.hv.getPlugin('a')).toBeUndefined());
+        expect(t.hv.hostedModules).not.toContain('td-plugin-a');
+    });
+
     it('on reload, a new package and its plugin entry: installs first, then starts the plugin', async () => {
         writeConfig({ plugins: {} });
         await t.hv.start();
