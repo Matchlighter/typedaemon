@@ -4,8 +4,10 @@
  *
  * Notes are written per MR/PR, under a `## Release notes` heading in its description; the merge commit carries the
  * description (both GitLab's merge commit template and GitHub's merge message setting include it). They're printed
- * under `## Changes`. Merges without notes are listed by MR/PR title, and commits made directly on the mainline by
- * subject, under `## Other Changes`. Commits inside a merge are not read.
+ * under `## Changes`, except items starting with a prefix such as `(breaking)`, `(feat)` or `(fix)`, which go under their
+ * own sections above it, and `(internal)` ones, which are left out (see CATEGORIES). Merges without notes are listed by
+ * MR/PR title, and commits made directly on the mainline by subject, under `## Other Commits`. Commits inside a merge
+ * are not read.
  *
  * `docs/releases/<version>.md` is the source of truth for a release: `collect` drafts it, a person (or the
  * release-notes skill) edits it, and it's committed with the version bump. CI publishes it verbatim as the GitHub
@@ -76,20 +78,82 @@ export function composeNotes(...parts: (string | undefined)[]): string {
   return parts.map((p) => p?.trim()).filter(Boolean).join("\n\n");
 }
 
-/** `## Changes` (each merge's notes, oldest first), then `## Other Changes` (everything else, by title). */
+/**
+ * Sections that release-notes items are filed under by prefix, in render order: heading (null: dropped), and accepted
+ * prefixes. Items without a prefix are `change`s.
+ */
+const CATEGORIES = {
+  breaking: { heading: "Breaking Changes", prefixes: ["breaking", "break", "breaking-change", "bc"] },
+  deprecation: { heading: "Deprecations", prefixes: ["deprecation", "deprecated", "deprecate"] },
+  feat: { heading: "Features", prefixes: ["feat", "feature", "new", "added", "add"] },
+  fix: { heading: "Fixes", prefixes: ["fix", "fixed", "fixes", "bugfix", "bug"] },
+  change: { heading: "Changes", prefixes: ["change", "changed", "remove", "removed"] },
+  internal: { heading: null, prefixes: ["internal", "chore", "refactor"] },
+} as const;
+type Category = keyof typeof CATEGORIES;
+
+const PREFIX_CATEGORY = new Map<string, Category>(
+  Object.entries(CATEGORIES).flatMap(([category, { prefixes }]) => prefixes.map((p): [string, Category] => [p, category as Category])),
+);
+
+const LIST_ITEM = /^(?:[-*+]|\d+[.)])\s/;
+/**
+ * An optional list marker, then `(<words>)`. The words, lowercased and joined by `-` (`Breaking Change` →
+ * `breaking-change`), are looked up in PREFIX_CATEGORY.
+ */
+const PREFIX = /^((?:[-*+]|\d+[.)])\s+)?\(\s*([a-z]+(?:[\s-]+[a-z]+)*)\s*\)\s*/i;
+
+/**
+ * Splits release notes into top-level items (list items, headings, fenced blocks, paragraphs), each with its nested,
+ * indented and lazy-continuation lines and trailing blank lines, and files each under its prefix's category (prefix
+ * removed, as a list item), or `change` when it has none.
+ */
+export function categorizeNotes(notes: string): Map<Category, string> {
+  const blocks: string[][] = [];
+  let inFence = false;
+  let prev = "";
+  for (const line of notes.split("\n")) {
+    const starts = !inFence && /^\S/.test(line) && (!prev.trim() || LIST_ITEM.test(line) || HEADING.test(line) || FENCE.test(line));
+    if (starts || !blocks.length) blocks.push([]);
+    blocks[blocks.length - 1].push(line);
+    if (FENCE.test(line)) inFence = !inFence;
+    prev = line;
+  }
+
+  const out = new Map<Category, string[]>();
+  for (const block of blocks) {
+    const m = block[0].match(PREFIX);
+    const prefixed = m ? PREFIX_CATEGORY.get(m[2].toLowerCase().replace(/[\s-]+/g, "-")) : undefined;
+    if (prefixed) block[0] = (m[1] ?? "- ") + block[0].slice(m[0].length);
+    const category = prefixed ?? "change";
+    if (!out.has(category)) out.set(category, []);
+    out.get(category).push(...(prefixed ? trimBlank(block) : block));
+  }
+  return new Map([...out].map(([c, lines]) => [c, lines.join("\n").trim()]));
+}
+
+const trimBlank = (lines: string[]) => lines.join("\n").trimEnd().split("\n");
+
+/**
+ * Each merge's release notes, oldest first, by category (see CATEGORIES; `internal` items are dropped); then
+ * `## Other Commits` (merges without notes and direct commits, by title).
+ */
 export function renderNotes(changes: Change[]): string {
-  const notes: string[] = [];
+  const sections = new Map(Object.keys(CATEGORIES).map((c): [Category, string[]] => [c as Category, []]));
   const other: string[] = [];
   for (const change of changes) {
     const n = change.isMerge ? extractReleaseNotes(change.body ?? "") : undefined;
-    if (n) notes.push(n);
-    else if (change.isMerge) other.push(mergeTitle(change));
+    if (n) {
+      for (const [category, text] of categorizeNotes(n)) if (text) sections.get(category).push(text);
+    } else if (change.isMerge) other.push(mergeTitle(change));
     else if (!IGNORED_SUBJECT.test(change.subject)) other.push(change.subject);
   }
   const unique = [...new Set(other)]; // rebased/cherry-picked commits repeat subjects
+  const section = (heading: string, items: string[], sep = "\n\n") => (items.length ? `## ${heading}\n\n${items.join(sep)}` : undefined);
   return composeNotes(
-    notes.length ? `## Changes\n\n${notes.join("\n\n")}` : undefined,
-    unique.length ? `## Other Changes\n\n${unique.map((e) => `- ${escapeText(e)}`).join("\n")}` : undefined,
+    // Prefixed items are all list items: one tight list. Changes are free-form, so each merge's stays its own block
+    ...[...sections].map(([category, items]) => CATEGORIES[category].heading && section(CATEGORIES[category].heading, items, category == "change" ? "\n\n" : "\n")),
+    section("Other Commits", unique.length ? [unique.map((e) => `- ${escapeText(e)}`).join("\n")] : []),
   );
 }
 
