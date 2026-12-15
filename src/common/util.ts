@@ -38,6 +38,7 @@ export type DeepReadonlyObject<T> = {
 
 export type TupleToUnion<T extends Readonly<any[]>> = T[number];
 
+/** Transpile host-context TypeScript (config files, local plugins) to CommonJS */
 export const convertTypescript = (source: string, filename: string) => {
     const BABEL_CONFIG: babel.TransformOptions = {
         targets: {
@@ -47,6 +48,10 @@ export const convertTypescript = (source: string, filename: string) => {
         presets: [
             ['@babel/preset-env', { targets: { node: 'current' }, modules: 'auto' }],
             ['@babel/preset-typescript'],
+        ],
+        // Standard decorators, as in apps and TypeDaemon itself (eg. the plugin SDK's `pluginAnnotationDecorator`)
+        plugins: [
+            ["@babel/plugin-proposal-decorators", { version: "2023-05" }],
         ],
     }
     const result = babel.transformSync(source, {

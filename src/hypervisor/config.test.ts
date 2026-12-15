@@ -102,6 +102,6 @@ describe('readConfigFile', () => {
     it('names a missing import', async () => {
         const dir = tmpdir();
         write(dir, { 'typedaemon_config.ts': `import { apps } from "./nope"; export default { apps };` });
-        await expect(readConfigFile(path.join(dir, 'typedaemon_config.ts'))).rejects.toThrow(/Cannot find config file '.\/nope'/);
+        await expect(readConfigFile(path.join(dir, 'typedaemon_config.ts'))).rejects.toThrow(/Cannot find '.\/nope'/);
     });
 });
