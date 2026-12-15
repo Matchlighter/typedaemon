@@ -2,9 +2,6 @@ import * as path from "path";
 import chalk from "chalk";
 import deepEqual from "deep-eql";
 
-import { debounce } from "@matchlighter/common_library/limit";
-
-import { watchFile } from "../common/util";
 import { PluginConfiguration } from "../hypervisor/config_plugin";
 import { BaseInstance, InstanceLogConfig } from "../hypervisor/managed_apps";
 import { Plugin } from "../plugins/base";
@@ -76,19 +73,11 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
         this.transitionState('started');
     }
 
-    /** Restart on changes to the files the plugin type was loaded from (watchers outlive a failed start) */
+    /** Restart on changes to the files the plugin type was loaded from */
     private watchSourceFiles(files: string[] | undefined) {
-        if (!files?.length || !this.options.watch?.source) return;
-        for (const file of files) {
-            this.logMessage("debug", `Watching plugin source ${chalk.green(file)} for changes`);
-            const watcher = watchFile(file, () => this.restartAfterSourceChange());
-            this.cleanups.append(() => watcher.close(), { tags: ["watcher"] });
+        if (!this.options.watch?.source) return;
+        for (const file of files ?? []) {
+            if (this.watchSourceFile(file)) this.logMessage("debug", `Watching plugin source ${chalk.green(file)} for changes`);
         }
-    }
-
-    @debounce({ timeToStability: 2000, unref: true })
-    private restartAfterSourceChange() {
-        this.logMessage("info", `Plugin source updated. Restarting`);
-        this.namespace.reinitializeInstance(this, 'source_change');
     }
 }

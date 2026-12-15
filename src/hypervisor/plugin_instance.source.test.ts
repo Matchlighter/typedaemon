@@ -4,6 +4,22 @@ import * as path from 'path';
 import { useRealHypervisor } from '../../test/helpers/real_hypervisor';
 import type { PluginInstance } from './plugin_instance';
 
+/** Files with an open `watchFile` watcher */
+const liveWatchers = new Map<object, string>();
+vi.mock('../common/util', async (importOriginal) => {
+    const util = await importOriginal<typeof import('../common/util')>();
+    return {
+        ...util,
+        watchFile: (file: string, ...rest: any[]) => {
+            const watcher = (util.watchFile as any)(file, ...rest);
+            liveWatchers.set(watcher, file);
+            const close = watcher.close.bind(watcher);
+            watcher.close = () => { liveWatchers.delete(watcher); return close() };
+            return watcher;
+        },
+    };
+});
+
 // Plugin files avoid TypeDaemon imports: under vitest the daemon isn't in Node's module cache (see plugins/external.node.test.ts)
 const pluginSource = (version: string) => `
     import { label } from "./label";
@@ -99,4 +115,26 @@ describe('a plugin loaded from a local file, with source watching', () => {
         await pluginInState(t, 'echo', 'started', dead);
         expect((globalThis as any).__echo).toMatchObject({ version: 'fixed' });
     }, 15000);
+});
+
+describe('plugin source watchers', () => {
+    const t = useRealHypervisor({ watching: true });
+
+    it('one live watcher per source file across failed starts and restarts', async () => {
+        const live = () => [...liveWatchers.values()].filter(f => f.includes(`${path.sep}plugins${path.sep}`)).sort();
+
+        writePlugin(t, { 'plugins/echo.ts': `export default {` });
+        plugins(t, { echo: { source: './plugins/echo.ts' } });
+        await t.hv.start();
+        let prev = await pluginInState(t, 'echo', 'dead');
+        expect(live()).toHaveLength(1);
+
+        writePlugin(t, { 'plugins/echo.ts': `export default {{` });
+        prev = await pluginInState(t, 'echo', 'dead', prev);
+        expect(live()).toHaveLength(1);
+
+        writePlugin(t, { 'plugins/echo.ts': pluginSource('fixed'), 'plugins/label.ts': `export const label = "L";` });
+        await pluginInState(t, 'echo', 'started', prev);
+        expect(live()).toEqual([path.join(t.wd, 'plugins/echo.ts'), path.join(t.wd, 'plugins/label.ts')]);
+    }, 20000);
 });

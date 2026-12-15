@@ -10,9 +10,7 @@ import md5 from 'md5';
 import * as path from 'path';
 import { AsyncReturnType } from 'type-fest';
 
-import { debounce } from "@matchlighter/common_library/limit";
-
-import { TYPEDAEMON_PATH, fileExists, timeoutPromise, trim, watchFile } from '../common/util';
+import { TYPEDAEMON_PATH, fileExists, timeoutPromise, trim } from '../common/util';
 import { PluginNotStartedError, flushPluginAnnotations } from '../plugins/base';
 import { Application } from '../runtime/application';
 import { RESUMABLE_STATE_FILE, ResumableStore, resumable } from '../runtime/resumable';
@@ -111,7 +109,6 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
         }
     }
 
-    private watchedDependencies = new Set<string>();
     markFileDependency(file: string, calling_module?: string) {
         if (!this.options.watch?.source) return;
         if (determineModuleContext(file) != "sandbox") return;
@@ -121,27 +118,12 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
         // Don't watch the new file if it was somehow hopped to
         // if (calling_module && !this.watchedDependencies.has(calling_module)) return;
 
+        if (!this.watchSourceFile(file)) return;
         if (file == this.entrypoint) {
             this.logMessage("debug", `Watching entrypoint file (${chalk.green(file)}) for changes`);
         } else {
             this.logMessage("debug", `Noticed dependency on ${chalk.green(file)}, watching for changes`);
         }
-
-        const watcher = watchFile(file, () => {
-            this.restartAfterSourceChange();
-        });
-        this.watchedDependencies.add(file);
-
-        this.cleanups.append(() => {
-            watcher.close()
-            this.watchedDependencies.delete(file);
-        }, { tags: ["watcher"] });
-    }
-
-    @debounce({ timeToStability: 2000, unref: true })
-    private restartAfterSourceChange() {
-        this.logMessage("info", `Source dependency updated. Restarting`)
-        this.namespace.reinitializeInstance(this, 'source_change');
     }
 
     lifecycle_hooks: Partial<Record<LifecycleHookType, (() => void)[]>> = {};
