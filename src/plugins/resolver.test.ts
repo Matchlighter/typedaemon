@@ -1,6 +1,6 @@
 import { definePlugin } from "./definition";
-import { PluginResolver, UnknownPluginTypeError, pluginSourceFromMap } from "./resolver";
-import { BUILTIN_PLUGINS, builtinPluginSource } from "./builtin";
+import { PluginLoadError, PluginResolver, UnknownPluginTypeError, pluginSourceFromMap } from "./resolver";
+import { BUILTIN_PLUGINS } from "./builtin";
 import type { PluginConfig, PluginType } from "../hypervisor/config_plugin";
 import type { HomeAssistantPluginConfig } from "./home_assistant/plugin";
 import type { HttpPluginConfig } from "./http/plugin";
@@ -44,6 +44,16 @@ describe("PluginResolver", () => {
         expect(await r.resolveClass({ type: "asyncDef" })).toBe(FakePlugin);
     });
 
+    it("resolves built-in types first, and refuses one given with `source` (a local file can't replace it)", async () => {
+        const local = { resolve: vi.fn(() => ({ definition: definePlugin({ load: () => FakePlugin as any }) })) };
+        const r = new PluginResolver([local], { builtins: { fake } });
+        expect((await r.resolve({ type: "fake" })).definition).toBe(fake);
+        await expect(r.resolve({ type: "fake", source: "./fake.ts" }, "p")).rejects.toThrow(PluginLoadError);
+        await expect(r.resolve({ type: "fake", source: "./fake.ts" }, "p")).rejects.toThrow(/"fake" is a built-in plugin type; it can't be loaded from `source` \("\.\/fake\.ts"\)/);
+        expect(local.resolve).not.toHaveBeenCalled();
+        expect((await r.resolve({ type: "mine", source: "./mine.ts" })).definition).not.toBe(fake);
+    });
+
     it("does not resolve inherited object keys as types", async () => {
         const r = new PluginResolver([pluginSourceFromMap({ fake })]);
         await expect(r.resolve({ type: "toString" })).rejects.toThrow(UnknownPluginTypeError);
@@ -51,13 +61,8 @@ describe("PluginResolver", () => {
 });
 
 describe("built-in plugins", () => {
-    it("refuse `source` (a local file can't replace a built-in type)", async () => {
-        const r = new PluginResolver([builtinPluginSource]);
-        await expect(r.resolve({ type: "http", source: "./my_http.ts" }, "web")).rejects.toThrow(/"http" is a built-in plugin type.*`source`/);
-    });
-
     it.each(Object.keys(BUILTIN_PLUGINS))("%s resolves to its plugin class", async (type) => {
-        const Cls = await new PluginResolver([builtinPluginSource]).resolveClass({ type });
+        const Cls = await new PluginResolver([], { builtins: BUILTIN_PLUGINS }).resolveClass({ type });
         const { Plugin } = await import("./base.js");
         expect(Cls.prototype).toBeInstanceOf(Plugin);
     });

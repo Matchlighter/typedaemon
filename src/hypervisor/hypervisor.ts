@@ -38,7 +38,7 @@ import { appDirectory, environmentsDirectory, persistenceFile } from "./app_path
 import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orphan_apps";
 import { installConfigDependencies } from "./packages";
 import { SharedStorages } from "./persistent_storage";
-import { builtinPluginSource, registerPluginManifests } from "../plugins/builtin";
+import { BUILTIN_PLUGINS, registerPluginManifests } from "../plugins/builtin";
 import { localPluginSource, packagePluginSource } from "../plugins/external";
 import { PluginResolver } from "../plugins/resolver";
 import { PluginInstance } from "./plugin_instance";
@@ -80,7 +80,10 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
      * Where plugin types come from: built-ins first, then a local file (`source`, relative to the config directory),
      * then an npm package named by `type` (installed via config `dependencies`)
      */
-    readonly pluginResolver = new PluginResolver([builtinPluginSource, localPluginSource(() => this.working_directory), packagePluginSource(() => this.working_directory)]);
+    readonly pluginResolver = new PluginResolver(
+        [localPluginSource(() => this.working_directory), packagePluginSource(() => this.working_directory)],
+        { builtins: BUILTIN_PLUGINS },
+    );
 
     /** Packages app sandboxes load from the host (shared): `hosted_modules`, plus the packages current plugins come from */
     get hostedModules(): readonly (string | RegExp)[] {

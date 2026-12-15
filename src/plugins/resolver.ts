@@ -49,11 +49,29 @@ export class UnknownPluginTypeError extends Error {
     }
 }
 
-/** Resolves plugin config entries to definitions, asking each source in order */
+export interface PluginResolverOptions {
+    /**
+     * Built-in plugin types. They resolve before any source, and an entry naming one may not give `source`: the file
+     * would otherwise be silently ignored
+     */
+    builtins?: Record<string, PluginDefinition>;
+}
+
+/** Resolves plugin config entries to definitions: built-ins first, then each source in order */
 export class PluginResolver {
-    constructor(readonly sources: readonly PluginSource[]) { }
+    private readonly builtins: PluginSource;
+
+    constructor(readonly sources: readonly PluginSource[], options: PluginResolverOptions = {}) {
+        this.builtins = pluginSourceFromMap(options.builtins ?? {});
+    }
 
     async resolve(config: PluginLookup, plugin_id?: string): Promise<PluginResolution> {
+        const builtin = await this.builtins.resolve(config);
+        if (builtin && config.source != null) {
+            throw new PluginLoadError(`${JSON.stringify(config.type)} is a built-in plugin type; it can't be loaded from \`source\` (${JSON.stringify(config.source)}). Give the plugin type another name`);
+        }
+        if (builtin) return builtin;
+
         for (const source of this.sources) {
             const resolution = await source.resolve(config);
             if (resolution) return resolution;
