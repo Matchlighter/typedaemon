@@ -35,6 +35,8 @@ RUN yarn install --frozen-lockfile --network-timeout 1000000
 COPY tsconfig.json ./
 COPY src/ ./src/
 COPY dashboard/ ./dashboard/
+# Dashboard's Vite publicDir (favicon, header logo)
+COPY icon/ ./icon/
 COPY script/ ./script/
 RUN yarn build
 
