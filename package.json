@@ -13,6 +13,10 @@
       "types": "./dist/plugin.d.ts",
       "default": "./dist/plugin.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
