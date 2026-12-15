@@ -1,9 +1,7 @@
-import * as fs from "fs";
 import * as Module from "module";
 import { createRequire } from "module";
-import * as path from "path";
 
-import { TYPEDAEMON_PATH } from "./util";
+import { TYPEDAEMON_PATH, resolveModuleFile } from "./util";
 
 /**
  * Specifiers that name TypeDaemon itself, mapped (tsconfig `paths` style) onto its install. `@TYPEDAEMON` is the
@@ -39,8 +37,6 @@ function matchAlias(request: string): string | undefined {
     return best?.target;
 }
 
-const isFile = (p: string) => fs.statSync(p, { throwIfNoEntry: false })?.isFile();
-
 /**
  * The file of the running daemon that a TypeDaemon specifier (`typedaemon`, `typedaemon/plugin`, `@td/ha`, ...)
  * names. `undefined` if the request isn't one, or names nothing.
@@ -48,18 +44,11 @@ const isFile = (p: string) => fs.statSync(p, { throwIfNoEntry: false })?.isFile(
 export function resolveDaemonModule(request: string): string | undefined {
     const target = matchAlias(request);
     if (!target) return undefined;
-
-    const base = target.replace("@TYPEDAEMON", TYPEDAEMON_PATH);
-    const candidates = [
-        ...SOURCE_EXTENSIONS.map(e => base + e),
-        ...SOURCE_EXTENSIONS.map(e => path.join(base, "index" + e)),
-    ];
-    return candidates.find(isFile);
+    return resolveModuleFile(target.replace("@TYPEDAEMON", TYPEDAEMON_PATH), SOURCE_EXTENSIONS);
 }
 
 type ResolveHook = (specifier: string, context: object, nextResolve: (specifier: string, context: object) => unknown) => unknown;
-/** `module.registerHooks` (Node >= 22.15; not in our @types/node yet): in-thread hooks for both `require` and `import` */
-const registerHooks: (hooks: { resolve: ResolveHook }) => void = (Module as any).registerHooks;
+type RegisterHooks = (hooks: { resolve: ResolveHook }) => void;
 
 let resolutionInstalled = false;
 
@@ -71,13 +60,18 @@ let resolutionInstalled = false;
  */
 export function installDaemonModuleResolution() {
     if (resolutionInstalled) return;
-    resolutionInstalled = true;
+    // `module.registerHooks` (Node >= 22.15; not in our @types/node yet): in-thread hooks for both `require` and `import`
+    const registerHooks: RegisterHooks | undefined = (Module as any).registerHooks;
+    if (typeof registerHooks != "function") {
+        throw new Error(`TypeDaemon needs Node.js 22.15 or newer (module.registerHooks); this is ${process.version}`);
+    }
     registerHooks({
         resolve(specifier, context, nextResolve) {
             // An absolute path suits both resolvers (`require` takes no file: URLs; `import` reads it as one)
             return nextResolve(resolveDaemonModule(specifier) ?? specifier, context);
         },
     });
+    resolutionInstalled = true;
 }
 
 /**

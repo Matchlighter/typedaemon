@@ -327,6 +327,19 @@ class Resolver {
     }
 }
 
+/**
+ * The file a module path (absolute, maybe without extension, maybe a directory) names: `base` itself, else
+ * `base<ext>`, else `base/index<ext>`, trying `extensions` in order. `undefined` if none exists.
+ */
+export function resolveModuleFile(base: string, extensions: readonly string[]): string | undefined {
+    const candidates = [
+        base,
+        ...extensions.map(e => base + e),
+        ...extensions.map(e => path.join(base, "index" + e)),
+    ];
+    return candidates.find(c => fs.statSync(c, { throwIfNoEntry: false })?.isFile());
+}
+
 export async function resolveSourceFile(fpath: string) {
     return await (new Resolver).loadAsFileOrDirectory(fpath, [".ts", ".js"])
 }

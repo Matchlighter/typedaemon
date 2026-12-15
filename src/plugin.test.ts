@@ -19,6 +19,7 @@ describe("typedaemon/plugin", () => {
             "BaseInstanceClient",
             "HyperWrapper",
             "Plugin",
+            "RequireRestart",
             "assert_application_context",
             "bind_callback_env",
             "client_call_safe",
@@ -79,5 +80,26 @@ describe("installDaemonModuleResolution", () => {
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+describe("installDaemonModuleResolution, where Node lacks module.registerHooks", () => {
+    afterEach(() => { vi.doUnmock("module"); vi.resetModules() });
+
+    test("throws a clear error, and installs on a later call once it can", async () => {
+        let registerHooks: unknown = undefined;
+        vi.resetModules();
+        vi.doMock("module", async (importOriginal) => {
+            const original = await importOriginal<any>();
+            return { ...original, default: original.default, get registerHooks() { return registerHooks } };
+        });
+        const { installDaemonModuleResolution: install } = await import("./common/daemon_modules");
+
+        expect(() => install()).toThrow(/needs Node\.js 22\.15 or newer/);
+
+        registerHooks = vi.fn();
+        install();
+        install();
+        expect(registerHooks).toHaveBeenCalledOnce();
     });
 });

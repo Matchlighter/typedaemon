@@ -17,6 +17,9 @@
     "./package.json": "./package.json"
   },
   "bin": "dist/cli.js",
+  "engines": {
+    "node": ">=22.15"
+  },
   "scripts": {
     "dev": "ts-node --transpile-only src/cli.ts",
     "build": "script/build.sh",

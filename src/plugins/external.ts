@@ -3,7 +3,8 @@ import { createRequire } from "module";
 import * as path from "path";
 
 import { installDaemonModuleResolution } from "../common/daemon_modules";
-import { HostModuleGraph, resolveHostModuleFile } from "../common/host_modules";
+import { HostModuleGraph } from "../common/host_modules";
+import { resolveModuleFile } from "../common/util";
 import type { PluginDefinition } from "./definition";
 import { PluginLoadError, type PluginSource } from "./resolver";
 
@@ -32,7 +33,7 @@ export function localPluginSource(baseDirectory: () => string): PluginSource {
             if (typeof source != "string") throw new PluginLoadError(`Plugin \`source\` must be a path, got ${JSON.stringify(source)}`);
 
             const base = path.resolve(baseDirectory(), source);
-            const file = resolveHostModuleFile(base, PLUGIN_SOURCE_EXTENSIONS);
+            const file = resolveModuleFile(base, PLUGIN_SOURCE_EXTENSIONS);
             if (!file) throw new PluginLoadError(`Plugin source ${JSON.stringify(source)} not found (looked for ${base}[${PLUGIN_SOURCE_EXTENSIONS.join("|")}])`);
 
             const graph = new HostModuleGraph();
