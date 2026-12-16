@@ -1,6 +1,6 @@
 
 import { RawStatePayload } from "..";
-import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
+import { EntityClass, EntityOptionsCommon } from "./base";
 
 export interface ImageOptions extends EntityOptionsCommon {
     // /** The content type of and image data message received on image_topic.This option cannot be used with the url_topic because the content type is derived when downloading the image. */
@@ -19,6 +19,7 @@ export interface ImageOptions extends EntityOptionsCommon {
     // url_topic?: string;
 }
 
+/** Image: the state is the image's URL. Works with both entity backends (HA fetches the URL when the image is viewed). */
 export class TDImage extends EntityClass<string, {}, ImageOptions> {
     /** The HA domain */
     static domain = "image";
@@ -31,6 +32,13 @@ export class TDImage extends EntityClass<string, {}, ImageOptions> {
         dd.url_topic = dd.state_topic;
         delete dd.state_topic;
         return dd;
+    }
+
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            image_url: this.state ?? null,
+        };
     }
 
     protected _publishState(v: RawStatePayload<string>): void {

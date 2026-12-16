@@ -1,5 +1,12 @@
-"""Custom select entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Selects created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.select import SelectEntity
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.SELECT,
+    SelectEntity,
+    services={"async_select_option": "select_option"},
+)

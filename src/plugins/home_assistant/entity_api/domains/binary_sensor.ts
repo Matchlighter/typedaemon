@@ -1,5 +1,5 @@
 
-import { BooleanEntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
+import { BooleanEntityClass, EntityOptionsCommon, HATemplate, definedProperties, discoveryPassOptions } from "./base";
 
 type BinarySensorDeviceClass = string;
 
@@ -26,6 +26,7 @@ export interface BinarySensorOptions extends EntityOptionsCommon {
     // payload_on?: string;
 }
 
+/** Works with both entity backends */
 export class TDBinarySensor extends BooleanEntityClass<{}, BinarySensorOptions> {
     /** The HA domain */
     static domain = "binary_sensor";
@@ -43,5 +44,16 @@ export class TDBinarySensor extends BooleanEntityClass<{}, BinarySensorOptions> 
             ]),
         })
         return dd;
+    }
+
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({
+                device_class: this.options?.device_class,
+                force_update: this.options?.force_update,
+            }),
+            is_on: this.state ?? null,
+        };
     }
 }

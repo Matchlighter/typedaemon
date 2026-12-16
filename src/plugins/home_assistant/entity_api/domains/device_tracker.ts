@@ -1,5 +1,5 @@
 
-import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
+import { EntityClass, EntityOptionsCommon, definedProperties, discoveryPassOptions } from "./base";
 
 export interface DeviceTrackerOptions extends EntityOptionsCommon {
     // /** The payload that represents the available state. */
@@ -21,7 +21,12 @@ export interface DeviceTrackerOptions extends EntityOptionsCommon {
     source_type?: "gps" | "router" | "bluetooth" | "bluetooth_le";
 }
 
-export class TDDeviceTracker extends EntityClass<"home" | "not_home" | "by_gps", {}, DeviceTrackerOptions> {
+/**
+ * Device tracker. State is `home`, `not_home`, a zone's name, or `by_gps` to let HA derive the location from the
+ * `latitude`/`longitude`/`gps_accuracy` entries of `state_attrs`. Works with both entity backends (over MQTT the
+ * coordinates aren't supported yet).
+ */
+export class TDDeviceTracker extends EntityClass<"home" | "not_home" | "by_gps" | (string & {}), {}, DeviceTrackerOptions> {
     /** The HA domain */
     static domain = "device_tracker";
 
@@ -33,6 +38,20 @@ export class TDDeviceTracker extends EntityClass<"home" | "not_home" | "by_gps",
     //     "longitude": -117.22743,
     //     "gps_accuracy": 1.2
     // }
+
+    protected ha_properties() {
+        const attrs = this.state_attrs ?? {};
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({
+                source_type: this.options?.source_type,
+                latitude: attrs.latitude,
+                longitude: attrs.longitude,
+                location_accuracy: attrs.gps_accuracy,
+            }),
+            location_name: this.state == null || this.state == "by_gps" ? null : this.state,
+        };
+    }
 
     protected discovery_data() {
         const dd = super.discovery_data();

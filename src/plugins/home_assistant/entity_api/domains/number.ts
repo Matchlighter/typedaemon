@@ -1,5 +1,5 @@
 
-import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange } from "./base";
 
 type NumberDeviceClass = string;
 
@@ -23,7 +23,20 @@ export interface NumberOptions extends EntityOptionsCommon, EntityOptionsCommonW
     unit_of_measurement?: string;
 }
 
-export class TDNumber extends EntityClass<number, {}, NumberOptions> {
+type NumberServices = {
+    set_value: [value: number];
+}
+
+/** HA's defaults for the range of a number (its MQTT number's too) */
+const DEFAULT_MIN = 0;
+const DEFAULT_MAX = 100;
+const DEFAULT_STEP = 1;
+
+/**
+ * Number. `on_set_value` is called when HA sets it; without a handler the value is applied to `state`.
+ * Works with both entity backends.
+ */
+export class TDNumber extends EntityClass<number, NumberServices, NumberOptions> {
     /** The HA domain */
     static domain = "number";
 
@@ -44,8 +57,45 @@ export class TDNumber extends EntityClass<number, {}, NumberOptions> {
         return dd;
     }
 
+    protected optimistic_updates(): OptimisticUpdates<NumberServices> {
+        return {
+            set_value: (value) => { this.state = value },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<NumberServices> {
+        return {
+            set_value: (value) => requireInRange(value, "value", this.options?.min ?? DEFAULT_MIN, this.options?.max ?? DEFAULT_MAX),
+        };
+    }
+
+    protected ha_properties() {
+        const o = this.options;
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({
+                device_class: o?.device_class,
+                mode: o?.mode,
+                native_unit_of_measurement: o?.unit_of_measurement,
+            }),
+            native_min_value: o?.min ?? DEFAULT_MIN,
+            native_max_value: o?.max ?? DEFAULT_MAX,
+            native_step: o?.step ?? DEFAULT_STEP,
+            native_value: this.state ?? null,
+        };
+    }
+
+    protected ws_services(): WsServiceDecoders<NumberServices> {
+        return {
+            set_value: ({ value }) => [value],
+        };
+    }
+
     handle_command(payload: any) {
-        if (typeof payload == "string") payload = parseFloat(payload);
-        this.state = payload;
+        const value = parseNumberPayload(payload);
+        if (value !== undefined) return this.invoke("set_value", [value]);
     }
 }
+
+/** `on_<service>` handlers, called for commands from HA */
+export interface TDNumber extends CommandHandlers<NumberServices> { }

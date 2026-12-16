@@ -1,7 +1,7 @@
 
 import { action, observable } from "mobx";
 
-import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
+import { EntityClass, EntityOptionsCommon, HATemplate, definedProperties, discoveryPassOptions } from "./base";
 
 type SensorDeviceClass = string;
 
@@ -34,7 +34,7 @@ export interface SensorOptions extends EntityOptionsCommon {
     last_reset_value_template?: HATemplate;
 }
 
-/** `timestamp`/`date` sensors take a `Date` (or ISO string); `null` = unknown */
+/** `timestamp`/`date` sensors take a `Date` (or ISO string); `null` = unknown. Works with both entity backends. */
 export class TDSensor extends EntityClass<number | string | Date | null, {}, SensorOptions> {
     /** The HA domain */
     static domain = "sensor";
@@ -47,10 +47,15 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
      */
     @observable accessor last_reset: Date | undefined;
 
+    /** The state class to advertise: the option, else `measurement` unless the device class isn't numeric */
+    private get effective_state_class() {
+        const non_numeric = NON_NUMERIC_DEVICE_CLASSES.includes(this.options?.device_class);
+        return this.options?.state_class || (non_numeric ? undefined : "measurement");
+    }
+
     protected discovery_data() {
         const dd = super.discovery_data();
-        const non_numeric = NON_NUMERIC_DEVICE_CLASSES.includes(this.options?.device_class);
-        const state_class = this.options?.state_class || (non_numeric ? undefined : "measurement");
+        const state_class = this.effective_state_class;
         Object.assign(dd, {
             ...discoveryPassOptions(this.options, [
                 "device_class",
@@ -74,6 +79,24 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
     updateWithReset(value: number, at = new Date()) {
         this.state = value;
         this.last_reset = at;
+    }
+
+    protected ha_properties() {
+        const o = this.options;
+        const value = this.state;
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({
+                device_class: o?.device_class,
+                state_class: this.effective_state_class,
+                native_unit_of_measurement: o?.unit_of_measurement,
+                suggested_display_precision: o?.suggested_display_precision,
+                force_update: o?.force_update,
+                last_reset: this.last_reset?.toISOString(),
+            }),
+            // Dates travel as ISO 8601 (the integration parses them for `timestamp`/`date` sensors)
+            native_value: value instanceof Date ? value.toISOString() : value ?? null,
+        };
     }
 
     protected getStateFields() {

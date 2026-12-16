@@ -1,5 +1,13 @@
-"""Custom binary sensor entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Binary sensors created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.BINARY_SENSOR,
+    BinarySensorEntity,
+    services={},
+    property_types={"device_class": BinarySensorDeviceClass},
+)

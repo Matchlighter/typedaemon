@@ -1,5 +1,4 @@
-
-import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, WsServiceDecoders, definedProperties, discoveryPassOptions } from "./base";
 
 type ButtonDeviceClass = string;
 
@@ -8,14 +7,16 @@ export interface ButtonOptions extends EntityOptionsCommon, EntityOptionsCommonW
     device_class?: ButtonDeviceClass;
 }
 
-export class TDButton extends EntityClass<boolean, {}, ButtonOptions> {
+type ButtonServices = {
+    pressed: [];
+}
+
+/** Button. `on_pressed` is called when it's pressed in HA. Works with both entity backends. */
+export class TDButton extends EntityClass<boolean, ButtonServices, ButtonOptions> {
     /** The HA domain */
     static domain = "button";
 
     static { this._defaultAutocleaner(); }
-
-    /** Called when the button is pressed in HA */
-    on_pressed: () => void;
 
     protected discovery_data() {
         const dd = super.discovery_data();
@@ -27,7 +28,23 @@ export class TDButton extends EntityClass<boolean, {}, ButtonOptions> {
         return dd;
     }
 
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: this.options?.device_class }),
+        };
+    }
+
+    protected ws_services(): WsServiceDecoders<ButtonServices> {
+        return {
+            pressed: () => [],
+        };
+    }
+
     handle_command(payload: any) {
-        if (payload == "PRESS") this.on_pressed?.();
+        if (payload == "PRESS") return this.invoke("pressed", []);
     }
 }
+
+/** `on_<service>` handlers, called for commands from HA */
+export interface TDButton extends CommandHandlers<ButtonServices> { }

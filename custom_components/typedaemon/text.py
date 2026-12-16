@@ -1,5 +1,13 @@
-"""Custom text entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Texts created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.text import TextEntity, TextMode
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.TEXT,
+    TextEntity,
+    services={"async_set_value": "set_value"},
+    property_types={"mode": TextMode},
+)

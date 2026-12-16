@@ -1,5 +1,13 @@
-"""Custom button entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Buttons created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.BUTTON,
+    ButtonEntity,
+    services={"async_press": "pressed"},
+    property_types={"device_class": ButtonDeviceClass},
+)

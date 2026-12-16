@@ -31,6 +31,7 @@ from .device_trigger import (
     async_update_trigger,
     async_upsert_trigger,
 )
+from .event import EVENT_DOMAIN, async_fire_event
 from .entity import (
     InvalidServices,
     Registration,
@@ -485,17 +486,30 @@ async def websocket_release_entity(
     {
         vol.Required(CONF_TYPE): "typedaemon/entity/fire",
         **ENTITY_IDENT,
+        # For event entities
+        vol.Optional("event_type"): cv.string,
+        vol.Optional("event_attributes"): dict,
     }
 )
 @callback
 def websocket_fire_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Fire a device trigger (domain `device_automation`): run the automations attached to it."""
+    """Fire a device trigger (domain `device_automation`: run the automations attached to it) or an event entity
+    (domain `event`: record the event given as `event_type`/`event_attributes`)."""
     if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
         return
-    if msg[CONF_DOMAIN] != DEVICE_TRIGGER_DOMAIN or not async_fire_trigger(hass, msg[CONF_UNIQUE_ID]):
-        connection.send_error(msg[CONF_ID], "not_found", f"No trigger {msg[CONF_UNIQUE_ID]}")
+    unique_id = msg[CONF_UNIQUE_ID]
+    try:
+        if msg[CONF_DOMAIN] == EVENT_DOMAIN:
+            fired = "event_type" in msg and async_fire_event(hass, unique_id, msg["event_type"], msg.get("event_attributes"))
+        else:
+            fired = msg[CONF_DOMAIN] == DEVICE_TRIGGER_DOMAIN and async_fire_trigger(hass, unique_id)
+    except HomeAssistantError as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
+        return
+    if not fired:
+        connection.send_error(msg[CONF_ID], "not_found", f"No trigger or event {unique_id}")
         return
     connection.send_result(msg[CONF_ID])
 

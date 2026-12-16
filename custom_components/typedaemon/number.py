@@ -1,5 +1,13 @@
-"""Custom number entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Numbers created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.NUMBER,
+    NumberEntity,
+    services={"async_set_native_value": "set_value"},
+    property_types={"device_class": NumberDeviceClass, "mode": NumberMode},
+)

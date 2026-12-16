@@ -137,7 +137,7 @@ async def test_invalid_feature_is_rejected(hass: HomeAssistant, ws) -> None:
     assert msg["error"]["code"] == "invalid_format"
 
 
-@pytest.mark.parametrize("domain", ["not_a_domain", "entity", "todo", "image"])
+@pytest.mark.parametrize("domain", ["not_a_domain", "entity", "todo"])
 async def test_unsupported_domain_errors(hass: HomeAssistant, ws, domain) -> None:
     # Not an HA entity platform; a module of the integration that's no platform; no bridge platform
     msg = await command(

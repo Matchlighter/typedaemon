@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterable, Mapping
 import contextlib
+from datetime import datetime
 from enum import Enum, IntFlag
 import functools
 import importlib
@@ -37,6 +38,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .backend_switch import async_adopt_mqtt_entity
 from .calls import CallForwarder
@@ -102,6 +104,13 @@ def enum_list(enum_class: type[Enum]) -> Callable[[Any], list[Enum]]:
         return [enum_class(item) for item in value]
 
     return coerce
+
+
+def datetime_type(value: Any) -> datetime:
+    """Property type for a datetime: TypeDaemon sends an ISO 8601 string."""
+    if not isinstance(value, str) or (parsed := dt_util.parse_datetime(value)) is None:
+        raise ValueError(f"expected an ISO 8601 datetime, got {value!r}")
+    return parsed
 
 
 def temperature_unit_type(value: Any) -> UnitOfTemperature:
@@ -170,9 +179,15 @@ class TypeDaemonEntity(Entity):
                     raise InvalidProperties(f"Invalid {key}: {err}") from err
         return coerced
 
-    def __init__(self, domain: str, config: dict[str, Any]) -> None:
+    # Whether HA's entity class takes `hass` in its constructor (eg images); set by `bridge_entity_class`
+    ha_needs_hass: ClassVar[bool] = False
+
+    def __init__(self, domain: str, config: dict[str, Any], hass: HomeAssistant) -> None:
         """Initialize from a register message."""
-        super().__init__()
+        if self.ha_needs_hass:
+            super().__init__(hass)
+        else:
+            super().__init__()
         # Services TypeDaemon handles (see `forwards`)
         self.td_services: frozenset[str] = frozenset()
         self.td_domain = domain
@@ -288,6 +303,7 @@ def bridge_entity_class(
     - `mixins`: classes placed before `TypeDaemonEntity`, to override its hooks (eg `on_properties_applied`) or HA's methods
     """
     namespace: dict[str, Any] = {
+        "ha_needs_hass": "hass" in inspect.signature(ha_entity_class.__init__).parameters,
         "property_types": {**TypeDaemonEntity.property_types, **(property_types or {})},
         **{name: _attr_property(name) for name in attr_properties},
         **{
@@ -479,7 +495,7 @@ async def async_upsert_entity(
     if is_new:
         # The app switched this entity from the MQTT backend: keep its entity_id and customizations
         await async_adopt_mqtt_entity(hass, domain, config[CONF_UNIQUE_ID])
-        entity = entity_class(domain, config)
+        entity = entity_class(domain, config, hass)
         entities[key] = entity
 
     entity.td_services = td_services
