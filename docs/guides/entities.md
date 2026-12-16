@@ -129,12 +129,9 @@ These checks are stricter than in earlier releases. Commands that TypeDaemon use
 
 ### Classes with one transport
 
-Some classes only have one transport, and use it regardless of the `entities` option:
+The deprecated `stream_camera` always uses the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](#cameras)).
 
-- `stream_camera` always uses the integration.
-- `camera` (snapshot) always uses MQTT.
-
-Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"` and no snapshot camera, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
+Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"`, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
 
 ### Upgrading
 
@@ -219,17 +216,29 @@ Each entity belongs to a device in HA. By default that is a device for the app i
 
 ## Cameras
 
-There are two camera types. They are separate kinds of entity, so their ids don't clash.
+`ha.entity.camera`'s state is a still image: the image bytes (a `Buffer` or `Uint8Array`), or a base64 string with `image_encoding: "b64"`. HA shows the last image pushed. This works over both backends.
 
-- **`ha.entity.camera`**: a snapshot camera. Its state is the image bytes, and HA shows the last image pushed. There is no live video. It always uses MQTT, whatever the `entities` option says, so it needs the `mqtt` plugin but not the companion integration.
-- **`ha.entity.stream_camera`**: a live stream camera via the [companion integration](./home-assistant#companion-integration). Its state is a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Stills come from `still_image_url` if set, otherwise from the stream. It always uses the companion integration, whatever the `entities` option says, so it works without an MQTT plugin, and it fails to register if the integration isn't installed.
+With the integration backend (`entities: "integration"`), a camera can also have a live stream:
+
+- `stream_source`: a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Pass a function to have a URL that changes: it is read again whenever an observable it reads changes.
+- `still_image_url`: a URL HA fetches stills from.
+
+Stills come from the pushed image if there is one, then from `still_image_url`, then from the stream. Over MQTT these two options are ignored, with a warning in the app's log.
 
 ```ts
-@ha.entity.stream_camera({ id: "front_door", name: "Front Door", still_image_url: "http://cam.lan/snapshot.jpg" })
-accessor front_door_stream = "rtsp://cam.lan:554/main";
+@ha.entity.camera({ id: "front_door", name: "Front Door", stream_source: "rtsp://cam.lan:554/main" })
+get front_door() {
+    return this.last_snapshot; // a Buffer, or undefined until there is one
+}
 ```
 
-Changing the value, the name or the attributes updates the camera in HA. Stream cameras are available while TypeDaemon is connected to HA's websocket, and are removed from HA once they are no longer declared (auto-clean). HA doesn't share devices across integrations, so with the MQTT backend a stream camera sits on a TypeDaemon-integration device that mirrors the app's device, not on the app's MQTT device.
+Over the integration, the image travels base64-encoded inside a websocket message, and HA closes the connection on a message over 4 MiB. TypeDaemon doesn't send a larger one and logs an error instead, so keep images under about 3 MiB. Every change to the camera's attributes or name sends the image again.
+
+HA doesn't share devices across integrations, so a camera created over the integration sits on a TypeDaemon-integration device that mirrors the app's device, not on the app's MQTT device.
+
+### `stream_camera` (deprecated)
+
+`ha.entity.stream_camera` is the older stream camera. Its state is the stream URL, and it always uses the integration, whatever the `entities` option says. It still works, but new code should use `camera` with `stream_source`. Switching an existing one to `camera` gives it a new HA unique id (`td-<app>-camera-<id>` instead of `td-<app>-stream_camera-<id>`), so HA creates a new entity and auto-clean removes the old one.
 
 ## Leftover entities
 

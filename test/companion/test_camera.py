@@ -1,5 +1,6 @@
-"""Stream cameras through the entity bridge: stream and still image properties in, HA's camera behaviour out."""
+"""Cameras through the entity bridge: image, stream and still image properties in, HA's camera behaviour out."""
 
+import base64
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -126,3 +127,35 @@ async def test_invalid_supported_features_rejected(hass: HomeAssistant, ws, feat
     assert msg["error"]["code"] == "invalid_format"
     assert hass.states.get(ENTITY_ID) is None
 
+
+
+async def test_pushed_image_is_served_as_the_still(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, image=base64.b64encode(b"JPEG1").decode())
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG1"
+    # A pushed image beats grabbing stills from the stream
+    assert not camera_entity(hass).use_stream_for_stills
+
+    await update(hass, ws, image=base64.b64encode(b"JPEG2").decode())
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG2"
+
+
+@respx.mock
+async def test_pushed_image_beats_the_still_image_url(hass: HomeAssistant, ws) -> None:
+    route = respx.get("http://cam/still.jpg").mock(return_value=httpx.Response(200, content=b"URL"))
+    await register(hass, ws, image=base64.b64encode(b"PUSHED").decode(), still_image_url="http://cam/still.jpg")
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"PUSHED"
+    assert not route.called
+
+
+async def test_snapshot_camera_without_a_stream(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, image=base64.b64encode(b"JPEG").decode(), stream_source=None, supported_features=[])
+    assert hass.states.get(ENTITY_ID).attributes[ATTR_SUPPORTED_FEATURES] == 0
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG"
+
+
+async def test_invalid_image_rejected(hass: HomeAssistant, ws) -> None:
+    msg = await command(
+        ws, "typedaemon/entity/register", unique_id=UID, domain="camera",
+        ha_properties=props(image="not base64!"),
+    )
+    assert msg["error"]["code"] == "invalid_format"

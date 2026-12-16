@@ -72,6 +72,19 @@ export function explainIntegrationError(err: any): any {
     return Object.assign(new Error(`${hint} (${err.message ?? err.code})`, { cause: err }), { code: err.code });
 }
 
+/** Most bytes HA's websocket takes in one message (aiohttp's default `max_msg_size`): HA closes the connection on more */
+export const HA_WS_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
+/** Room left for what the websocket client adds to each message (its `id`) */
+const MESSAGE_ID_ROOM = 64;
+
+/** Throw instead of sending a message HA would drop the whole connection over (eg a camera's large image) */
+function assertMessageFits(msg: object) {
+    const bytes = Buffer.byteLength(JSON.stringify(msg));
+    if (bytes > HA_WS_MAX_MESSAGE_BYTES - MESSAGE_ID_ROOM) {
+        throw new Error(`Message too large for Home Assistant's websocket (${bytes} bytes; it takes up to 4 MiB)`);
+    }
+}
+
 /** Delay before retrying a failed re-registration: doubles from 1 s up to a minute */
 export const reregisterDelay = (failures: number) => backoffDelay(failures);
 
@@ -94,6 +107,8 @@ export const reregisterDelay = (failures: number) => backoffDelay(failures);
  *
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config
  * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
+ *
+ * HA closes the connection on a message over 4 MiB (`HA_WS_MAX_MESSAGE_BYTES`), so a larger one fails instead of being sent.
  *
  * Only the registering connection may update/fire/remove/release what it registered, or one sending the same
  * `owner_key` (`pluginOwnerKey`): the instance's next session, eg autocleaning before HA noticed the old connection died.
@@ -152,6 +167,7 @@ export class WebsocketEntityBackend implements EntityBackend {
         const subscribe = async () => {
             const generation = reg.generation;
             const msg = this.registerMessage(entity, reg);
+            assertMessageFits(msg);
             const unsubscribe = await conn.subscribeMessage(on_call, msg, { resubscribe: false });
             if (!reg.live) {
                 // Unlinked while subscribing
@@ -233,14 +249,15 @@ export class WebsocketEntityBackend implements EntityBackend {
         let reply: { response: unknown } | { error: string };
         try {
             const result = await entity["ws_handle_service"](service, data ?? {});
-            // A result JSON can't carry fails the call here rather than the response
+            // A result JSON can't carry, or too large to send, fails the call here rather than the response
             reply = { response: JSON.parse(JSON.stringify(result ?? null)) };
+            assertMessageFits({ type: "typedaemon/action/response", call_id, ...reply });
         } catch (ex) {
             handle_client_error(ex);
             reply = { error: String(ex?.message ?? ex) };
         }
         try {
-            await this.transport.request("typedaemon/action/response", { call_id, ...reply });
+            await this.request("typedaemon/action/response", { call_id, ...reply });
         } catch (err) {
             this.logError(entity, `answering '${service}'`, err);
         }
@@ -273,28 +290,34 @@ export class WebsocketEntityBackend implements EntityBackend {
     }
 
     private async update(entity: TDAbstractEntity<any>, change: { ha_properties?: Record<string, any>, available?: boolean }) {
-        await this.transport.request("typedaemon/entity/update", { ...this.ident(entity), ...change });
+        await this.request("typedaemon/entity/update", { ...this.ident(entity), ...change });
     }
 
     /** Fire a device trigger (`typedaemon/entity/fire`: HA runs the automations attached to it) or, with `event`, an event entity */
     fire(entity: TDAbstractEntity<any>, event?: { event_type: string, event_attributes?: Record<string, any> }) {
-        this.transport.request("typedaemon/entity/fire", { ...this.ident(entity), ...event }).catch(err => this.logError(entity, "firing", err));
+        this.request("typedaemon/entity/fire", { ...this.ident(entity), ...event }).catch(err => this.logError(entity, "firing", err));
     }
 
     /** Report a scan of tag `tag_id` by the entity's device (`typedaemon/tag/scan`): HA fires `tag_scanned` */
     scanTag(entity: TDAbstractEntity<any>, tag_id: string) {
-        this.transport.request("typedaemon/tag/scan", { tag_id, device: entity["device"] })
+        this.request("typedaemon/tag/scan", { tag_id, device: entity["device"] })
             .catch(err => this.logError(entity, `reporting scan '${tag_id}' of`, err));
     }
 
     /** Remove the entity and its registry entry from HA. Works for entities not registered since HA (or TD) started */
     async destroy(entity: TDAbstractEntity<any>) {
-        await this.transport.request("typedaemon/entity/remove", this.ident(entity));
+        await this.request("typedaemon/entity/remove", this.ident(entity));
     }
 
     /** Switching to MQTT: move the registry entry to MQTT, whose discovery then takes it over (the integration adopts MQTT's by itself) */
     async handOver(entity: TDAbstractEntity<any>, to: EntityBackendKind) {
-        if (to == "mqtt") await this.transport.request("typedaemon/entity/release", { ...this.ident(entity), to: "mqtt" });
+        if (to == "mqtt") await this.request("typedaemon/entity/release", { ...this.ident(entity), to: "mqtt" });
+    }
+
+    /** Send a one-shot `typedaemon/*` command */
+    private async request(type: string, params: Record<string, any>) {
+        assertMessageFits({ type, ...params });
+        return await this.transport.request(type, params);
     }
 
     private logError(entity: TDAbstractEntity<any>, doing: string, err: any) {

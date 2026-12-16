@@ -118,7 +118,7 @@ Some features need the TypeDaemon integration installed in Home Assistant:
 
 - [custom actions](#custom-actions)
 - [webhooks](#webhooks)
-- [stream cameras](./entities#cameras)
+- [camera streams](./entities#cameras)
 - [entities over the integration](./entities#entity-backends) (the `entities: "integration"` option), instead of MQTT
 
 When you use `entities: "integration"`, keep TypeDaemon and the integration on the same release.

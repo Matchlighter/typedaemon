@@ -148,8 +148,7 @@ export interface HomeAssistantPluginConfig {
      * Switching keeps each entity's `entity_id` and customizations (not device-level ones, nor entities registered
      * without auto-clean). TypeDaemon and the integration must be the same release.
      *
-     * Entity types with a single transport ignore this option and always use theirs: `stream_camera` the integration,
-     * the snapshot `camera` MQTT (it fails to register if that transport isn't set up). MQTT is only required when an
+     * The deprecated `stream_camera` ignores this option and always uses the integration. MQTT is only required when an
      * app uses an MQTT entity.
      * See https://matchlighter.github.io/typedaemon/guides/entities#entity-backends
      */

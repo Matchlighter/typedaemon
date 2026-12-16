@@ -29,6 +29,7 @@ describe("TDStreamCamera", () => {
             ha_properties: {
                 name: "Front Door",
                 extra_state_attributes: { fps: 15 },
+                image: null,
                 stream_source: "rtsp://cam/stream",
                 still_image_url: "http://cam/still.jpg",
                 supported_features: ["stream"],
@@ -57,6 +58,7 @@ describe("TDStreamCamera", () => {
             ha_properties: {
                 name: "ent1",
                 extra_state_attributes: { quality: "hd" },
+                image: null,
                 stream_source: "http://cam/live.m3u8",
                 still_image_url: null,
                 supported_features: ["stream"],

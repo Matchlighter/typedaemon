@@ -68,7 +68,7 @@ export const domain_entities = {
     siren: TDSiren,
     /** The `sensor` entity class: `new ha.entity.sensor(id, options)`, then `ha.registerEntity()` */
     sensor: TDSensor,
-    /** HA `camera` with a live stream, via the companion integration (not MQTT). Separate key: `camera` is the MQTT snapshot camera */
+    /** @deprecated Use `camera` with the `stream_source` option. HA `camera` whose state is its stream URL, always via the companion integration */
     stream_camera: TDStreamCamera,
     /** The `switch` entity class: `new ha.entity.switch(id, options)`, then `ha.registerEntity()` */
     switch: TDSwitch,

@@ -4,7 +4,6 @@ import { EntityStore, SWITCH_ATTEMPTS } from "./store";
 import { autoCleanEntitiesKey, autocleanEntities, entityBackendsKey, entityLeftoversKey } from "./auto_cleaning";
 import { flush } from "../../../../test/helpers/entity_api";
 import { TDStreamCamera } from "./domains/stream_camera";
-import { TDCamera } from "./domains/camera";
 import { TDSwitch } from "./domains/switch";
 import { TDDeviceTrigger } from "./domains/device_trigger";
 import { TDTag } from "./domains/tag";
@@ -66,7 +65,8 @@ describe("EntityStore backend routing", () => {
 
     it("names the missing MQTT plugin when a class needs MQTT and there is none", async () => {
         const store = makeStore({ entities: "integration" });
-        const ent = new TDCamera("cam");
+        class MqttOnlySwitch extends TDSwitch { static backend = "mqtt" as const }
+        const ent = new MqttOnlySwitch("sw");
         (ent as any)._register_in_ha = async () => { };
         await expect(store.registerEntity(ent)).rejects.toThrow(/MQTT entities need an MQTT plugin \('mqtt' not found\)/);
         expect(store.tracked_entities.size).toBe(0);

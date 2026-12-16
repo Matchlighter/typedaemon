@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
-import { pluginOwnerKey, reregisterDelay } from "./websocket";
+import { HA_WS_MAX_MESSAGE_BYTES, pluginOwnerKey, reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { TDSwitch } from "../domains/switch";
 import { TDCustomEntity } from "../domains/custom";
@@ -233,6 +233,35 @@ describe("websocket entity backend", () => {
         ctx.conn.failNext = { code, message: "Unknown command." };
         (sw as any)._bound_store = ctx.store;
         await expect((sw as any)._register_in_ha()).rejects.toMatchObject({ code, message: expect.stringMatching(hint) });
+    });
+
+    describe("messages over HA's websocket limit (HA closes the connection on one)", () => {
+        const huge = () => "x".repeat(HA_WS_MAX_MESSAGE_BYTES);
+
+        it("doesn't send an oversize update, and logs why", async () => {
+            const sw = new TDSwitch("ent1");
+            const ctx = await wsRegistered(sw);
+            sw.state_attrs = { blob: huge() };
+            await flush();
+            expect(ctx.requests).toEqual([]);
+            expect(ctx.logs).toEqual([{ level: "error", message: expect.stringMatching(/Error updating entity 'td-app1-switch-ent1'.*too large.*4 MiB/) }]);
+        });
+
+        it("fails the HA call when a handler's result is too large to send", async () => {
+            const cal = new TDCustomEntity("ent1", { domain: "calendar", services: ["get_events"] });
+            cal.on_get_events = () => huge();
+            const reply = await call(await wsRegistered(cal), "get_events");
+            expect(reply).toEqual({ type: "typedaemon/action/response", call_id: "c1", error: expect.stringMatching(/too large/) });
+        });
+
+        it("fails an oversize registration without sending it", async () => {
+            const sw = new TDSwitch("ent1");
+            sw.state_attrs = { blob: huge() };
+            const ctx = fakeWsStore();
+            (sw as any)._bound_store = ctx.store;
+            await expect((sw as any)._register_in_ha()).rejects.toThrow(/too large/);
+            expect(ctx.subs).toEqual([]);
+        });
     });
 
     it("warns about MQTT-only options, which it ignores", async () => {

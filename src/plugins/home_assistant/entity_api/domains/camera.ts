@@ -1,26 +1,51 @@
-import type { EntityBackendKind } from "../backends";
 import { RawStatePayload, omitDiscoveryKeys } from "..";
 import { EntityClass, EntityOptionsCommon } from "./base";
 
 export interface CameraOptions extends EntityOptionsCommon {
     /** Set to "b64" if the state is a base64-encoded string. If unset, the state must be raw image bytes. */
     image_encoding?: "b64";
+    /**
+     * Live stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS
+     * or WebRTC. A function is re-read whenever an observable it reads changes. Integration entity backend only.
+     */
+    stream_source?: string | (() => string | null | undefined);
+    /** URL HA fetches stills from when no image is pushed. Integration entity backend only. */
+    still_image_url?: string;
 }
 
 /** Raw image file contents (e.g. JPEG), or a base64 string when `image_encoding: "b64"` */
 export type CameraImage = Buffer | Uint8Array | string;
 
 /**
- * MQTT Camera. State is the current image; it's published raw (not JSON) to a dedicated image topic.
- * State attributes are published as JSON on the regular state topic.
+ * Websocket (integration) encoding of a camera: the pushed still (base64) and the stream. Stills come from the pushed
+ * image, else `still_image_url`, else the stream.
+ * @internal
+ */
+export function cameraProperties(image: string | null, stream_source: string | null, still_image_url: string | null) {
+    return {
+        image,
+        stream_source,
+        still_image_url,
+        supported_features: stream_source ? ["stream"] : [],
+    };
+}
+
+/**
+ * Camera. State is the current still image. Works with both entity backends:
+ *
+ * - MQTT: the image is published raw (not JSON) to a dedicated image topic; attributes go as JSON on the state topic.
+ * - Integration: the image is sent base64-encoded with the entity's properties. Only this backend carries a live
+ *   stream (`stream_source`) and `still_image_url`.
  */
 export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOptions> {
     /** The HA domain */
     static domain = "camera";
-    /** Only has an MQTT encoding */
-    static backend: EntityBackendKind = "mqtt";
+    /** @internal */
+    static websocket_only_options = ["stream_source", "still_image_url"] as const;
 
     static { this._defaultAutocleaner(); }
+
+    // #region MQTT encoding
 
     protected get mqtt_image_topic() {
         return `${this.mqtt_topic}/image`;
@@ -50,6 +75,32 @@ export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOpt
 
     async _destroy() {
         await super._destroy();
-        this.mqttConn.publish(this.mqtt_image_topic, null as any, { retain: true });
+        if (this.backend.kind == "mqtt") this.mqttConn.publish(this.mqtt_image_topic, null as any, { retain: true });
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    /** The image as base64, as the integration takes it */
+    protected image_b64(): string | null {
+        const image = this.getState();
+        if (image == null) return null;
+        if (typeof image == "string") return this.options?.image_encoding == "b64" ? image : Buffer.from(image).toString("base64");
+        return Buffer.from(image.buffer, image.byteOffset, image.byteLength).toString("base64");
+    }
+
+    protected ha_properties() {
+        const stream_source = this.options?.stream_source;
+        return {
+            ...super.ha_properties(),
+            ...cameraProperties(
+                this.image_b64(),
+                (typeof stream_source == "function" ? stream_source() : stream_source) || null,
+                this.options?.still_image_url ?? null,
+            ),
+        };
+    }
+
+    // #endregion
 }

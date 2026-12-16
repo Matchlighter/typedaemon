@@ -105,8 +105,8 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     }
 
     /**
-     * Identifies the entity implementation when several classes back the same HA domain (e.g. MQTT `camera` vs the
-     * companion-integration stream camera). Namespaces the uuid and autoclean entries so they can't collide.
+     * Identifies the entity implementation when several classes back the same HA domain (e.g. `camera` vs the
+     * deprecated `stream_camera`). Namespaces the uuid and autoclean entries so they can't collide.
      * Set `static entity_kind` to override; defaults to `domain`.
      */
     get entity_kind(): string {

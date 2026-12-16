@@ -345,12 +345,16 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         /** Create a `image` entity and update it whenever the decorated getter/accessor is updated */
         image: stateOnlyApi<TDImage>(domain_entities.image),
 
-        /** Create a `camera` entity and update it whenever the decorated getter/accessor (image bytes) is updated */
+        /**
+         * Create a `camera` entity and update it whenever the decorated getter/accessor (image bytes) is updated. With the
+         * integration entity backend it can also carry a live stream (`stream_source`) and `still_image_url`.
+         */
         camera: stateOnlyApi<TDCamera>(domain_entities.camera),
 
         /**
          * Create a streaming `camera` entity whose stream URL (RTSP/HLS/...) follows the decorated getter/accessor.
          * Requires the TypeDaemon companion integration in HA.
+         * @deprecated Use `camera` with the `stream_source` option (a function for a URL that changes)
          */
         stream_camera: stateOnlyApi<TDStreamCamera>(domain_entities.stream_camera),
 
