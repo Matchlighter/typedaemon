@@ -89,6 +89,47 @@ export class TDClimate extends EntityClass<string | undefined, ClimateServices, 
 
     private has(list: "fan_modes" | "swing_modes" | "preset_modes") { return !!this.options?.[list]?.length }
 
+    protected optimistic_updates(): OptimisticUpdates<ClimateServices> {
+        // turn_on/turn_off: never optimistic, HA has no power state
+        return {
+            ...super.optimistic_updates(),
+            set_mode: (mode) => { this.state = mode },
+            set_target_temperature: (t) => { this.target_temperature = t },
+            set_target_temperature_range: ({ high, low }) => {
+                if (high != null) this.target_temperature_high = high;
+                if (low != null) this.target_temperature_low = low;
+            },
+            set_target_humidity: (h) => { this.target_humidity = h },
+            set_fan_mode: (m) => { this.fan_mode = m },
+            set_swing_mode: (m) => { this.swing_mode = m },
+            set_preset_mode: (m) => { this.preset_mode = m },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<ClimateServices> {
+        const o = this.options;
+        const temperature = (t: number) => requireInRange(t, "temperature", o?.min_temp, o?.max_temp);
+        return {
+            ...super.service_validators(),
+            set_mode: (mode) => requireOneOf(mode, o?.modes ?? DEFAULT_MODES, "HVAC modes"),
+            set_target_temperature: temperature,
+            set_target_temperature_range: ({ high, low }) => {
+                requireFeature(o?.high_low, "high_low");
+                if (high != null) temperature(high);
+                if (low != null) temperature(low);
+            },
+            set_target_humidity: (h) => {
+                requireFeature(o?.target_humidity, "target_humidity");
+                requireInRange(h, "humidity", o?.min_humidity ?? DEFAULT_MIN_HUMIDITY, o?.max_humidity ?? DEFAULT_MAX_HUMIDITY);
+            },
+            set_fan_mode: (m) => requireOneOf(m, o?.fan_modes, "fan modes"),
+            set_swing_mode: (m) => requireOneOf(m, o?.swing_modes, "swing modes"),
+            set_preset_mode: (m) => requireOneOf(m, o?.preset_modes, "preset modes"),
+        };
+    }
+
+    // #region MQTT encoding
+
     // No primary `command_topic` in HA's climate schema
     protected command_keys(): string[] {
         const keys = ["power_command", "mode_command", "temperature_command"];
@@ -146,44 +187,39 @@ export class TDClimate extends EntityClass<string | undefined, ClimateServices, 
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<ClimateServices> {
-        // turn_on/turn_off: never optimistic, HA has no power state
-        return {
-            ...super.optimistic_updates(),
-            set_mode: (mode) => { this.state = mode },
-            set_target_temperature: (t) => { this.target_temperature = t },
-            set_target_temperature_range: ({ high, low }) => {
-                if (high != null) this.target_temperature_high = high;
-                if (low != null) this.target_temperature_low = low;
-            },
-            set_target_humidity: (h) => { this.target_humidity = h },
-            set_fan_mode: (m) => { this.fan_mode = m },
-            set_swing_mode: (m) => { this.swing_mode = m },
-            set_preset_mode: (m) => { this.preset_mode = m },
+    handle_command(payload: any, key?: string) {
+        const number = () => parseNumberPayload(payload);
+        const invokeNumber = (service: "set_target_temperature" | "set_target_humidity") => {
+            const n = number();
+            if (n == null) return;
+            return this.invoke(service, [n]);
         };
+        const invokeRange = (bound: "high" | "low") => {
+            const n = number();
+            if (n == null) return;
+            return this.invoke("set_target_temperature_range", [{ [bound]: n }]);
+        };
+
+        switch (key) {
+            case "power_command": {
+                const on = parseOnOff(payload, this.options?.payload_on, this.options?.payload_off);
+                if (on == null) return;
+                return this.invoke(on ? "turn_on" : "turn_off", []);
+            }
+            case "mode_command": return this.invoke("set_mode", [payload]);
+            case "temperature_command": return invokeNumber("set_target_temperature");
+            case "temperature_high_command": return invokeRange("high");
+            case "temperature_low_command": return invokeRange("low");
+            case "target_humidity_command": return invokeNumber("set_target_humidity");
+            case "fan_mode_command": return this.invoke("set_fan_mode", [payload]);
+            case "swing_mode_command": return this.invoke("set_swing_mode", [payload]);
+            case "preset_mode_command": return this.invoke("set_preset_mode", [payload]);
+        }
     }
 
-    protected service_validators(): ServiceValidators<ClimateServices> {
-        const o = this.options;
-        const temperature = (t: number) => requireInRange(t, "temperature", o?.min_temp, o?.max_temp);
-        return {
-            ...super.service_validators(),
-            set_mode: (mode) => requireOneOf(mode, o?.modes ?? DEFAULT_MODES, "HVAC modes"),
-            set_target_temperature: temperature,
-            set_target_temperature_range: ({ high, low }) => {
-                requireFeature(o?.high_low, "high_low");
-                if (high != null) temperature(high);
-                if (low != null) temperature(low);
-            },
-            set_target_humidity: (h) => {
-                requireFeature(o?.target_humidity, "target_humidity");
-                requireInRange(h, "humidity", o?.min_humidity ?? DEFAULT_MIN_HUMIDITY, o?.max_humidity ?? DEFAULT_MAX_HUMIDITY);
-            },
-            set_fan_mode: (m) => requireOneOf(m, o?.fan_modes, "fan modes"),
-            set_swing_mode: (m) => requireOneOf(m, o?.swing_modes, "swing modes"),
-            set_preset_mode: (m) => requireOneOf(m, o?.preset_modes, "preset modes"),
-        };
-    }
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -253,35 +289,7 @@ export class TDClimate extends EntityClass<string | undefined, ClimateServices, 
         if (target_temp_high != null) await this.invoke("set_target_temperature_range", [{ high: target_temp_high }]);
     }
 
-    handle_command(payload: any, key?: string) {
-        const number = () => parseNumberPayload(payload);
-        const invokeNumber = (service: "set_target_temperature" | "set_target_humidity") => {
-            const n = number();
-            if (n == null) return;
-            return this.invoke(service, [n]);
-        };
-        const invokeRange = (bound: "high" | "low") => {
-            const n = number();
-            if (n == null) return;
-            return this.invoke("set_target_temperature_range", [{ [bound]: n }]);
-        };
-
-        switch (key) {
-            case "power_command": {
-                const on = parseOnOff(payload, this.options?.payload_on, this.options?.payload_off);
-                if (on == null) return;
-                return this.invoke(on ? "turn_on" : "turn_off", []);
-            }
-            case "mode_command": return this.invoke("set_mode", [payload]);
-            case "temperature_command": return invokeNumber("set_target_temperature");
-            case "temperature_high_command": return invokeRange("high");
-            case "temperature_low_command": return invokeRange("low");
-            case "target_humidity_command": return invokeNumber("set_target_humidity");
-            case "fan_mode_command": return this.invoke("set_fan_mode", [payload]);
-            case "swing_mode_command": return this.invoke("set_swing_mode", [payload]);
-            case "preset_mode_command": return this.invoke("set_preset_mode", [payload]);
-        }
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

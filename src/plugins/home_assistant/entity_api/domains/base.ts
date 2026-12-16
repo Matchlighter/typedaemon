@@ -37,59 +37,6 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     // }
 
     /**
-     * Called with each MQTT command payload HA sends. Domains with `on_<service>` handlers parse the payload and pass it
-     * to `invoke` instead. Assign your own to handle raw commands (the default logs the payload).
-     * A returned promise's rejection is logged as the app's error.
-     * @param key Which command topic it arrived on (see `command_keys()`); `"command"` for the primary `command_topic`.
-     */
-    handle_command(payload: any, key?: string): void | Promise<unknown> {
-        // TODO
-        console.log(payload)
-    }
-
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, discoveryPassOptions(this.options as EntityOptionsCommon & EntityOptionsCommonW, [
-            "enabled_by_default",
-            "encoding",
-            "entity_category",
-            "icon",
-            // "json_attributes_template",
-            // "json_attributes_topic",
-            "qos",
-            "optimistic",
-            "retain",
-        ]))
-        return dd;
-    }
-
-    protected ha_properties(): Record<string, any> {
-        const o = this.options as EntityOptionsCommon;
-        return {
-            ...super.ha_properties(),
-            ...definedProperties({
-                icon: o?.icon,
-                entity_category: o?.entity_category,
-                entity_registry_enabled_default: o?.enabled_by_default,
-            }),
-        };
-    }
-
-    /**
-     * Websocket encoding: the services HA may call on the entity, each decoding HA's service data into `invoke`'s args.
-     * Services left out are refused. Override and extend `super.ws_services()`.
-     */
-    protected ws_services(): WsServiceDecoders<S> {
-        return {};
-    }
-
-    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
-        const decode = (this.ws_services() as Record<string, (data: Record<string, any>) => any[]>)[service];
-        if (!decode) return super.ws_handle_service(service, data);
-        await this.invoke(service as keyof S & string, decode.call(this, data));
-    }
-
-    /**
      * Run HA service `service` on the entity: call the app's `on_<service>` handler when set, otherwise apply the
      * domain's optimistic update (see `optimistic_updates()`) so HA reflects the change without the app's involvement.
      * Without either, the call is refused (`InvalidServiceCall`).
@@ -139,6 +86,67 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
             this.state_attrs = state_attrs || {};
         }
     }
+
+    // #region MQTT encoding
+
+    /**
+     * Called with each MQTT command payload HA sends. Domains with `on_<service>` handlers parse the payload and pass it
+     * to `invoke` instead. Assign your own to handle raw commands (the default logs the payload).
+     * A returned promise's rejection is logged as the app's error.
+     * @param key Which command topic it arrived on (see `command_keys()`); `"command"` for the primary `command_topic`.
+     */
+    handle_command(payload: any, key?: string): void | Promise<unknown> {
+        // TODO
+        console.log(payload)
+    }
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, discoveryPassOptions(this.options as EntityOptionsCommon & EntityOptionsCommonW, [
+            "enabled_by_default",
+            "encoding",
+            "entity_category",
+            "icon",
+            // "json_attributes_template",
+            // "json_attributes_topic",
+            "qos",
+            "optimistic",
+            "retain",
+        ]))
+        return dd;
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties(): Record<string, any> {
+        const o = this.options as EntityOptionsCommon;
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({
+                icon: o?.icon,
+                entity_category: o?.entity_category,
+                entity_registry_enabled_default: o?.enabled_by_default,
+            }),
+        };
+    }
+
+    /**
+     * Websocket encoding: the services HA may call on the entity, each decoding HA's service data into `invoke`'s args.
+     * Services left out are refused. Override and extend `super.ws_services()`.
+     */
+    protected ws_services(): WsServiceDecoders<S> {
+        return {};
+    }
+
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
+        const decode = (this.ws_services() as Record<string, (data: Record<string, any>) => any[]>)[service];
+        if (!decode) return super.ws_handle_service(service, data);
+        await this.invoke(service as keyof S & string, decode.call(this, data));
+    }
+
+    // #endregion
 }
 
 /** A constructor of an {@link EntityClass} */

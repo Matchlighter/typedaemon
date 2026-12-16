@@ -20,16 +20,6 @@ export class TDSelect extends EntityClass<string, SelectServices, SelectOptions>
 
     static { this._defaultAutocleaner(); }
 
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, {
-            ...discoveryPassOptions(this.options, [
-                "options",
-            ]),
-        })
-        return dd;
-    }
-
     protected optimistic_updates(): OptimisticUpdates<SelectServices> {
         return {
             select_option: (option) => { this.state = option },
@@ -41,6 +31,27 @@ export class TDSelect extends EntityClass<string, SelectServices, SelectOptions>
             select_option: (option) => requireOneOf(option, this.options?.options, "options"),
         };
     }
+
+    // #region MQTT encoding
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, {
+            ...discoveryPassOptions(this.options, [
+                "options",
+            ]),
+        })
+        return dd;
+    }
+
+    handle_command(payload: any) {
+        if (payload == null) return;
+        return this.invoke("select_option", [String(payload)]);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         return {
@@ -56,10 +67,7 @@ export class TDSelect extends EntityClass<string, SelectServices, SelectOptions>
         };
     }
 
-    handle_command(payload: any) {
-        if (payload == null) return;
-        return this.invoke("select_option", [String(payload)]);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

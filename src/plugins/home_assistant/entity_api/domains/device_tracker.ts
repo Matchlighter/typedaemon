@@ -39,6 +39,24 @@ export class TDDeviceTracker extends EntityClass<"home" | "not_home" | "by_gps" 
     //     "gps_accuracy": 1.2
     // }
 
+    // #region MQTT encoding
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, {
+            ...discoveryPassOptions(this.options, [
+                "source_type",
+            ]),
+
+            payload_reset: "by_gps",
+        })
+        return dd;
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         const attrs = this.state_attrs ?? {};
         return {
@@ -53,15 +71,5 @@ export class TDDeviceTracker extends EntityClass<"home" | "not_home" | "by_gps" 
         };
     }
 
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, {
-            ...discoveryPassOptions(this.options, [
-                "source_type",
-            ]),
-
-            payload_reset: "by_gps",
-        })
-        return dd;
-    }
+    // #endregion
 }

@@ -36,6 +36,8 @@ export interface CustomEntityOptions extends EntityOptionsCommon {
 export class TDCustomEntity<T> extends EntityClass<T, CustomEntityServices, CustomEntityOptions> {
     static { this._defaultAutocleaner(); }
 
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
 
@@ -45,6 +47,10 @@ export class TDCustomEntity<T> extends EntityClass<T, CustomEntityServices, Cust
 
         return dd;
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties(): Record<string, any> {
         let props = this.options.ha_properties;
@@ -66,6 +72,8 @@ export class TDCustomEntity<T> extends EntityClass<T, CustomEntityServices, Cust
         }
         await super.ws_handle_service(service, data);
     }
+
+    // #endregion
 }
 
 export interface TDCustomEntity<T> extends CommandHandlers<CustomEntityServices> { }

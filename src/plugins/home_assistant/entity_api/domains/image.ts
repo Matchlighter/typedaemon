@@ -26,6 +26,8 @@ export class TDImage extends EntityClass<string, {}, ImageOptions> {
 
     static { this._defaultAutocleaner(); }
 
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         // @ts-ignore
@@ -34,6 +36,15 @@ export class TDImage extends EntityClass<string, {}, ImageOptions> {
         return dd;
     }
 
+    protected _publishState(v: RawStatePayload<string>): void {
+        // TODO Make the image accessible and publish the URL (not the image directly)
+        super._publishState(v);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         return {
             ...super.ha_properties(),
@@ -41,8 +52,5 @@ export class TDImage extends EntityClass<string, {}, ImageOptions> {
         };
     }
 
-    protected _publishState(v: RawStatePayload<string>): void {
-        // TODO Make the image accessible and publish the URL (not the image directly)
-        super._publishState(v);
-    }
+    // #endregion
 }

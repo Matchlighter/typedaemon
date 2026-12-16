@@ -36,20 +36,6 @@ export class TDText extends EntityClass<string, TextServices, TextOptions> {
 
     static { this._defaultAutocleaner(); }
 
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, {
-            ...discoveryPassOptions(this.options, [
-                "min",
-                "max",
-                "mode",
-                "pattern",
-                "command_template",
-            ]),
-        })
-        return dd;
-    }
-
     protected optimistic_updates(): OptimisticUpdates<TextServices> {
         return {
             set_value: (value) => { this.state = value },
@@ -69,6 +55,31 @@ export class TDText extends EntityClass<string, TextServices, TextOptions> {
         };
     }
 
+    // #region MQTT encoding
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, {
+            ...discoveryPassOptions(this.options, [
+                "min",
+                "max",
+                "mode",
+                "pattern",
+                "command_template",
+            ]),
+        })
+        return dd;
+    }
+
+    handle_command(payload: any) {
+        if (payload == null) return;
+        return this.invoke("set_value", [String(payload)]);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         const o = this.options;
         return {
@@ -86,10 +97,7 @@ export class TDText extends EntityClass<string, TextServices, TextOptions> {
         };
     }
 
-    handle_command(payload: any) {
-        if (payload == null) return;
-        return this.invoke("set_value", [String(payload)]);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

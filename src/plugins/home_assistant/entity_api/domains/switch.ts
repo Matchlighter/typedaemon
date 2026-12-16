@@ -44,6 +44,8 @@ export class TDSwitch extends OnOffEntityClass<SwitchServices, SwitchOptions> {
 
     static { this._defaultAutocleaner(); }
 
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         Object.assign(dd, {
@@ -54,6 +56,14 @@ export class TDSwitch extends OnOffEntityClass<SwitchServices, SwitchOptions> {
         return dd;
     }
 
+    handle_command(payload: any) {
+        return this.invokeOnOff(payload);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         return {
             ...super.ha_properties(),
@@ -62,9 +72,7 @@ export class TDSwitch extends OnOffEntityClass<SwitchServices, SwitchOptions> {
         };
     }
 
-    handle_command(payload: any) {
-        return this.invokeOnOff(payload);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

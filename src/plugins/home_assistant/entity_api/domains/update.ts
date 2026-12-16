@@ -58,6 +58,15 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
         this.setState(installed_version, rest);
     }
 
+    protected service_validators(): ServiceValidators<UpdateServices> {
+        return {
+            ...super.service_validators(),
+            install: () => requireFeature(this.options?.installable !== false, "install"),
+        };
+    }
+
+    // #region MQTT encoding
+
     protected command_keys(): string[] {
         return this.options?.installable === false ? [] : super.command_keys();
     }
@@ -83,12 +92,13 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
         return dd;
     }
 
-    protected service_validators(): ServiceValidators<UpdateServices> {
-        return {
-            ...super.service_validators(),
-            install: () => requireFeature(this.options?.installable !== false, "install"),
-        };
+    handle_command(payload: any) {
+        if (payload == PAYLOAD_INSTALL) return this.invoke("install", []);
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -118,9 +128,7 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
         };
     }
 
-    handle_command(payload: any) {
-        if (payload == PAYLOAD_INSTALL) return this.invoke("install", []);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

@@ -60,36 +60,6 @@ export class TDCover extends EntityClass<CoverState, CoverServices, CoverOptions
     private get position_open() { return this.options?.position_open ?? 100 }
     private get position_closed() { return this.options?.position_closed ?? 0 }
 
-    protected command_keys(): string[] {
-        const keys = [...super.command_keys()];
-        if (this.options?.position) keys.push("set_position");
-        if (this.options?.tilt) keys.push("tilt_command");
-        return keys;
-    }
-
-    protected getStateFields() {
-        const f: Record<string, any> = {};
-        if (this.options?.position) f.position = this.position;
-        if (this.options?.tilt) f.tilt = this.tilt;
-        return f;
-    }
-
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, discoveryPassOptions(this.options, ["device_class"]));
-        if (this.options?.position) {
-            Object.assign(dd,
-                this.stateField("position_topic", "position_template", "position"),
-                discoveryPassOptions(this.options, ["position_open", "position_closed"]));
-        }
-        if (this.options?.tilt) {
-            Object.assign(dd,
-                this.stateField("tilt_status_topic", "tilt_status_template", "tilt"),
-                discoveryPassOptions(this.options, ["tilt_min", "tilt_max", "tilt_closed_value", "tilt_opened_value"]));
-        }
-        return dd;
-    }
-
     protected optimistic_updates(): OptimisticUpdates<CoverServices> {
         const move = (state: "open" | "closed" | "stopped") => {
             this.state = state;
@@ -137,6 +107,59 @@ export class TDCover extends EntityClass<CoverState, CoverServices, CoverOptions
         return pyRound(pct * (open - closed) / 100 + closed);
     }
 
+    // #region MQTT encoding
+
+    protected command_keys(): string[] {
+        const keys = [...super.command_keys()];
+        if (this.options?.position) keys.push("set_position");
+        if (this.options?.tilt) keys.push("tilt_command");
+        return keys;
+    }
+
+    protected getStateFields() {
+        const f: Record<string, any> = {};
+        if (this.options?.position) f.position = this.position;
+        if (this.options?.tilt) f.tilt = this.tilt;
+        return f;
+    }
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, discoveryPassOptions(this.options, ["device_class"]));
+        if (this.options?.position) {
+            Object.assign(dd,
+                this.stateField("position_topic", "position_template", "position"),
+                discoveryPassOptions(this.options, ["position_open", "position_closed"]));
+        }
+        if (this.options?.tilt) {
+            Object.assign(dd,
+                this.stateField("tilt_status_topic", "tilt_status_template", "tilt"),
+                discoveryPassOptions(this.options, ["tilt_min", "tilt_max", "tilt_closed_value", "tilt_opened_value"]));
+        }
+        return dd;
+    }
+
+    handle_command(payload: any, key?: string) {
+        if (key == "command") {
+            const service = ACTIONS[payload as keyof typeof ACTIONS];
+            if (!service) return;
+            return this.invoke(service, []);
+        } else if (key == "set_position") {
+            const pos = parseNumberPayload(payload);
+            if (pos == null) return;
+            return this.invoke("set_position", [pos]);
+        } else if (key == "tilt_command") {
+            if (payload == PAYLOAD_STOP_TILT) return this.invoke("stop_tilt", []);
+            const tilt = parseNumberPayload(payload);
+            if (tilt == null) return;
+            return this.invoke("set_tilt", [tilt]);
+        }
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         const o = this.options;
         const features = ["open", "close", "stop"];
@@ -181,22 +204,7 @@ export class TDCover extends EntityClass<CoverState, CoverServices, CoverOptions
         return super.ws_handle_service(service, data);
     }
 
-    handle_command(payload: any, key?: string) {
-        if (key == "command") {
-            const service = ACTIONS[payload as keyof typeof ACTIONS];
-            if (!service) return;
-            return this.invoke(service, []);
-        } else if (key == "set_position") {
-            const pos = parseNumberPayload(payload);
-            if (pos == null) return;
-            return this.invoke("set_position", [pos]);
-        } else if (key == "tilt_command") {
-            if (payload == PAYLOAD_STOP_TILT) return this.invoke("stop_tilt", []);
-            const tilt = parseNumberPayload(payload);
-            if (tilt == null) return;
-            return this.invoke("set_tilt", [tilt]);
-        }
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

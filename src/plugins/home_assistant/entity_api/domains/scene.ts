@@ -14,6 +14,16 @@ export class TDScene extends EntityClass<boolean, SceneServices, SceneOptions> {
 
     static { this._defaultAutocleaner(); }
 
+    // #region MQTT encoding
+
+    handle_command(payload: any) {
+        if (payload == "ON") return this.invoke("pressed", []);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ws_services(): WsServiceDecoders<SceneServices> {
         return {
             // HA's `transition`/`entity_id` arguments aren't passed on: MQTT can't carry them
@@ -21,9 +31,7 @@ export class TDScene extends EntityClass<boolean, SceneServices, SceneOptions> {
         };
     }
 
-    handle_command(payload: any) {
-        if (payload == "ON") return this.invoke("pressed", []);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

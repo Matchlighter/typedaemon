@@ -95,17 +95,6 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return {}
     }
 
-    /**
-     * Extra top-level fields to publish in the JSON state payload, for domains whose HA config reads several values
-     * (e.g. cover position, climate target temperature). Point the HA option at the shared state topic with a template:
-     * `{ position_topic: this.mqtt_state_topic, position_template: "{{ value_json.position }}" }`.
-     * Keeps a single retained topic so updates stay atomic. `state` and `attrs` are reserved (throws if returned).
-     * See `stateField()` for building the matching discovery options.
-     */
-    protected getStateFields(): Record<string, any> {
-        return {}
-    }
-
     /** Display name in HA, from the `name` option */
     readonly name: string;
     protected readonly device: Readonly<TDDevice>;
@@ -143,13 +132,6 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return required ? store?.backendFor(required) : store?.backend;
     }
 
-    /** The backend, which must be MQTT. For the MQTT encoding (topics, discovery, raw publishes) */
-    protected get mqtt_backend(): MqttEntityBackend {
-        const backend = this.backend;
-        if (backend.kind != "mqtt") throw new Error(`${this.constructor.name} '${this.uuid}' needs the MQTT entity backend, not '${backend.kind}'`);
-        return backend as MqttEntityBackend;
-    }
-
     /** Show the entity as available in HA (it is when registered) */
     async markAvailable() {
         await this.backend.markAvailable(this);
@@ -174,6 +156,35 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
      */
     async _unlink() {
         this.markUnavailable();
+    }
+
+    /** Send the entity's config to HA again (eg after changing options) */
+    async reconfigure() {
+        await this.backend.reconfigure(this);
+    }
+
+    protected async _register_in_ha() {
+        await this.backend.register(this);
+    }
+
+    // #region MQTT encoding
+
+    /**
+     * Extra top-level fields to publish in the JSON state payload, for domains whose HA config reads several values
+     * (e.g. cover position, climate target temperature). Point the HA option at the shared state topic with a template:
+     * `{ position_topic: this.mqtt_state_topic, position_template: "{{ value_json.position }}" }`.
+     * Keeps a single retained topic so updates stay atomic. `state` and `attrs` are reserved (throws if returned).
+     * See `stateField()` for building the matching discovery options.
+     */
+    protected getStateFields(): Record<string, any> {
+        return {}
+    }
+
+    /** The backend, which must be MQTT. For the MQTT encoding (topics, discovery, raw publishes) */
+    protected get mqtt_backend(): MqttEntityBackend {
+        const backend = this.backend;
+        if (backend.kind != "mqtt") throw new Error(`${this.constructor.name} '${this.uuid}' needs the MQTT entity backend, not '${backend.kind}'`);
+        return backend as MqttEntityBackend;
     }
 
     /**
@@ -251,6 +262,32 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return dd;
     }
 
+    protected _statePayload(): RawStatePayload<T> {
+        const fields = this.getStateFields();
+        for (const k of RESERVED_STATE_FIELDS) {
+            if (k in fields) throw new Error(`${this.constructor.name}.getStateFields() returned reserved key "${k}"`);
+        }
+        return { ...fields, state: this.getState(), attrs: this.getExtraAttributes() };
+    }
+
+    protected _serializeState(state: T): any {
+        return state;
+    }
+
+    /** Send a state payload to HA. MQTT domains override it to publish elsewhere or differently */
+    protected _publishState(v: RawStatePayload<T>) {
+        this.backend.pushState(this, v);
+    }
+
+    /** @internal The app's MQTT connection, for MQTT-encoded publishes */
+    protected get mqttConn() {
+        return this.mqtt_backend.connection;
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     /**
      * Websocket encoding: the entity's config and state as HA entity properties (`name`, `is_on`, `device_class`, ...;
      * the names HA's `Entity` classes use), sent whole on every change. Override and extend `super.ha_properties()`.
@@ -279,36 +316,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         throw new Error(`${this.constructor.name} '${this.uuid}' does not support service '${service}'`);
     }
 
-    /** Send the entity's config to HA again (eg after changing options) */
-    async reconfigure() {
-        await this.backend.reconfigure(this);
-    }
-
-    protected async _register_in_ha() {
-        await this.backend.register(this);
-    }
-
-    protected _statePayload(): RawStatePayload<T> {
-        const fields = this.getStateFields();
-        for (const k of RESERVED_STATE_FIELDS) {
-            if (k in fields) throw new Error(`${this.constructor.name}.getStateFields() returned reserved key "${k}"`);
-        }
-        return { ...fields, state: this.getState(), attrs: this.getExtraAttributes() };
-    }
-
-    protected _serializeState(state: T): any {
-        return state;
-    }
-
-    /** Send a state payload to HA. MQTT domains override it to publish elsewhere or differently */
-    protected _publishState(v: RawStatePayload<T>) {
-        this.backend.pushState(this, v);
-    }
-
-    /** @internal The app's MQTT connection, for MQTT-encoded publishes */
-    protected get mqttConn() {
-        return this.mqtt_backend.connection;
-    }
+    // #endregion
 }
 
 const RESERVED_STATE_FIELDS = ["state", "attrs"] as const;

@@ -20,6 +20,18 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
 
     // TODO Could we have a single topic per app and use payload: param? Would there be ay point?
 
+    /** Fire the trigger in HA */
+    @action trigger() {
+        const backend = this.backend;
+        if (backend.kind == "websocket") {
+            (backend as WebsocketEntityBackend).fire(this);
+        } else {
+            this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
+        }
+    }
+
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         Object.assign(dd, {
@@ -35,6 +47,14 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
         return dd;
     }
 
+    protected _publishState(v: RawStatePayload<boolean>): void {
+        // Not Implemented
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     /** Websocket encoding: the integration lists the trigger on the device by its type/subtype */
     protected ha_properties() {
         return {
@@ -43,17 +63,5 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
         };
     }
 
-    /** Fire the trigger in HA */
-    @action trigger() {
-        const backend = this.backend;
-        if (backend.kind == "websocket") {
-            (backend as WebsocketEntityBackend).fire(this);
-        } else {
-            this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
-        }
-    }
-
-    protected _publishState(v: RawStatePayload<boolean>): void {
-        // Not Implemented
-    }
+    // #endregion
 }

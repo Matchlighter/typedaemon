@@ -67,6 +67,8 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
         return typeof this.on_open == "function";
     }
 
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         Object.assign(dd, {
@@ -82,6 +84,15 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
     protected _serializeState(state: LockState) {
         return state?.toUpperCase();
     }
+
+    handle_command(payload: any) {
+        const service = COMMANDS[payload as keyof typeof COMMANDS];
+        if (service) return this.invoke(service, []);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const state = this.state;
@@ -107,10 +118,7 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
         };
     }
 
-    handle_command(payload: any) {
-        const service = COMMANDS[payload as keyof typeof COMMANDS];
-        if (service) return this.invoke(service, []);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

@@ -55,6 +55,32 @@ export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOpt
 
     private get has_fan_speeds() { return !!this.options?.fan_speed_list?.length }
 
+    protected optimistic_updates(): OptimisticUpdates<VacuumServices> {
+        return {
+            ...super.optimistic_updates(),
+            set_fan_speed: (speed) => { this.fan_speed = speed },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<VacuumServices> {
+        return {
+            ...super.service_validators(),
+            set_fan_speed: (speed) => requireOneOf(speed, this.options?.fan_speed_list, "fan speeds"),
+            send_command: () => requireFeature(this.options?.send_command, "send_command"),
+        };
+    }
+
+    /** Features to advertise: the option (or HA's default), without what the entity can't do (no fan speeds/send_command, deprecated `status`) */
+    private get advertised_features(): VacuumFeature[] {
+        return (this.options?.supported_features ?? DEFAULT_FEATURES).filter(f => {
+            if (f == "fan_speed") return this.has_fan_speeds;
+            if (f == "send_command") return !!this.options?.send_command;
+            return f != "status";
+        });
+    }
+
+    // #region MQTT encoding
+
     protected command_keys(): string[] {
         const keys = [...super.command_keys()];
         if (this.has_fan_speeds) keys.push("set_fan_speed");
@@ -83,29 +109,25 @@ export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOpt
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<VacuumServices> {
-        return {
-            ...super.optimistic_updates(),
-            set_fan_speed: (speed) => { this.fan_speed = speed },
-        };
+    handle_command(payload: any, key?: string) {
+        if (key == "command") {
+            const cmd = COMMANDS.find(c => (this.options?.[`payload_${c}` as const] ?? c) == payload);
+            if (cmd) return this.invoke(cmd, []);
+        } else if (key == "set_fan_speed") {
+            return this.invoke("set_fan_speed", [payload]);
+        } else if (key == "send_command") {
+            // Plain command string, or JSON `{"command": ..., ...params}`; malformed JSON is ignored
+            const p = parseJsonOrRaw(payload);
+            if (typeof p == "string") return this.invoke("send_command", [p]);
+            if (typeof p?.command != "string") return;
+            const { command, ...params } = p;
+            return this.invoke("send_command", [command, params]);
+        }
     }
 
-    protected service_validators(): ServiceValidators<VacuumServices> {
-        return {
-            ...super.service_validators(),
-            set_fan_speed: (speed) => requireOneOf(speed, this.options?.fan_speed_list, "fan speeds"),
-            send_command: () => requireFeature(this.options?.send_command, "send_command"),
-        };
-    }
+    // #endregion
 
-    /** Features to advertise: the option (or HA's default), without what the entity can't do (no fan speeds/send_command, deprecated `status`) */
-    private get advertised_features(): VacuumFeature[] {
-        return (this.options?.supported_features ?? DEFAULT_FEATURES).filter(f => {
-            if (f == "fan_speed") return this.has_fan_speeds;
-            if (f == "send_command") return !!this.options?.send_command;
-            return f != "status";
-        });
-    }
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const props: Record<string, any> = {
@@ -132,21 +154,7 @@ export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOpt
         };
     }
 
-    handle_command(payload: any, key?: string) {
-        if (key == "command") {
-            const cmd = COMMANDS.find(c => (this.options?.[`payload_${c}` as const] ?? c) == payload);
-            if (cmd) return this.invoke(cmd, []);
-        } else if (key == "set_fan_speed") {
-            return this.invoke("set_fan_speed", [payload]);
-        } else if (key == "send_command") {
-            // Plain command string, or JSON `{"command": ..., ...params}`; malformed JSON is ignored
-            const p = parseJsonOrRaw(payload);
-            if (typeof p == "string") return this.invoke("send_command", [p]);
-            if (typeof p?.command != "string") return;
-            const { command, ...params } = p;
-            return this.invoke("send_command", [command, params]);
-        }
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

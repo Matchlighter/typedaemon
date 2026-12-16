@@ -42,6 +42,20 @@ export class TDNumber extends EntityClass<number, NumberServices, NumberOptions>
 
     static { this._defaultAutocleaner(); }
 
+    protected optimistic_updates(): OptimisticUpdates<NumberServices> {
+        return {
+            set_value: (value) => { this.state = value },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<NumberServices> {
+        return {
+            set_value: (value) => requireInRange(value, "value", this.options?.min ?? DEFAULT_MIN, this.options?.max ?? DEFAULT_MAX),
+        };
+    }
+
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         Object.assign(dd, {
@@ -57,17 +71,14 @@ export class TDNumber extends EntityClass<number, NumberServices, NumberOptions>
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<NumberServices> {
-        return {
-            set_value: (value) => { this.state = value },
-        };
+    handle_command(payload: any) {
+        const value = parseNumberPayload(payload);
+        if (value !== undefined) return this.invoke("set_value", [value]);
     }
 
-    protected service_validators(): ServiceValidators<NumberServices> {
-        return {
-            set_value: (value) => requireInRange(value, "value", this.options?.min ?? DEFAULT_MIN, this.options?.max ?? DEFAULT_MAX),
-        };
-    }
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -91,10 +102,7 @@ export class TDNumber extends EntityClass<number, NumberServices, NumberOptions>
         };
     }
 
-    handle_command(payload: any) {
-        const value = parseNumberPayload(payload);
-        if (value !== undefined) return this.invoke("set_value", [value]);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

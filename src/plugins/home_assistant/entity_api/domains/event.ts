@@ -24,25 +24,6 @@ export class TDEvent extends EntityClass<boolean, {}, EventOptions> {
 
     static { this._defaultAutocleaner(); }
 
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, {
-            ...discoveryPassOptions(this.options, [
-                "device_class",
-                "event_types",
-            ]),
-        })
-        return dd;
-    }
-
-    protected ha_properties() {
-        return {
-            ...super.ha_properties(),
-            ...definedProperties({ device_class: this.options?.device_class }),
-            event_types: this.options?.event_types ?? [],
-        };
-    }
-
     /** Fire an event of type `event` (one of `event_types`) in HA */
     @action fire(event: string) {
         requireOneOf(event, this.options?.event_types, "event types");
@@ -54,7 +35,34 @@ export class TDEvent extends EntityClass<boolean, {}, EventOptions> {
         }
     }
 
+    // #region MQTT encoding
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, {
+            ...discoveryPassOptions(this.options, [
+                "device_class",
+                "event_types",
+            ]),
+        })
+        return dd;
+    }
+
     protected _publishState(v: RawStatePayload<boolean>): void {
         // Not Implemented
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: this.options?.device_class }),
+            event_types: this.options?.event_types ?? [],
+        };
+    }
+
+    // #endregion
 }

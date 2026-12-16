@@ -53,6 +53,15 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
         return this.options?.state_class || (non_numeric ? undefined : "measurement");
     }
 
+    /** Set the value and start a new meter cycle at `at` (`state_class: "total"` sensors), in one state update */
+    @action
+    updateWithReset(value: number, at = new Date()) {
+        this.state = value;
+        this.last_reset = at;
+    }
+
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         const state_class = this.effective_state_class;
@@ -74,12 +83,14 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
         return dd;
     }
 
-    /** Set the value and start a new meter cycle at `at` (`state_class: "total"` sensors), in one state update */
-    @action
-    updateWithReset(value: number, at = new Date()) {
-        this.state = value;
-        this.last_reset = at;
+    protected getStateFields() {
+        // Read by last_reset_value_template; null falls back to HA's current last_reset
+        return { last_reset: this.last_reset?.toISOString() ?? null };
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -99,8 +110,5 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
         };
     }
 
-    protected getStateFields() {
-        // Read by last_reset_value_template; null falls back to HA's current last_reset
-        return { last_reset: this.last_reset?.toISOString() ?? null };
-    }
+    // #endregion
 }

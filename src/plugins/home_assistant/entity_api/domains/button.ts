@@ -18,6 +18,8 @@ export class TDButton extends EntityClass<boolean, ButtonServices, ButtonOptions
 
     static { this._defaultAutocleaner(); }
 
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
         Object.assign(dd, {
@@ -27,6 +29,14 @@ export class TDButton extends EntityClass<boolean, ButtonServices, ButtonOptions
         })
         return dd;
     }
+
+    handle_command(payload: any) {
+        if (payload == "PRESS") return this.invoke("pressed", []);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         return {
@@ -41,9 +51,7 @@ export class TDButton extends EntityClass<boolean, ButtonServices, ButtonOptions
         };
     }
 
-    handle_command(payload: any) {
-        if (payload == "PRESS") return this.invoke("pressed", []);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

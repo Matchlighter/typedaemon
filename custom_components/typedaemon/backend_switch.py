@@ -9,8 +9,10 @@ HA moves an entry to another platform with `async_update_entity_platform`, which
 3. only then may TypeDaemon clear the old MQTT topics: an empty discovery payload for a loaded MQTT entity deletes its
    registry entry. Once moved, MQTT neither knows the entity nor finds an entry of its own for it.
 
-The entry leaves its device (each platform has its own), so an area the entity got from its device is set on the
-entity itself.
+The entry leaves its device. Matching identifiers/connections don't make MQTT's and this integration's devices one:
+since HA 2026.x a device belongs to a single config entry, and identifiers/connections are unique only within it
+(`device_info_from_td`). Devices sharing them used to merge into one multi-entry device; pre-split ones still show as
+one "composite". So an area the entity got from its device is set on the entity itself.
 """
 
 from __future__ import annotations

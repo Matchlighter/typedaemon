@@ -74,6 +74,40 @@ export class TDFan extends OnOffEntityClass<FanServices, FanOptions> {
         return Math.ceil(pct * this.speed_steps / 100 + (this.speed_range[0] - 1));
     }
 
+    protected optimistic_updates(): OptimisticUpdates<FanServices> {
+        return {
+            ...super.optimistic_updates(),
+            set_percentage: (step) => {
+                this.percentage = step;
+                this.state = step > this.speed_range[0] - 1;
+            },
+            set_preset_mode: (mode) => { this.preset_mode = mode },
+            set_oscillating: (osc) => { this.oscillating = osc },
+            set_direction: (dir) => { this.direction = dir },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<FanServices> {
+        return {
+            ...super.service_validators(),
+            set_percentage: (step) => {
+                requireFeature(this.options?.percentage, "percentage");
+                const [min, max] = this.speed_range;
+                if (!Number.isInteger(step) || step < min - 1 || step > max) {
+                    throw new InvalidServiceCall(`percentage must be an integer in ${min - 1}..${max}, got ${step}`);
+                }
+            },
+            set_preset_mode: (mode) => requireOneOf(mode, this.options?.preset_modes, "fan's preset modes"),
+            set_oscillating: () => requireFeature(this.options?.oscillation, "oscillation"),
+            set_direction: (dir) => {
+                requireFeature(this.options?.direction, "direction");
+                requireOneOf(dir, FAN_DIRECTIONS, "fan directions");
+            },
+        };
+    }
+
+    // #region MQTT encoding
+
     protected command_keys(): string[] {
         const keys = [...super.command_keys()];
         if (this.options?.percentage) keys.push("percentage_command");
@@ -114,37 +148,26 @@ export class TDFan extends OnOffEntityClass<FanServices, FanOptions> {
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<FanServices> {
-        return {
-            ...super.optimistic_updates(),
-            set_percentage: (step) => {
-                this.percentage = step;
-                this.state = step > this.speed_range[0] - 1;
-            },
-            set_preset_mode: (mode) => { this.preset_mode = mode },
-            set_oscillating: (osc) => { this.oscillating = osc },
-            set_direction: (dir) => { this.direction = dir },
-        };
+    handle_command(payload: any, key?: string) {
+        if (key == "command") {
+            return this.invokeOnOff(payload);
+        } else if (key == "percentage_command") {
+            const pct = parseNumberPayload(payload);
+            if (pct == null) return;
+            return this.invoke("set_percentage", [pct]);
+        } else if (key == "preset_mode_command") {
+            return this.invoke("set_preset_mode", [payload]);
+        } else if (key == "oscillation_command") {
+            if (!Object.hasOwn(OSCILLATION, payload)) return;
+            return this.invoke("set_oscillating", [OSCILLATION[payload as keyof typeof OSCILLATION]]);
+        } else if (key == "direction_command") {
+            return this.invoke("set_direction", [payload]);
+        }
     }
 
-    protected service_validators(): ServiceValidators<FanServices> {
-        return {
-            ...super.service_validators(),
-            set_percentage: (step) => {
-                requireFeature(this.options?.percentage, "percentage");
-                const [min, max] = this.speed_range;
-                if (!Number.isInteger(step) || step < min - 1 || step > max) {
-                    throw new InvalidServiceCall(`percentage must be an integer in ${min - 1}..${max}, got ${step}`);
-                }
-            },
-            set_preset_mode: (mode) => requireOneOf(mode, this.options?.preset_modes, "fan's preset modes"),
-            set_oscillating: () => requireFeature(this.options?.oscillation, "oscillation"),
-            set_direction: (dir) => {
-                requireFeature(this.options?.direction, "direction");
-                requireOneOf(dir, FAN_DIRECTIONS, "fan directions");
-            },
-        };
-    }
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -191,22 +214,7 @@ export class TDFan extends OnOffEntityClass<FanServices, FanOptions> {
         }
     }
 
-    handle_command(payload: any, key?: string) {
-        if (key == "command") {
-            return this.invokeOnOff(payload);
-        } else if (key == "percentage_command") {
-            const pct = parseNumberPayload(payload);
-            if (pct == null) return;
-            return this.invoke("set_percentage", [pct]);
-        } else if (key == "preset_mode_command") {
-            return this.invoke("set_preset_mode", [payload]);
-        } else if (key == "oscillation_command") {
-            if (!Object.hasOwn(OSCILLATION, payload)) return;
-            return this.invoke("set_oscillating", [OSCILLATION[payload as keyof typeof OSCILLATION]]);
-        } else if (key == "direction_command") {
-            return this.invoke("set_direction", [payload]);
-        }
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

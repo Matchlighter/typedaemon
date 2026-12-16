@@ -71,17 +71,6 @@ export class TDAlarmControlPanel extends EntityClass<AlarmState, AlarmServices, 
 
     static { this._defaultAutocleaner(); }
 
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        Object.assign(dd, {
-            command_template: '{"action":"{{ action }}","code":{{ code | tojson }}}',
-            ...discoveryPassOptions(this.options, [
-                "supported_features", "code", "code_arm_required", "code_disarm_required", "code_trigger_required",
-            ]),
-        });
-        return dd;
-    }
-
     protected optimistic_updates(): OptimisticUpdates<AlarmServices> {
         const results = {} as OptimisticUpdates<AlarmServices>;
         for (const service of Object.keys(RESULT_STATES) as (keyof AlarmServices)[]) {
@@ -114,6 +103,32 @@ export class TDAlarmControlPanel extends EntityClass<AlarmState, AlarmServices, 
         };
     }
 
+    // #region MQTT encoding
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        Object.assign(dd, {
+            command_template: '{"action":"{{ action }}","code":{{ code | tojson }}}',
+            ...discoveryPassOptions(this.options, [
+                "supported_features", "code", "code_arm_required", "code_disarm_required", "code_trigger_required",
+            ]),
+        });
+        return dd;
+    }
+
+    handle_command(payload: any) {
+        // `{"action","code"}` JSON (see command_template), or a bare action; malformed JSON is ignored
+        const p = parseJsonOrRaw(payload);
+        const act = typeof p == "object" ? p.action : p;
+        const code: string | undefined = (typeof p == "object" && p.code) || undefined;
+        if (typeof act != "string" || !Object.hasOwn(ACTIONS, act)) return;
+        return this.invoke(ACTIONS[act as keyof typeof ACTIONS], [code]);
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         const code = this.options?.code;
         return {
@@ -140,14 +155,7 @@ export class TDAlarmControlPanel extends EntityClass<AlarmState, AlarmServices, 
         };
     }
 
-    handle_command(payload: any) {
-        // `{"action","code"}` JSON (see command_template), or a bare action; malformed JSON is ignored
-        const p = parseJsonOrRaw(payload);
-        const act = typeof p == "object" ? p.action : p;
-        const code: string | undefined = (typeof p == "object" && p.code) || undefined;
-        if (typeof act != "string" || !Object.hasOwn(ACTIONS, act)) return;
-        return this.invoke(ACTIONS[act as keyof typeof ACTIONS], [code]);
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

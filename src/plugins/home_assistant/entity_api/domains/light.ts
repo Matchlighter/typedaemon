@@ -152,56 +152,6 @@ export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
     @observable accessor color_temp: number | undefined;
     @observable accessor effect: string | undefined;
 
-    protected getStateFields() {
-        const f: Record<string, any> = {};
-        if (this.brightness !== undefined) f.brightness = Math.min(Math.max(this.brightness, 0), this.options.brightness_scale ?? 255);
-        if (this.color_mode !== undefined) f.color_mode = this.color_mode;
-        if (this.color !== undefined) f.color = this.color;
-        if (this.color_temp !== undefined) f.color_temp = this.color_temp;
-        if (this.effect !== undefined) f.effect = this.effect;
-        return f;
-    }
-
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        // The json schema reads state from the root of the state payload; it has no value_template
-        omitDiscoveryKeys(dd, "value_template");
-        Object.assign(dd, {
-            schema: "json",
-            ...discoveryPassOptions(this.options, [
-                "brightness",
-                "brightness_scale",
-                "effect",
-                "effect_list",
-                "flash_time_long",
-                "flash_time_short",
-                "max_mireds",
-                "min_mireds",
-                "color_temp_kelvin",
-                "max_kelvin",
-                "min_kelvin",
-                "color_mode",
-                "supported_color_modes",
-                "white_scale",
-            ]),
-        })
-        return dd;
-    }
-
-    handle_command(payload: any) {
-        // JSON `{"state", ...params}` or plain ON/OFF; malformed JSON is ignored
-        const p = parseJsonOrRaw(payload);
-        if (p == null) return;
-        const obj: Record<string, any> = typeof p == "object" ? p : {};
-        const on = parseOnOff(typeof p == "object" ? p.state : p);
-        if (on === true) {
-            return this.invoke("turn_on", [this.parseTurnOnParams(obj)]);
-        } else if (on === false) {
-            const transition = parseNumberPayload(obj.transition);
-            return this.invoke("turn_off", [transition != null ? { transition } : {}]);
-        }
-    }
-
     /** Pick the recognised, valid turn-on params out of a command; invalid ones are dropped */
     private parseTurnOnParams(obj: Record<string, any>): LightTurnOnParams {
         const params: LightTurnOnParams = {};
@@ -315,6 +265,90 @@ export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
         return Math.min(255, Math.max(1, pyRound(clamped * 255 / this.brightness_scale)));
     }
 
+    /** HA's turn-on data -> `on_turn_on`'s params, scaled as HA's MQTT light does */
+    private decodeTurnOn(data: Record<string, any>): LightTurnOnParams {
+        const params: LightTurnOnParams = {};
+        let brightness: number | undefined = data.brightness;
+
+        // The last matching color wins, as in HA's MQTT light
+        for (const [haKey, mode, keys] of COLOR_DATA) {
+            if (data[haKey] == null) continue;
+            // Without brightness support HA's MQTT light bakes brightness into the color instead
+            const scale = this.options?.brightness ? 255 : (brightness ?? 255);
+            if (!this.options?.brightness && ["rgb", "rgbw", "rgbww"].includes(mode)) brightness = undefined;
+            const values = (data[haKey] as number[]).map(v => mode.startsWith("rgb") ? pyRound(v / 255 * scale) : v);
+            params.color = Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+        }
+        if (brightness != null && this.brightness_supported) params.brightness = this.fromHaBrightness(brightness);
+        if (data.color_temp_kelvin != null) {
+            params.color_temp = this.options?.color_temp_kelvin ? data.color_temp_kelvin : mired(data.color_temp_kelvin);
+        }
+        if (data.effect != null) params.effect = data.effect;
+        if (data.transition != null) params.transition = data.transition;
+        if (data.flash == "short" || data.flash == "long") params.flash = data.flash;
+        if (data.white != null) {
+            const scale = this.white_scale;
+            params.white = Math.max(Math.min(pyRound(data.white / 255 * scale), scale), 1);
+        }
+        return params;
+    }
+
+    // #region MQTT encoding
+
+    protected getStateFields() {
+        const f: Record<string, any> = {};
+        if (this.brightness !== undefined) f.brightness = Math.min(Math.max(this.brightness, 0), this.options.brightness_scale ?? 255);
+        if (this.color_mode !== undefined) f.color_mode = this.color_mode;
+        if (this.color !== undefined) f.color = this.color;
+        if (this.color_temp !== undefined) f.color_temp = this.color_temp;
+        if (this.effect !== undefined) f.effect = this.effect;
+        return f;
+    }
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        // The json schema reads state from the root of the state payload; it has no value_template
+        omitDiscoveryKeys(dd, "value_template");
+        Object.assign(dd, {
+            schema: "json",
+            ...discoveryPassOptions(this.options, [
+                "brightness",
+                "brightness_scale",
+                "effect",
+                "effect_list",
+                "flash_time_long",
+                "flash_time_short",
+                "max_mireds",
+                "min_mireds",
+                "color_temp_kelvin",
+                "max_kelvin",
+                "min_kelvin",
+                "color_mode",
+                "supported_color_modes",
+                "white_scale",
+            ]),
+        })
+        return dd;
+    }
+
+    handle_command(payload: any) {
+        // JSON `{"state", ...params}` or plain ON/OFF; malformed JSON is ignored
+        const p = parseJsonOrRaw(payload);
+        if (p == null) return;
+        const obj: Record<string, any> = typeof p == "object" ? p : {};
+        const on = parseOnOff(typeof p == "object" ? p.state : p);
+        if (on === true) {
+            return this.invoke("turn_on", [this.parseTurnOnParams(obj)]);
+        } else if (on === false) {
+            const transition = parseNumberPayload(obj.transition);
+            return this.invoke("turn_off", [transition != null ? { transition } : {}]);
+        }
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         const o = this.options;
         const modes = this.color_modes;
@@ -360,33 +394,7 @@ export class TDLight extends BooleanEntityClass<LightServices, LightOptions> {
         };
     }
 
-    /** HA's turn-on data -> `on_turn_on`'s params, scaled as HA's MQTT light does */
-    private decodeTurnOn(data: Record<string, any>): LightTurnOnParams {
-        const params: LightTurnOnParams = {};
-        let brightness: number | undefined = data.brightness;
-
-        // The last matching color wins, as in HA's MQTT light
-        for (const [haKey, mode, keys] of COLOR_DATA) {
-            if (data[haKey] == null) continue;
-            // Without brightness support HA's MQTT light bakes brightness into the color instead
-            const scale = this.options?.brightness ? 255 : (brightness ?? 255);
-            if (!this.options?.brightness && ["rgb", "rgbw", "rgbww"].includes(mode)) brightness = undefined;
-            const values = (data[haKey] as number[]).map(v => mode.startsWith("rgb") ? pyRound(v / 255 * scale) : v);
-            params.color = Object.fromEntries(keys.map((k, i) => [k, values[i]]));
-        }
-        if (brightness != null && this.brightness_supported) params.brightness = this.fromHaBrightness(brightness);
-        if (data.color_temp_kelvin != null) {
-            params.color_temp = this.options?.color_temp_kelvin ? data.color_temp_kelvin : mired(data.color_temp_kelvin);
-        }
-        if (data.effect != null) params.effect = data.effect;
-        if (data.transition != null) params.transition = data.transition;
-        if (data.flash == "short" || data.flash == "long") params.flash = data.flash;
-        if (data.white != null) {
-            const scale = this.white_scale;
-            params.white = Math.max(Math.min(pyRound(data.white / 255 * scale), scale), 1);
-        }
-        return params;
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

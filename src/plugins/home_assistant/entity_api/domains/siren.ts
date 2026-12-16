@@ -35,19 +35,6 @@ export class TDSiren extends BooleanEntityClass<SirenServices, SirenOptions> {
 
     static { this._defaultAutocleaner(); }
 
-    protected discovery_data() {
-        const dd = super.discovery_data();
-        useStateValueTemplate(dd);
-        Object.assign(dd, {
-            ...discoveryPassOptions(this.options, [
-                "available_tones",
-                "support_duration",
-                "support_volume_set",
-            ]),
-        })
-        return dd;
-    }
-
     protected optimistic_updates(): OptimisticUpdates<SirenServices> {
         return {
             turn_on: (params) => this.setState(true, { ...params }),
@@ -74,6 +61,37 @@ export class TDSiren extends BooleanEntityClass<SirenServices, SirenOptions> {
         };
     }
 
+    // #region MQTT encoding
+
+    protected discovery_data() {
+        const dd = super.discovery_data();
+        useStateValueTemplate(dd);
+        Object.assign(dd, {
+            ...discoveryPassOptions(this.options, [
+                "available_tones",
+                "support_duration",
+                "support_volume_set",
+            ]),
+        })
+        return dd;
+    }
+
+    handle_command(payload: any) {
+        // JSON `{"state", ...params}` or plain ON/OFF; malformed JSON is ignored
+        const p = parseJsonOrRaw(payload);
+        const params: Record<string, any> = typeof p == "object" ? p : {};
+        const on = parseOnOff(typeof p == "object" ? p.state : p);
+        if (on === true) {
+            return this.invoke("turn_on", [pickTurnOnParams(params)]);
+        } else if (on === false) {
+            return this.invoke("turn_off", []);
+        }
+    }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
     protected ha_properties() {
         const o = this.options;
         const features = ["turn_on", "turn_off"];
@@ -95,17 +113,7 @@ export class TDSiren extends BooleanEntityClass<SirenServices, SirenOptions> {
         };
     }
 
-    handle_command(payload: any) {
-        // JSON `{"state", ...params}` or plain ON/OFF; malformed JSON is ignored
-        const p = parseJsonOrRaw(payload);
-        const params: Record<string, any> = typeof p == "object" ? p : {};
-        const on = parseOnOff(typeof p == "object" ? p.state : p);
-        if (on === true) {
-            return this.invoke("turn_on", [pickTurnOnParams(params)]);
-        } else if (on === false) {
-            return this.invoke("turn_off", []);
-        }
-    }
+    // #endregion
 }
 
 function pickTurnOnParams(data: Record<string, any>): SirenTurnOnParams {

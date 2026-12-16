@@ -51,6 +51,25 @@ export class TDHumidifier extends OnOffEntityClass<HumidifierServices, Humidifie
 
     private get has_modes() { return !!this.options?.modes?.length }
 
+    protected optimistic_updates(): OptimisticUpdates<HumidifierServices> {
+        return {
+            ...super.optimistic_updates(),
+            set_target_humidity: (h) => { this.target_humidity = h },
+            set_mode: (m) => { this.mode = m },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<HumidifierServices> {
+        return {
+            ...super.service_validators(),
+            set_target_humidity: (h) => requireInRange(h, "humidity",
+                this.options?.min_humidity ?? DEFAULT_MIN_HUMIDITY, this.options?.max_humidity ?? DEFAULT_MAX_HUMIDITY),
+            set_mode: (m) => requireOneOf(m, this.options?.modes, "modes"),
+        };
+    }
+
+    // #region MQTT encoding
+
     protected command_keys(): string[] {
         const keys = [...super.command_keys(), "target_humidity_command"];
         if (this.has_modes) keys.push("mode_command");
@@ -83,22 +102,21 @@ export class TDHumidifier extends OnOffEntityClass<HumidifierServices, Humidifie
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<HumidifierServices> {
-        return {
-            ...super.optimistic_updates(),
-            set_target_humidity: (h) => { this.target_humidity = h },
-            set_mode: (m) => { this.mode = m },
-        };
+    handle_command(payload: any, key?: string) {
+        if (key == "command") {
+            return this.invokeOnOff(payload);
+        } else if (key == "target_humidity_command") {
+            const h = parseNumberPayload(payload);
+            if (h == null) return;
+            return this.invoke("set_target_humidity", [h]);
+        } else if (key == "mode_command") {
+            return this.invoke("set_mode", [payload]);
+        }
     }
 
-    protected service_validators(): ServiceValidators<HumidifierServices> {
-        return {
-            ...super.service_validators(),
-            set_target_humidity: (h) => requireInRange(h, "humidity",
-                this.options?.min_humidity ?? DEFAULT_MIN_HUMIDITY, this.options?.max_humidity ?? DEFAULT_MAX_HUMIDITY),
-            set_mode: (m) => requireOneOf(m, this.options?.modes, "modes"),
-        };
-    }
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -123,17 +141,7 @@ export class TDHumidifier extends OnOffEntityClass<HumidifierServices, Humidifie
         };
     }
 
-    handle_command(payload: any, key?: string) {
-        if (key == "command") {
-            return this.invokeOnOff(payload);
-        } else if (key == "target_humidity_command") {
-            const h = parseNumberPayload(payload);
-            if (h == null) return;
-            return this.invoke("set_target_humidity", [h]);
-        } else if (key == "mode_command") {
-            return this.invoke("set_mode", [payload]);
-        }
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

@@ -48,6 +48,25 @@ export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterSe
     @observable accessor target_temperature: number | undefined;
     @observable accessor current_temperature: number | undefined;
 
+    protected optimistic_updates(): OptimisticUpdates<WaterHeaterServices> {
+        // turn_on/turn_off: never optimistic, HA has no power state
+        return {
+            ...super.optimistic_updates(),
+            set_mode: (mode) => { this.state = mode },
+            set_target_temperature: (t) => { this.target_temperature = t },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<WaterHeaterServices> {
+        return {
+            ...super.service_validators(),
+            set_mode: (mode) => requireOneOf(mode, this.options?.modes ?? DEFAULT_MODES, "modes"),
+            set_target_temperature: (t) => requireInRange(t, "temperature", this.options?.min_temp, this.options?.max_temp),
+        };
+    }
+
+    // #region MQTT encoding
+
     // No primary `command_topic` in HA's water_heater schema
     protected command_keys(): string[] {
         return ["power_command", "mode_command", "temperature_command"];
@@ -73,22 +92,23 @@ export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterSe
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<WaterHeaterServices> {
-        // turn_on/turn_off: never optimistic, HA has no power state
-        return {
-            ...super.optimistic_updates(),
-            set_mode: (mode) => { this.state = mode },
-            set_target_temperature: (t) => { this.target_temperature = t },
-        };
+    handle_command(payload: any, key?: string) {
+        if (key == "power_command") {
+            const on = parseOnOff(payload, this.options?.payload_on, this.options?.payload_off);
+            if (on == null) return;
+            return this.invoke(on ? "turn_on" : "turn_off", []);
+        } else if (key == "mode_command") {
+            return this.invoke("set_mode", [payload]);
+        } else if (key == "temperature_command") {
+            const t = parseNumberPayload(payload);
+            if (t == null) return;
+            return this.invoke("set_target_temperature", [t]);
+        }
     }
 
-    protected service_validators(): ServiceValidators<WaterHeaterServices> {
-        return {
-            ...super.service_validators(),
-            set_mode: (mode) => requireOneOf(mode, this.options?.modes ?? DEFAULT_MODES, "modes"),
-            set_target_temperature: (t) => requireInRange(t, "temperature", this.options?.min_temp, this.options?.max_temp),
-        };
-    }
+    // #endregion
+
+    // #region Websocket (integration) encoding
 
     protected ha_properties() {
         const o = this.options;
@@ -126,19 +146,7 @@ export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterSe
         await this.invoke("set_target_temperature", [temperature]);
     }
 
-    handle_command(payload: any, key?: string) {
-        if (key == "power_command") {
-            const on = parseOnOff(payload, this.options?.payload_on, this.options?.payload_off);
-            if (on == null) return;
-            return this.invoke(on ? "turn_on" : "turn_off", []);
-        } else if (key == "mode_command") {
-            return this.invoke("set_mode", [payload]);
-        } else if (key == "temperature_command") {
-            const t = parseNumberPayload(payload);
-            if (t == null) return;
-            return this.invoke("set_target_temperature", [t]);
-        }
-    }
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */
