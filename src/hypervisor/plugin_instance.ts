@@ -16,6 +16,10 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
     private _hostedPackage?: string;
     get hostedPackage() { return this._hostedPackage }
 
+    /** The npm package whose failed load left this plugin dead, if any: a (re)install of it retries the start */
+    private _failedPackage?: string;
+    get failedPackage() { return this._failedPackage }
+
     protected loggerOptions(): InstanceLogConfig {
         const lopts = this.options.logging;
         const file = lopts.file && path.resolve(this.hypervisor.working_directory, lopts.file);
@@ -46,7 +50,10 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
             resolution = await this.hypervisor.pluginResolver.resolve(this.options, this.id);
         } catch (ex) {
             // Watch what a failed load got to, so fixing the file restarts the plugin
-            if (ex instanceof PluginLoadError) this.watchSourceFiles(ex.files);
+            if (ex instanceof PluginLoadError) {
+                this._failedPackage = ex.package;
+                this.watchSourceFiles(ex.files);
+            }
             throw ex;
         }
         this.watchSourceFiles(resolution.files);

@@ -69,14 +69,29 @@ export function packagePluginSource(baseDirectory: () => string): PluginSource {
             const dir = installedDir(type);
             if (!dir || !fs.existsSync(path.join(dir, "package.json"))) return undefined;
 
+            // What a fix touches: the manifest (reinstalls rewrite it) and the entry file
+            const watched = [path.join(dir, "package.json")];
+            const fail = (message: string, cause?: unknown) => {
+                // Failed loads leave their half-loaded files in Node's cache; drop them so a fix loads afresh
+                releasePluginPackage(baseDirectory(), type);
+                return new PluginLoadError(message, watched, { cause, package: type });
+            };
+
             let exports: any;
             try {
                 // From the config dir, so the package's own `exports`/`main` pick the entry
-                exports = createHostRequire(path.join(baseDirectory(), "package.json"))(type);
+                const hostRequire = createHostRequire(path.join(baseDirectory(), "package.json"));
+                try { watched.push(hostRequire.resolve(type)) } catch { /* the load below reports it */ }
+                exports = hostRequire(type);
             } catch (ex) {
-                throw new PluginLoadError(`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, [], { cause: ex });
+                throw fail(`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, ex);
             }
-            const definition = pluginDefinitionFromModule(exports, type);
+            let definition: PluginDefinition;
+            try {
+                definition = pluginDefinitionFromModule(exports, type);
+            } catch (ex) {
+                throw ex instanceof PluginLoadError ? fail(ex.message, ex.cause) : ex;
+            }
             const warning = peerWarning(type, JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")));
             return { definition, hostedPackage: type, ...(warning ? { warnings: [warning] } : {}) };
         },

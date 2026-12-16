@@ -113,6 +113,23 @@ describe('plugin types from config `dependencies`', () => {
         expect(install).toHaveBeenCalledTimes(2);
     });
 
+    it('a plugin whose package failed to load starts once an install fixes it', async () => {
+        /** Version 1.0.0 installs broken; later ones are fine */
+        install.mockImplementation(async (wd, deps) => {
+            for (const [name, version] of Object.entries(deps ?? {})) {
+                fakeInstall(wd, name);
+                if (version == '1.0.0') fs.writeFileSync(path.join(wd, 'node_modules', name, 'index.js'), `throw new Error("broken")`);
+            }
+        });
+        writeConfig({ dependencies: { 'td-plugin-e': '1.0.0' }, plugins: { e: { type: 'td-plugin-e' } } });
+        await t.hv.start();
+        expect(t.hv.getPlugin('e')!.state).toBe('dead');
+
+        writeConfig({ dependencies: { 'td-plugin-e': '1.0.1' }, plugins: { e: { type: 'td-plugin-e' } } });
+        await t.hv.reloadConfig();
+        await vi.waitFor(() => expect(t.hv.getPlugin('e')?.state).toBe('started'));
+    });
+
     it('a type that is neither built in nor installed says so', async () => {
         writeConfig({ plugins: { c: { type: 'td-plugin-c' } } });
         const log = vi.spyOn((t.hv as any).pluginInstances, 'logMessage');

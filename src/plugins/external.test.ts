@@ -139,6 +139,21 @@ describe('packagePluginSource', () => {
         expect(err.message).toMatch(message);
     });
 
+    it('a failed load names the files a fix touches, and leaves nothing cached so the fix loads afresh', async () => {
+        const dir = tmpdir();
+        write(dir, pkg('td-plugin-bad', { 'index.js': `require("./lib"); module.exports = { load: () => class {} };`, 'lib.js': `exports.ok = 1;` }));
+        const src = packagePluginSource(() => dir);
+        write(dir, { 'node_modules/td-plugin-bad/lib.js': `throw new Error("v1")` });
+        const err = await Promise.resolve().then(() => src.resolve({ type: 'td-plugin-bad' })).catch(e => e);
+        expect(err).toBeInstanceOf(PluginLoadError);
+        expect(err.package).toBe('td-plugin-bad');
+        const root = fs.realpathSync(path.join(dir, 'node_modules/td-plugin-bad'));
+        expect(err.files.map((f: string) => fs.realpathSync(f))).toEqual([path.join(root, 'package.json'), path.join(root, 'index.js')]);
+
+        write(dir, { 'node_modules/td-plugin-bad/lib.js': `exports.ok = 2;` });
+        expect(await src.resolve({ type: 'td-plugin-bad' })).toBeDefined();
+    });
+
     it('warns when the package depends on its own copy of TypeDaemon instead of a peerDependency', async () => {
         const dir = tmpdir();
         const def = { 'index.js': `module.exports = { load: () => class {} };` };
