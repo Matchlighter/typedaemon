@@ -38,7 +38,8 @@ export interface OtherPluginConfig {
 
 /**
  * Maps plugin `type` names to their config and API types. Built-in and external plugin types alike are added by
- * augmentation (`declare module "typedaemon/plugin"`, or `"@td"`), eg.:
+ * augmentation of `typedaemon/plugin` (not `@td`: TypeScript merges only one module's augmentations of a re-exported
+ * interface, and plugin packages can't name `@td`), eg.:
  *
  * ```ts
  * declare module "typedaemon/plugin" {

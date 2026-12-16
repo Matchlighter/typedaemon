@@ -130,6 +130,8 @@ declare module "typedaemon/plugin" {
 }
 ```
 
+Always augment `typedaemon/plugin`, not `@td`, even though `@td` exports `PluginRegistry` too. A plugin package can't name `@td` (it only exists in the config directory's generated tsconfig), and TypeScript keeps only one of the forms when both are used, so a `@td` augmentation would hide the types of every plugin that augments `typedaemon/plugin`.
+
 ```ts
 plugins: {
     counter: { type: "counter", source: "./plugins/counter.ts", start: "ten" }, // type error
