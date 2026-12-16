@@ -2,10 +2,11 @@ import { action } from "mobx";
 
 import { handle_client_error } from "../../../base";
 import { plgmobx } from "../../../mobx";
+import type { LogLevel } from "../../../../hypervisor/logging";
 import { HA_DISCOVERY_PREFIX } from "../../../mqtt/constants";
 import type { MqttPlugin } from "../../../mqtt/plugin";
 import type { TDAbstractEntity, RawStatePayload } from "../general";
-import type { EntityBackend } from ".";
+import { type EntityBackend, warnIgnoredOptions } from ".";
 
 /** What the MQTT backend needs from the MQTT plugin, bound to one app */
 export interface MqttEntityTransport {
@@ -17,6 +18,7 @@ export interface MqttEntityTransport {
     readonly system_topic: string;
     /** App topic prefix */
     readonly application_topic: string;
+    log(level: LogLevel, ...args: any[]): void;
 }
 
 /**
@@ -28,9 +30,10 @@ export class MqttEntityBackend implements EntityBackend {
 
     constructor(readonly transport: MqttEntityTransport) { }
 
-    static forApplication(mqttPlugin: MqttPlugin, api: () => MqttPlugin["api"] | null, application: Parameters<MqttPlugin["getInstanceTopic"]>[0]) {
+    static forApplication(mqttPlugin: MqttPlugin, api: () => MqttPlugin["api"] | null, application: Parameters<MqttPlugin["getInstanceTopic"]>[0], log: MqttEntityTransport["log"]) {
         return new MqttEntityBackend({
             api,
+            log,
             connection: () => mqttPlugin.instanceConnection(application),
             get system_topic() { return mqttPlugin.td_system_topic },
             get application_topic() { return mqttPlugin.getInstanceTopic(application) },
@@ -75,6 +78,7 @@ export class MqttEntityBackend implements EntityBackend {
     async register(entity: TDAbstractEntity<any>) {
         const mqtt = this.transport.api();
         if (!mqtt) throw new Error("HA Plugin not associated with an MQTT Plugin");
+        warnIgnoredOptions(this.kind, entity, this.transport.log);
 
         // Dispatch MQTT Discovery message
         await this.reconfigure(entity);

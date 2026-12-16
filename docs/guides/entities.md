@@ -100,7 +100,7 @@ Commands from HA go to the entity's handlers. Most domains (switch, fan, climate
 
 `light`'s `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds, or Kelvin with the `color_temp_kelvin` option), `effect`, `transition`, `flash` and `white` on both backends. Unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Over MQTT the light uses HA's JSON schema; over the integration, TypeDaemon sets HA's light properties directly.
 
-A lock with a `code_format` passes the code the user entered to `on_lock`, `on_unlock` and `on_open`, on both backends. A scene's `on_pressed(transition?)` gets the activation's transition (in seconds) over the integration only, since HA's MQTT scene doesn't send it. An event's `fire(type, attributes?)` puts `attributes` on the event entity's state. An update's `on_install(options?)` gets HA's chosen `version` and `backup` over the integration, when the `specific_version` / `backup` options are set; over MQTT those options are ignored (HA's MQTT update can't carry them) and `options` is not passed.
+A lock with a `code_format` passes the code the user entered to `on_lock`, `on_unlock` and `on_open`, on both backends. A scene's `on_pressed(transition?)` gets the activation's transition (in seconds) over the integration only, since HA's MQTT scene doesn't send it. An event's `fire(type, attributes?)` puts `attributes` on the event entity's state. An update's `on_install(options?)` gets HA's chosen `version` and `backup` over the integration, when the `specific_version` / `backup` options are set; over MQTT those options are ignored with a warning (HA's MQTT update can't carry them) and `options` is not passed.
 
 ## Entity backends
 
@@ -119,6 +119,7 @@ plugins: {
 | Needs | `mqtt` plugin, HA's MQTT integration | The companion integration, installed and added in HA |
 | While TypeDaemon is disconnected | Availability is published over MQTT | Entities are unavailable |
 | MQTT-only options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`, ...) | Used | Ignored, with a warning in the log |
+| Integration-only options (an update's `specific_version` and `backup`) | Ignored, with a warning in the log | Used |
 
 The `optimistic` option is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `expire_after` (sensor) and `off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
 
@@ -143,8 +144,10 @@ With `entities: "integration"`, TypeDaemon and the companion integration must be
 
 Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). The two backends use different HA devices; your customizations of the old device (name, area, labels, disabled) are copied to the new one, unless it already has its own. Some limits:
 
-- TypeDaemon remembers which backend each entity was created on, auto-cleaned or not. An entity registered by hand without `auto_clean` is remembered only once the app has registered it with TypeDaemon 0.9 or later. Switching it before that can leave a duplicate (`_2`) entity behind.
-- If TypeDaemon can't remove an entity from the old backend after moving it (eg MQTT is unreachable), it retries for about half a minute, then again at the next app start. Until then, HA may pick up the old MQTT discovery again and show a duplicate, which goes away once the removal succeeds.
+- TypeDaemon remembers which backend each entity was created on, auto-cleaned or not. An entity you register by hand without `auto_clean` only moves once the app has registered it on TypeDaemon 0.9 or later. Switch before that and HA keeps the old entity and creates a duplicate (`_2`).
+- If TypeDaemon can't remove an entity from the old backend after moving it (eg MQTT is unreachable), it retries for about half a minute, then again at each app start until it works, even if you switch again in the meantime. Until then, HA may pick up the old MQTT discovery again and show a duplicate, which goes away once the removal succeeds.
+
+With `entities: "integration"`, HA lets only the TypeDaemon instance that registered an entity change or remove it. The instance proves this with an owner key, a file per HA plugin in `.typedaemon/instance_keys/`. Whoever holds that key can manage every entity the instance registered through that HA plugin, so keep it private and don't copy it to another TypeDaemon instance.
 
 ### Custom entities
 

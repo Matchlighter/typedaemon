@@ -1,7 +1,7 @@
 import { fakeStore, fakeWsStore } from "../../../../test/helpers/entity_api";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { EntityStore, SWITCH_ATTEMPTS } from "./store";
-import { autoCleanEntitiesKey, entityBackendsKey } from "./auto_cleaning";
+import { autoCleanEntitiesKey, autocleanEntities, entityBackendsKey, entityLeftoversKey } from "./auto_cleaning";
 import { flush } from "../../../../test/helpers/entity_api";
 import { TDStreamCamera } from "./domains/stream_camera";
 import { TDCamera } from "./domains/camera";
@@ -102,7 +102,9 @@ describe("EntityStore backend switch", () => {
             };
         }
         const recorded = () => storage.kv[entityBackendsKey(store.plugin)]?.[`ent1-${domain}`]?.cleaner_opts.backend;
-        return { store, mqtt, ws, log, storage, recorded };
+        /** Backends the entity's leftovers (not yet removed after a switch) are on */
+        const leftovers = () => Object.keys(storage.kv[entityLeftoversKey(store.plugin)]?.[`ent1-${domain}`] ?? {});
+        return { store, mqtt, ws, log, storage, recorded, leftovers };
     }
 
     const register = (store: EntityStore) => store.registerEntity(new TDSwitch(UUID, { name: "Pump" }));
@@ -193,33 +195,78 @@ describe("EntityStore backend switch", () => {
         afterEach(() => vi.useRealTimers());
 
         it("still registers, and retries removing it in the background until it works", async () => {
-            const { store, log, mqtt, recorded } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
+            const { store, log, mqtt, recorded, leftovers } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
             const backend = mqtt.store.backend;
             delete (store as any).backends.mqtt; // MQTT plugin gone for now
             await register(store);
             expect(log).toEqual(["typedaemon/entity/register"]);
             expect(store.tracked_entities.size).toBe(1);
-            expect(recorded()).toBe("mqtt"); // Not removed yet: kept for the next start
+            expect(recorded()).toBe("websocket");
+            expect(leftovers()).toEqual(["mqtt"]); // Not removed yet: kept for the next start
 
             await vi.advanceTimersByTimeAsync(1000);
             expect(log).toEqual(["typedaemon/entity/register"]);
             (store as any).backends.mqtt = backend; // Back
             await vi.advanceTimersByTimeAsync(2000);
             expect(log).toContain(`publish ${DISCOVERY} null`);
-            expect(recorded()).toBe("websocket");
+            expect(leftovers()).toEqual([]);
         });
 
-        it("gives up after a few attempts, keeping the old backend for the next start", async () => {
-            const { store, log, recorded } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
+        it("gives up after a few attempts, keeping the leftover for the next start", async () => {
+            const { store, log, leftovers } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
             delete (store as any).backends.mqtt;
             await register(store);
             await vi.advanceTimersByTimeAsync(10 * 60_000);
             expect(log).toEqual(["typedaemon/entity/register"]);
+            expect(leftovers()).toEqual(["mqtt"]);
+        });
+
+        /** Switch `ent1` from MQTT to the integration, failing to remove it from MQTT; then start the app again */
+        async function switchedAwayFromMqtt() {
+            const first = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
+            delete (first.store as any).backends.mqtt;
+            await register(first.store);
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+            return (option: string) => {
+                const next = switchingStore(option, undefined);
+                Object.assign(next.storage.kv, first.storage.kv);
+                return next;
+            };
+        }
+
+        it("removes the leftover at the next start", async () => {
+            const restart = await switchedAwayFromMqtt();
+            const { store, log, leftovers } = restart("integration");
+            await register(store);
+            await flush();
+            expect(log).toEqual(["typedaemon/entity/register", `publish ${DISCOVERY} null`, expect.anything(), expect.anything(), expect.anything()]);
+            expect(leftovers()).toEqual([]);
+        });
+
+        it("switching back before the leftover is removed moves it back, keeps it and removes the other copy", async () => {
+            const restart = await switchedAwayFromMqtt();
+            const { store, log, leftovers, recorded } = restart("mqtt");
+            await register(store);
+            await flush();
+            // Hands over from the integration (where the entity is), registers on MQTT, never clears its discovery
+            expect(log[0]).toBe("typedaemon/entity/release");
+            expect(log.findIndex(l => l.startsWith(`publish ${DISCOVERY} {`))).toBeGreaterThan(0);
+            expect(log).not.toContain(`publish ${DISCOVERY} null`);
+            expect(log.at(-1)).toBe("typedaemon/entity/remove");
             expect(recorded()).toBe("mqtt");
+            expect(leftovers()).toEqual([]);
+        });
+
+        it("autoclean removes the leftovers of entities the app no longer registers", async () => {
+            const restart = await switchedAwayFromMqtt();
+            const { store, log, leftovers } = restart("integration");
+            expect(await autocleanEntities(store)).toEqual([]);
+            expect(log).toContain(`publish ${DISCOVERY} null`);
+            expect(leftovers()).toEqual([]);
         });
 
         it("stops retrying once the entity unlinks", async () => {
-            const { store, recorded } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
+            const { store, log, leftovers } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
             const backend = (store as any).backends.mqtt;
             delete (store as any).backends.mqtt;
             const entity = new TDSwitch(UUID, { name: "Pump" });
@@ -227,7 +274,8 @@ describe("EntityStore backend switch", () => {
             await entity.unlink();
             (store as any).backends.mqtt = backend;
             await vi.advanceTimersByTimeAsync(10 * 60_000);
-            expect(recorded()).toBe("mqtt");
+            expect(log).not.toContain(`publish ${DISCOVERY} null`);
+            expect(leftovers()).toEqual(["mqtt"]);
         });
 
         it("retries handing the entity over before registering it", async () => {

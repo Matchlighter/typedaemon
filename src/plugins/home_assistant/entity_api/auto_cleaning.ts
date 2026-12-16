@@ -110,8 +110,70 @@ export const lastEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
 }
 
 /**
- * Remove from HA every autoclean entry the app does not track. An entry whose removal fails stays in the registry (retried
- * next time) and is returned; callers that must not proceed past a failure (orphan cleanup) check the result.
+ * Leftovers: the copies of an entity on backends the app switched it away from, until removed from there. By the entity's
+ * cuid, then backend (`EntityBackendKind`): autoclean-style entries that remove the copy.
+ */
+export const entityLeftoversKey = (plg: HomeAssistantPlugin) => {
+    return `${HA_PLUGIN_KEY_PREFIX}${plg[HyperWrapper].id}].entities.leftovers`;
+}
+
+type Leftovers = Record<string, AutoCleanEntry>;
+
+const leftoversIn = (store: EntityStore, cuid: string): Leftovers => {
+    return store.application.persistedStorage.getValue(entityLeftoversKey(store.plugin))?.[cuid] ?? {};
+}
+
+const setLeftovers = (store: EntityStore, cuid: string, leftovers: Leftovers) => {
+    const value = Object.keys(leftovers).length ? leftovers : undefined;
+    store.application.persistedStorage.objectSet(entityLeftoversKey(store.plugin), cuid, value, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+}
+
+/** Remember that the entity's copy on backend `kind` (removed by `entry`) is left to remove */
+export const addLeftover = (store: EntityStore, entity: TDEntity<any>, kind: string, entry: AutoCleanEntry) => {
+    const cuid = cleanerUUID(entity);
+    setLeftovers(store, cuid, { ...leftoversIn(store, cuid), [kind]: entry });
+}
+
+/** The copies left of the entity (cuid) on backends it was switched away from, each with the cleaner that removes it */
+export const leftoversOf = (store: EntityStore, cuid: string) => {
+    return Object.entries(leftoversIn(store, cuid)).flatMap(([kind, entry]) => {
+        const cleaner = getAutocleaner(entry.cleaner_key);
+        return cleaner ? [{ kind, entry, cleaner }] : [];
+    });
+}
+
+/** Forget the entity's (cuid) copy on backend `kind`: removed, or its live copy again */
+export const forgetLeftover = (store: EntityStore, cuid: string, kind: string) => {
+    const leftovers = { ...leftoversIn(store, cuid) };
+    if (!(kind in leftovers)) return;
+    delete leftovers[kind];
+    setLeftovers(store, cuid, leftovers);
+}
+
+/** Remove the leftovers of entities the app doesn't track (those of tracked ones are removed when they register) */
+const removeUntrackedLeftovers = async (store: EntityStore) => {
+    const failures: { uuid: string; error: Error }[] = [];
+    const tracked = new Set([...store.tracked_entities].map(cleanerUUID));
+    const all: Record<string, Leftovers> = store.application.persistedStorage.getValue(entityLeftoversKey(store.plugin)) ?? {};
+    for (const cuid of Object.keys(all)) {
+        if (tracked.has(cuid)) continue;
+        for (const { kind, entry, cleaner } of leftoversOf(store, cuid)) {
+            try {
+                logPluginClientMessage(store.plugin, "debug", `Removing '${entry.uuid}' from the ${kind} backend (left after switching backends)`);
+                await cleaner.destroy_entity(entry.cleaner_opts, store);
+                forgetLeftover(store, cuid, kind);
+            } catch (ex) {
+                logPluginClientMessage(store.plugin, "warn", `Failed to remove entity '${entry.uuid}' from the ${kind} backend:`, ex);
+                failures.push({ uuid: entry.uuid, error: ex });
+            }
+        }
+    }
+    return failures;
+}
+
+/**
+ * Remove from HA every autoclean entry the app does not track, and the leftovers (see `entityLeftoversKey`) of entities
+ * it does not track. An entry whose removal fails stays in the registry (retried next time) and is returned; callers that must not proceed past a failure (orphan cleanup) check the result.
  */
 export const autocleanEntities = async (store: EntityStore) => {
     const failures: { uuid: string; error: Error }[] = [];
@@ -148,6 +210,7 @@ export const autocleanEntities = async (store: EntityStore) => {
         }
     }
     application.persistedStorage.setValue(autocleanKey, keepEntriesByCUID, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+    failures.push(...await removeUntrackedLeftovers(store));
     return failures;
 }
 

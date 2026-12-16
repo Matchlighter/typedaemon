@@ -16,10 +16,11 @@ export const BASE = "td/apps/app1/entities/ent1";
 
 export type Published = { topic: string, payload: any, opts?: any };
 
-/** In-memory entity store with an MQTT backend recording publishes and subscriptions */
+/** In-memory entity store with an MQTT backend recording publishes, subscriptions and log messages */
 export function fakeStore() {
     const subscriptions: Record<string, (topic: string, payload: any) => void> = {};
     const published: Published[] = [];
+    const logs: { level: string, message: string }[] = [];
     const publish = (topic: string, payload: any, opts?: any) => { published.push({ topic, payload, opts }) };
     const backend = new MqttEntityBackend({
         system_topic: "td",
@@ -32,6 +33,7 @@ export function fakeStore() {
             },
         }) as any,
         connection: () => ({ publish }) as any,
+        log: (level, ...args) => { logs.push({ level, message: args.join(" ") }) },
     });
     const store = {
         application: fakeApplication(),
@@ -41,7 +43,7 @@ export function fakeStore() {
             return backend;
         },
     };
-    return { store, subscriptions, published };
+    return { store, subscriptions, published, logs };
 }
 
 /** Stand-in for the entity's `ApplicationInstance` */

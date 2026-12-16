@@ -10,7 +10,7 @@ import { plgmobx } from "../../../mobx";
 import type { HomeAssistantPlugin, SubCountingConnection } from "../../plugin";
 import { backoffDelay } from "../../../../util";
 import type { TDAbstractEntity } from "../general";
-import type { EntityBackend, EntityBackendKind } from ".";
+import { type EntityBackend, type EntityBackendKind, warnIgnoredOptions } from ".";
 
 /** What the websocket backend needs from the HA plugin */
 export interface WebsocketEntityTransport {
@@ -73,11 +73,8 @@ export function explainIntegrationError(err: any): any {
 }
 
 /** Delay before retrying a failed re-registration: doubles from 1 s up to a minute */
-export const reregisterDelay = (failures: number) => backoffDelay(failures, 60_000);
+export const reregisterDelay = (failures: number) => backoffDelay(failures);
 
-/** Options of the MQTT encoding that mean nothing over the websocket */
-const MQTT_ONLY_OPTIONS = ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"];
-const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key.endsWith("_template") || key.endsWith("_topic");
 
 /**
  * Creates entities through the TypeDaemon integration (`custom_components/typedaemon`) over HA's websocket.
@@ -138,7 +135,7 @@ export class WebsocketEntityBackend implements EntityBackend {
     }
 
     async register(entity: TDAbstractEntity<any>) {
-        this.warnMqttOnlyOptions(entity);
+        warnIgnoredOptions(this.kind, entity, this.transport.log);
 
         const app = entity["application"];
         const conn = this.transport.connection();
@@ -298,14 +295,6 @@ export class WebsocketEntityBackend implements EntityBackend {
     /** Switching to MQTT: move the registry entry to MQTT, whose discovery then takes it over (the integration adopts MQTT's by itself) */
     async handOver(entity: TDAbstractEntity<any>, to: EntityBackendKind) {
         if (to == "mqtt") await this.transport.request("typedaemon/entity/release", { ...this.ident(entity), to: "mqtt" });
-    }
-
-    private warnMqttOnlyOptions(entity: TDAbstractEntity<any>) {
-        const options = entity["options"] ?? {};
-        const ignored = Object.keys(options).filter(k => options[k] !== undefined && isMqttOnlyOption(k));
-        if (ignored.length) {
-            this.transport.log("warn", `Entity '${entity.uuid}' has MQTT-only options, ignored by the integration entity backend: ${ignored.join(", ")}`);
-        }
     }
 
     private logError(entity: TDAbstractEntity<any>, doing: string, err: any) {

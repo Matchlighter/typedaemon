@@ -5,7 +5,8 @@ import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
 import { retrying } from "../../../util";
-import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, autocleanEntities, lastEntryOf, recordEntityBackend } from "./auto_cleaning";
+import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, leftoversOf, recordEntityBackend } from "./auto_cleaning";
+import { entityCuid } from "./inspect";
 import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
 import { WebsocketEntityBackend } from "./backends/websocket";
@@ -66,7 +67,7 @@ export class EntityStore {
         switch (kind) {
             case "mqtt": {
                 if (!this.plugin.mqttPlugin()) throw new Error(`MQTT entities need an MQTT plugin ('${this.plugin.config.mqtt_plugin || "mqtt"}' not found)`);
-                const mqtt = MqttEntityBackend.forApplication(this.plugin.mqttPlugin(), () => this.plugin.mqttApi(), this.application);
+                const mqtt = MqttEntityBackend.forApplication(this.plugin.mqttPlugin(), () => this.plugin.mqttApi(), this.application, (level, ...args) => logPluginClientMessage(this.plugin, level, ...args));
                 mqtt.connection; // Force MQTT cleanup to run after store cleanup
                 return mqtt;
             }
@@ -102,19 +103,17 @@ export class EntityStore {
 
         await entity['_register_in_ha']();
 
-        if (switched_from) {
-            this.removePrevious(entity, switched_from);
-        } else {
-            recordEntityBackend(this, entity);
-        }
+        if (switched_from) addLeftover(this, entity, switched_from.kind, switched_from.entry);
+        recordEntityBackend(this, entity);
+        this.removeLeftovers(entity);
     }
 
     /**
      * The backend the entity was on before the app switched it to another one (`entities` option or its class), per the
      * backend registry (see `lastEntryOf`). Switching keeps the entity's HA identity (entity_id, customizations,
      * history): the old backend hands the HA registry entry over (or the new one takes it over when registering), and
-     * only then is the entity removed from the old backend, which would otherwise delete the entry (MQTT: clearing
-     * discovery).
+     * only then is the entity removed from the old backend (a leftover till then, see `removeLeftovers`), which would
+     * otherwise delete the entry (MQTT: clearing discovery).
      */
     private switchedFrom(entity: TDEntity<any>): BackendSwitch | undefined {
         const current: EntityBackend | undefined = entity['backend'];
@@ -142,23 +141,36 @@ export class EntityStore {
     }
 
     /**
-     * Remove the entity from its old backend, retrying in the background until the entity unlinks. The backend registry
-     * keeps the old backend until this succeeds, so a later start tries again: left behind, the old backend could
-     * recreate the entity in HA (MQTT: retained discovery, eg after HA's MQTT reconnects or restarts) as a duplicate.
+     * Remove the entity from the backends it was switched away from (its leftovers), retrying in the background until the
+     * entity unlinks. A leftover stays recorded until removed, so a later start tries again, whatever backend the entity
+     * is on by then: left behind, the old backend could recreate the entity in HA (MQTT: retained discovery, eg after HA's
+     * MQTT reconnects or restarts) as a duplicate. A leftover on the entity's current backend (switched back before it
+     * was removed) is its live copy again: forgotten, not removed.
      */
-    private removePrevious(entity: TDEntity<any>, from: BackendSwitch) {
+    private removeLeftovers(entity: TDEntity<any>) {
+        const current: EntityBackendKind | undefined = entity['backend']?.kind;
+        if (!current) return; // Not created through a backend (input helpers): never switched
+        const cuid = entityCuid(entity as any);
+        const leftovers = leftoversOf(this, cuid);
+        if (!leftovers.length) return;
         const unlinked = new AbortController();
         entity['_disposers'].append(() => unlinked.abort());
-        void retrying(() => from.cleaner.destroy_entity(from.entry.cleaner_opts, this), {
-            attempts: SWITCH_ATTEMPTS.remove,
-            signal: unlinked.signal,
-            onError: (ex, retryIn) => {
-                const then = retryIn !== undefined ? `retrying in ${retryIn / 1000} s` : "retrying when the app next starts";
-                logPluginClientMessage(this.plugin, "warn", `Couldn't remove entity '${entity.uuid}' from the ${from.kind} backend after switching backends (${then}):`, ex);
-            },
-        }).then(removed => {
-            if (removed) recordEntityBackend(this, entity);
-        });
+        for (const { kind, entry, cleaner } of leftovers) {
+            if (kind == current) {
+                forgetLeftover(this, cuid, kind);
+                continue;
+            }
+            void retrying(() => cleaner.destroy_entity(entry.cleaner_opts, this), {
+                attempts: SWITCH_ATTEMPTS.remove,
+                signal: unlinked.signal,
+                onError: (ex, retryIn) => {
+                    const then = retryIn !== undefined ? `retrying in ${retryIn / 1000} s` : "retrying when the app next starts";
+                    logPluginClientMessage(this.plugin, "warn", `Couldn't remove entity '${entity.uuid}' from the ${kind} backend after switching backends (${then}):`, ex);
+                },
+            }).then(removed => {
+                if (removed) forgetLeftover(this, cuid, kind);
+            });
+        }
     }
 
     protected _untrackEntity(entity: TDEntity<any>) {

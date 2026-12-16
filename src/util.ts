@@ -11,26 +11,24 @@ export const backoffDelay = (failures: number, max = 60_000) => Math.min(1000 * 
 export interface RetryOptions {
     /** Most calls, the first included */
     attempts: number;
-    /** Wait (ms) before the next call after `failures` failures in a row (default `backoffDelay`) */
-    delay?: (failures: number) => number;
     /** Sees each failure; `retryIn` is the wait before the next call, undefined after the last */
     onError?: (error: any, retryIn: number | undefined) => void;
     /** Stops retrying once aborted */
     signal?: AbortSignal;
 }
 
-/** Call `fn` until it resolves, at most `attempts` times. Resolves to whether it did; never rejects */
-export async function retrying(fn: () => Promise<unknown>, { attempts, delay = backoffDelay, onError, signal }: RetryOptions): Promise<boolean> {
+/** Call `fn` until it resolves, at most `attempts` times, waiting `backoffDelay` between calls. Resolves to whether it did; never rejects */
+export async function retrying(fn: () => Promise<unknown>, { attempts, onError, signal }: RetryOptions): Promise<boolean> {
     for (let failures = 1; !signal?.aborted; failures++) {
         try {
             await fn();
             return true;
         } catch (err) {
-            const retryIn = failures < attempts ? delay(failures) : undefined;
+            const retryIn = failures < attempts ? backoffDelay(failures) : undefined;
             onError?.(err, retryIn);
             if (retryIn === undefined) break;
             await new Promise<void>(resolve => {
-                const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve() };
+                const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
                 const timer = setTimeout(done, retryIn);
                 signal?.addEventListener("abort", done);
             });

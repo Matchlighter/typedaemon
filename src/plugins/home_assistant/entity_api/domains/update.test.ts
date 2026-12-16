@@ -79,6 +79,12 @@ describe("TDUpdate install options", () => {
         expect(calls).toEqual([["install", []]]);
     });
 
+    it("MQTT warns that it ignores them", async () => {
+        const { logs } = await discovered(new TDUpdate("uuid:ent1", { specific_version: true, backup: false }));
+        expect(logs).toEqual([{ level: "warn", message: expect.stringMatching(/'ent1' has integration-only options, ignored by the MQTT entity backend: specific_version, backup/) }]);
+        expect((await discovered(new TDUpdate("uuid:ent1"))).logs).toEqual([]);
+    });
+
     it("advertises the features over the websocket", async () => {
         const { subs } = await wsRegistered(new TDUpdate("ent1", { specific_version: true, backup: true }));
         expect(subs[0].msg.ha_properties.supported_features).toEqual(["progress", "install", "specific_version", "backup"]);

@@ -121,6 +121,9 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     /** Backend the class needs, if it only has that backend's encoding. The entity registers on it whatever the `entities` option says */
     static backend?: EntityBackendKind;
 
+    /** Options of the class only the websocket backend carries: setting them on an MQTT entity logs a warning */
+    static websocket_only_options?: readonly string[];
+
     /** Set on entities rebuilt by autoclean and on registration: the backend that created the entity, which may not be the store's default */
     private _backend?: EntityBackend;
 

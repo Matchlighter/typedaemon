@@ -61,6 +61,8 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
     /** The HA domain */
     static domain = "update";
 
+    static websocket_only_options = ["specific_version", "backup"] as const;
+
     static { this._defaultAutocleaner(); }
 
     /** Set installed version and all other info at once */
@@ -114,6 +116,7 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
 
     protected ha_properties() {
         const o = this.options;
+        const installable = o?.installable !== false;
         const attrs = this.state_attrs ?? {};
         // Info from the app wins over the options, which only provide the initial values
         const info = (k: "title" | "release_summary" | "release_url" | "entity_picture") => attrs[k] ?? o?.[k] ?? null;
@@ -131,9 +134,9 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
             in_progress: attrs.in_progress ?? attrs.update_percentage != null,
             supported_features: [
                 "progress",
-                ...(o?.installable === false ? [] : ["install"]),
-                ...(o?.specific_version && o?.installable !== false ? ["specific_version"] : []),
-                ...(o?.backup && o?.installable !== false ? ["backup"] : []),
+                ...(installable ? ["install"] : []),
+                ...(installable && o?.specific_version ? ["specific_version"] : []),
+                ...(installable && o?.backup ? ["backup"] : []),
             ],
         };
     }
