@@ -3,7 +3,7 @@ import type { TDAbstractEntity } from "../general";
 /** Name of an entity transport. Persisted in autoclean entries; entries without one predate backends and are `"mqtt"` */
 export type EntityBackendKind = "mqtt" | "websocket";
 
-/** Backend assumed for autoclean entries persisted before entries recorded one */
+/** Backend assumed for autoclean entries persisted before entries recorded one (unless the class has a fixed backend) */
 export const LEGACY_ENTITY_BACKEND: EntityBackendKind = "mqtt";
 
 /**
@@ -33,6 +33,13 @@ export interface EntityBackend {
      * so it may only rely on the entity's identity (uuid, domain) and encoding, not on live state or a registration.
      */
     destroy(entity: TDAbstractEntity<any>): Promise<void>;
+
+    /**
+     * The app switched the entity from this backend to `to`: before it registers there, hand its HA registry entry
+     * (entity_id, user customizations) over to `to`'s HA platform, unless that platform takes it over by itself. The
+     * entity is then removed from this backend (autoclean entry) once registered on `to`.
+     */
+    handOver?(entity: TDAbstractEntity<any>, to: EntityBackendKind): Promise<void>;
 }
 
 /** Values of the HA plugin's `entities` option */

@@ -6,7 +6,7 @@ import { handle_client_error } from "../../../base";
 import { plgmobx } from "../../../mobx";
 import type { HomeAssistantPlugin, SubCountingConnection } from "../../plugin";
 import type { TDAbstractEntity } from "../general";
-import type { EntityBackend } from ".";
+import type { EntityBackend, EntityBackendKind } from ".";
 
 /** What the websocket backend needs from the HA plugin */
 export interface WebsocketEntityTransport {
@@ -48,6 +48,8 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  * - `typedaemon/entity/fire` fires a device trigger (domain `device_automation`, which is no entity: HA lists it on the
  *   device and runs the automations attached to it).
  * - `typedaemon/entity/remove` deletes the entity and its registry entry.
+ * - `typedaemon/entity/release` moves the entity's registry entry to MQTT (switching the entity to the MQTT backend).
+ *   Registering an entity whose MQTT entity is in HA's registry moves that entry to the integration.
  *
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config.
  */
@@ -185,6 +187,11 @@ export class WebsocketEntityBackend implements EntityBackend {
     /** Remove the entity and its registry entry from HA. Works for entities not registered since HA (or TD) started */
     async destroy(entity: TDAbstractEntity<any>) {
         await this.transport.request("typedaemon/entity/remove", this.ident(entity));
+    }
+
+    /** Switching to MQTT: move the registry entry to MQTT, whose discovery then takes it over (the integration adopts MQTT's by itself) */
+    async handOver(entity: TDAbstractEntity<any>, to: EntityBackendKind) {
+        if (to == "mqtt") await this.transport.request("typedaemon/entity/release", { ...this.ident(entity), to: "mqtt" });
     }
 
     private warnMqttOnlyOptions(entity: TDAbstractEntity<any>) {

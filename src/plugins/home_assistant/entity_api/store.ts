@@ -4,10 +4,13 @@ import { ApplicationInstance } from "../../../hypervisor/application_instance";
 import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
-import { HAEntititesDestroyer, autocleanEntities } from "./auto_cleaning";
+import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, autocleanEntities, autocleanEntryOf } from "./auto_cleaning";
 import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
 import { WebsocketEntityBackend } from "./backends/websocket";
+
+/** An entity's previous backend (see `EntityStore.switchedFrom`), with the autoclean entry that removes it from there */
+type BackendSwitch = { kind: EntityBackendKind, entry: AutoCleanEntry, cleaner: Autocleaner };
 
 export class EntityStore {
     /** The app's store for `plugin`, created on first use */
@@ -87,7 +90,41 @@ export class EntityStore {
         this.tracked_entities.add(entity);
         this.plugin.entityEvents.emit('change', this.application);
 
+        const switched_from = this.switchedFrom(entity);
+        if (switched_from) await this.handOver(entity, switched_from);
+
         await entity['_register_in_ha']();
+
+        if (switched_from) await this.removePrevious(entity, switched_from);
+    }
+
+    /**
+     * The backend the entity was on before the app switched it to another one (`entities` option or its class), if it
+     * had an autoclean entry. Switching keeps the entity's HA identity (entity_id, customizations, history): the old
+     * backend hands the HA registry entry over (or the new one takes it over when registering), and only then is the
+     * entity removed from the old backend, which would otherwise delete the entry (MQTT: clearing discovery).
+     */
+    private switchedFrom(entity: TDEntity<any>): BackendSwitch | undefined {
+        const current: EntityBackend | undefined = entity['backend'];
+        const previous = current && autocleanEntryOf(this, entity);
+        const kind = previous?.cleaner.backend_of?.(previous.entry.cleaner_opts) as EntityBackendKind | undefined;
+        return kind && kind != current.kind ? { kind, ...previous } : undefined;
+    }
+
+    private async handOver(entity: TDEntity<any>, from: BackendSwitch) {
+        try {
+            await this.backendFor(from.kind).handOver?.(entity as any, entity['backend'].kind);
+        } catch (ex) {
+            logPluginClientMessage(this.plugin, "warn", `Couldn't hand entity '${entity.uuid}' over from the ${from.kind} backend; HA will create it anew:`, ex);
+        }
+    }
+
+    private async removePrevious(entity: TDEntity<any>, from: BackendSwitch) {
+        try {
+            await from.cleaner.destroy_entity(from.entry.cleaner_opts, this);
+        } catch (ex) {
+            logPluginClientMessage(this.plugin, "warn", `Couldn't remove entity '${entity.uuid}' from the ${from.kind} backend after switching backends:`, ex);
+        }
     }
 
     protected _untrackEntity(entity: TDEntity<any>) {

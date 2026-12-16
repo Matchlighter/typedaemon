@@ -56,6 +56,8 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /** @internal */
     static _defaultAutocleaner() {
+        // Entries persisted before entries recorded a backend: classes with a fixed backend (stream camera) already had it
+        const backend_of = (state): EntityBackendKind => state.backend ?? (this as typeof TDAbstractEntity).backend ?? LEGACY_ENTITY_BACKEND;
         setAutocleaner(this, {
             key: `td_abstract_entity-${(this as any).entity_kind || (this as any).domain}`,
             make_entry: (entity) => {
@@ -66,10 +68,11 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
                 // @ts-ignore
                 const tempEntity = new this(state.id, { domain: state.domain });
                 tempEntity._bound_store = store;
-                tempEntity._backend = store.backendFor(state.backend ?? LEGACY_ENTITY_BACKEND);
+                tempEntity._backend = store.backendFor(backend_of(state));
                 if (state.command_keys) tempEntity.command_keys = () => state.command_keys;
                 return await tempEntity._destroy();
             },
+            backend_of,
         })
     }
 

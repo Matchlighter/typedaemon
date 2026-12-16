@@ -31,6 +31,8 @@ export interface Autocleaner<T extends TDEntity<any> = TDEntity<any>, P = any> {
     key: string;
     make_entry: (entity: T) => P;
     destroy_entity: (data: P, store: EntityStore) => Promise<void>;
+    /** Backend (`EntityBackendKind`) the entry's entity was created on, for entities created through one */
+    backend_of?: (data: P) => string | undefined;
 }
 
 export const setAutocleaner = <T extends TDEntity<any>>(cls: AbstractConstructor<T>, cleaner: Autocleaner<T>) => {
@@ -66,6 +68,13 @@ export const trackAutocleanEntity = (store: EntityStore, entity: TDEntity<any>) 
         cleaner_key: cleaner.key,
     }
     application.persistedStorage.objectSet(autocleanKey, cleanerUUID(entity), entry, { min_time_to_disk: 5000, max_time_to_disk: 15_000 });
+}
+
+/** The entity's autoclean entry, from its last registration with `auto_clean` (possibly on another backend), and its cleaner */
+export const autocleanEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
+    const entry: AutoCleanEntry | undefined = store.application.persistedStorage.getValue(autoCleanEntitiesKey(store.plugin))?.[cleanerUUID(entity)];
+    const cleaner = entry && getAutocleaner(entry.cleaner_key);
+    return cleaner ? { entry, cleaner } : undefined;
 }
 
 /**
