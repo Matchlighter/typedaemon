@@ -85,6 +85,7 @@ export function fakeWsStore() {
     });
     const store = {
         application: fakeApplication(),
+        tracked_entities: new Set<any>(),
         backend,
         backendFor: (kind: string) => {
             if (kind != backend.kind) throw new Error(`Unknown entity backend '${kind}'`);

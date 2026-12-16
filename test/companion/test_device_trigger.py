@@ -149,3 +149,15 @@ async def test_invalid_registrations(hass: HomeAssistant, ws, automation_calls) 
 async def test_fire_requires_trigger_domain(ws, setup) -> None:
     msg = await command(ws, "typedaemon/entity/fire", unique_id="x", domain="switch")
     assert msg["error"]["code"] == "not_found"
+
+
+async def test_same_type_and_subtype_on_a_device_is_refused(hass: HomeAssistant, ws, automation_calls) -> None:
+    await register(ws)
+    msg = await command(
+        ws, "typedaemon/entity/register", unique_id="td-app1-device_automation-other", domain="device_automation",
+        device=DEVICE, ha_properties={"type": "button_short_press", "subtype": "button_1"},
+    )
+    assert not msg["success"]
+    assert "clashes" in msg["error"]["message"]
+    (trigger,) = await listed(ws, await device_id(hass))
+    assert trigger["subtype"] == "button_1"

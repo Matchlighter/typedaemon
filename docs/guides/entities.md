@@ -133,7 +133,7 @@ Some classes only have one transport, and use it regardless of the `entities` op
 - `stream_camera` always uses the integration.
 - `camera` (snapshot) always uses MQTT.
 
-Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"` and no snapshot camera, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
+Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"` and no snapshot camera, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
 
 ### Upgrading
 
