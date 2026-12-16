@@ -31,6 +31,7 @@
     "test": "vitest run",
     "test:types": "tsc -p tsconfig.spec.json",
     "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
+    "test:e2e:plugin-packages": "test/e2e/plugin-packages/run.sh",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "release-notes": "ts-node --transpile-only script/release_notes.ts",

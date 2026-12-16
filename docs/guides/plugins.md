@@ -171,7 +171,7 @@ To share a plugin, publish it as a package whose main export is the definition:
 ```
 
 - Make `typedaemon` a **peer** dependency, never a regular one. Inside the daemon every `import "typedaemon/plugin"` (and `@td`) resolves to the running daemon's copy, even in nested packages, so your plugin shares classes and state with the daemon. A copy installed as a regular dependency would be ignored, and TypeDaemon logs a warning when it sees one. The version range is not checked.
-- Ship compiled JavaScript, not TypeScript source: package code is loaded as a plain Node module. Prefer CommonJS output. ESM packages haven't been tested.
+- Ship compiled JavaScript, not TypeScript source: package code is loaded as a plain Node module. ESM packages (`"type": "module"` or a `.mjs` entry) load, share the daemon's copy of `typedaemon/plugin` and start, same as CommonJS (checked against the built image). Running TypeDaemon from source (`yarn dev`) is the exception: an ESM package gets a second copy of the SDK there.
 - Export the definition as the default export or as the module itself (`module.exports = definePlugin(...)`).
 - Put the `declare module "typedaemon/plugin"` augmentation in the `.d.ts` you ship, so users get typed config and `get_plugin`.
 
