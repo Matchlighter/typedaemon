@@ -96,7 +96,9 @@ export default class Sprinklers extends Application {
 }
 ```
 
-Commands from HA go to the entity's handlers. Most domains (switch, fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, light, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch. `light` uses HA's JSON schema: `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds), `effect`, `transition`, `flash` and `white`, and unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Not modelled yet: `color_temp_kelvin`.
+Commands from HA go to the entity's handlers. Most domains (switch, fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. A command with neither a handler nor an optimistic update (a button press, a lock's `lock`) fails with an error, so HA doesn't report it as done. A lock only offers `open` if `on_open` is set when it registers. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, light, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch.
+
+`light`'s `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds, or Kelvin with the `color_temp_kelvin` option), `effect`, `transition`, `flash` and `white` on both backends. Unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Over MQTT the light uses HA's JSON schema; over the integration, TypeDaemon sets HA's light properties directly.
 
 ## Entity backends
 
@@ -114,11 +116,13 @@ plugins: {
 | Transport | [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) | HA's websocket, through the [companion integration](./home-assistant#companion-integration) |
 | Needs | `mqtt` plugin, HA's MQTT integration | The companion integration, installed and added in HA |
 | While TypeDaemon is disconnected | Availability is published over MQTT | Entities are unavailable |
-| MQTT-only options (`qos`, `retain`, `optimistic`, `encoding`, `*_template`, `*_topic`, ...) | Used | Ignored, with a warning in the log |
+| MQTT-only options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`, ...) | Used | Ignored, with a warning in the log |
 
-Entities work the same in your code with either backend: the same classes, options, `on_<service>` handlers and optimistic updates. Handlers get identical arguments, and HA's calls are validated the same way in both: a call the entity can't take (a preset mode that isn't in `preset_modes`, a brightness out of range, a feature that isn't enabled) is refused with an error, which HA shows to the caller or the app log records.
+The `optimistic` option is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `expire_after` (sensor) and `off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
 
-Commands over `integration` are validated more strictly than they used to be. Commands HA used to send over MQTT that TypeDaemon silently ignored, such as a light color without a matching option, are now refused and logged. If an automation of yours relied on that, give the entity the option, or expect the error.
+Your code is the same with either backend: the same classes, options, `on_<service>` handlers and optimistic updates. Handlers get the same arguments, and both backends check HA's calls the same way. A call the entity can't take (a preset mode that isn't in `preset_modes`, a brightness out of range, a feature that isn't enabled) fails with an error: over the integration HA shows it to the caller, over MQTT the app log records it.
+
+These checks are stricter than in earlier releases. Commands that TypeDaemon used to ignore over MQTT, such as a light color without a matching option, now fail and are logged. If one of your automations sends such a command, give the entity the option or expect the error.
 
 ### Classes with one transport
 

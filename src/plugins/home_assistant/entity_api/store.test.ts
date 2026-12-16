@@ -4,6 +4,8 @@ import { EntityStore } from "./store";
 import { TDStreamCamera } from "./domains/stream_camera";
 import { TDCamera } from "./domains/camera";
 import { TDSwitch } from "./domains/switch";
+import { TDDeviceTrigger } from "./domains/device_trigger";
+import { TDTag } from "./domains/tag";
 
 function makeStore(config: any, mqtt?: any) {
     const plugin: any = {
@@ -57,11 +59,10 @@ describe("EntityStore backend routing", () => {
 
 describe("EntityStore backend switch", () => {
     const UUID = "uuid:ent1";
-    const CUID = "ent1-switch";
     const DISCOVERY = "homeassistant/switch/ent1/config";
 
     /** Store under `entities` option `option` whose app's autoclean registry holds the switch's entry from `previous` */
-    function switchingStore(option: string, previous: Record<string, any> | undefined) {
+    function switchingStore(option: string, previous: Record<string, any> | undefined, domain = "switch") {
         const store = makeStore({ entities: option });
         const mqtt = fakeStore();
         const ws = fakeWsStore();
@@ -75,7 +76,7 @@ describe("EntityStore backend switch", () => {
         ws.store.backend.transport.request = async (type: string, params: any) => { log.push(type); ws.requests.push({ type, ...params }) };
         (store as any).backends = { mqtt: mqtt.store.backend, websocket: ws.store.backend };
         const registry = previous ? {
-            [CUID]: { uuid: "ent1", cleaner_key: "td_abstract_entity-switch", cleaner_opts: { id: UUID, domain: "switch", command_keys: ["command"], ...previous } },
+            [`ent1-${domain}`]: { uuid: "ent1", cleaner_key: `td_abstract_entity-${domain}`, cleaner_opts: { id: UUID, domain, command_keys: ["command"], ...previous } },
         } : {};
         store.application.persistedStorage.getValue = (() => registry) as any;
         return { store, mqtt, ws, log };
@@ -94,6 +95,18 @@ describe("EntityStore backend switch", () => {
             `publish td/apps/app1/entities/ent1/stat null`,
             `publish td/apps/app1/entities/ent1/cmd null`,
         ]);
+    });
+
+    it.each([
+        ["device trigger", () => new TDDeviceTrigger(UUID, { type: "button_short_press", subtype: "button_1" }), ["typedaemon/entity/register"]],
+        ["tag", () => new TDTag(UUID), []], // Registers nothing over the integration
+    ])("moving a %s to the integration clears its MQTT discovery after registering", async (_, make, registered) => {
+        const entity = make();
+        const { store, log } = switchingStore("integration", { backend: "mqtt" }, entity.domain);
+        await store.registerEntity(entity);
+
+        expect(log.slice(0, registered.length)).toEqual(registered);
+        expect(log).toContain(`publish homeassistant/${entity.domain}/ent1/config null`);
     });
 
     it("moving to MQTT releases the integration entity before discovery, then removes it", async () => {

@@ -11,9 +11,9 @@ function holdNextSubscribe(ctx: ReturnType<typeof fakeWsStore>) {
     let release!: () => void;
     const gate = new Promise<void>(r => { release = r });
     const original = ctx.conn.subscribeMessage.getMockImplementation()!;
-    ctx.conn.subscribeMessage.mockImplementationOnce(async (...args: any[]) => {
+    ctx.conn.subscribeMessage.mockImplementationOnce(async (callback: any, msg: any, options?: any) => {
         await gate;
-        return original(...args);
+        return original(callback, msg, options);
     });
     return async () => { release(); await flush() };
 }
