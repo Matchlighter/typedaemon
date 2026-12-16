@@ -3,6 +3,7 @@ import * as json5 from "json5";
 import { Module } from "module";
 import * as path from "path";
 
+import { registerSourceMap } from "../app_transformer/source_maps";
 import { createHostRequire } from "./daemon_modules";
 import { parseYaml } from "./ha_yaml";
 import { convertTypescript, resolveModuleFile } from "./util";
@@ -12,7 +13,12 @@ const parseData = (parse: (src: string, file: string) => any): Loader => (file, 
 
 /** How {@link HostModuleGraph} loads each file type, in resolution order */
 const LOADERS: Record<string, Loader> = {
-    ".ts": (file, src, graph) => graph.compile(file, convertTypescript(src, file)),
+    ".ts": (file, src, graph) => {
+        const { code, map } = convertTypescript(src, file);
+        // Kept until the file loads again (which replaces it), so logged stack traces point into the TS
+        registerSourceMap(file, map);
+        return graph.compile(file, code);
+    },
     ".js": (file, src, graph) => graph.compile(file, src),
     ".json": parseData(src => json5.parse(src)),
     ".yaml": parseData((src, filename) => parseYaml(src, { filename })),

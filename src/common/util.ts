@@ -38,7 +38,7 @@ export type DeepReadonlyObject<T> = {
 
 export type TupleToUnion<T extends Readonly<any[]>> = T[number];
 
-/** Transpile host-context TypeScript (config files, local plugins) to CommonJS */
+/** Transpile host-context TypeScript (config files, local plugins) to CommonJS, with its source map */
 export const convertTypescript = (source: string, filename: string) => {
     const BABEL_CONFIG: babel.TransformOptions = {
         targets: {
@@ -56,9 +56,10 @@ export const convertTypescript = (source: string, filename: string) => {
     }
     const result = babel.transformSync(source, {
         filename,
+        sourceMaps: true,
         ...BABEL_CONFIG,
     });
-    return result.code
+    return { code: result.code, map: result.map }
 }
 
 const plainObjectString = Object.toString()

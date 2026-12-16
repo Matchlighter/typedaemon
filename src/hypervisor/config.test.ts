@@ -4,6 +4,7 @@ import * as path from 'path';
 
 import { debounce } from '@matchlighter/common_library/limit';
 
+import { mapStackTrace } from '../app_transformer/source_maps';
 import { ConfigLoadError, readConfigFile } from './config';
 
 function tmpdir() {
@@ -97,6 +98,29 @@ describe('readConfigFile', () => {
         const err = await readConfigFile(path.join(dir, 'typedaemon_config.ts')).catch(e => e);
         expect(err).toBeInstanceOf(ConfigLoadError);
         expect(err.files).toEqual([path.join(dir, 'typedaemon_config.ts'), path.join(dir, 'apps.ts')]);
+    });
+
+    it('source-maps stack traces of TS config files', async () => {
+        const dir = tmpdir();
+        const file = path.join(dir, 'typedaemon_config.ts');
+        // Type-only lines vanish when transpiled, so an unmapped trace would point above line 7
+        write(dir, {
+            'typedaemon_config.ts': [
+                `import type { Configuration } from "@td";`,
+                `interface Unused {`,
+                `    a: string;`,
+                `    b: number;`,
+                `}`,
+                `export default async function (): Promise<Configuration> {`,
+                `    throw new Error("boom");`,
+                `}`,
+            ].join("\n"),
+        });
+        const err = await readConfigFile(file).catch(e => e);
+        expect(err).toBeInstanceOf(ConfigLoadError);
+        const thrown = err.cause;
+        expect(thrown.message).toBe("boom");
+        expect(mapStackTrace(thrown).find(l => l.includes(file))).toContain(`${file}:7:`);
     });
 
     it('names a missing import', async () => {
