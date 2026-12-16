@@ -21,7 +21,7 @@ from .const import (
 from .websocket import register_websocket_handlers, unregister_all
 
 # Camera hosts stream cameras; the others are entity bridge platforms (see entity.py)
-PLATFORMS = [Platform.CAMERA, Platform.SWITCH]
+PLATFORMS = [Platform.CAMERA, Platform.FAN, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

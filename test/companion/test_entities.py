@@ -7,35 +7,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from bridge import command, register_entity, respond
+
 DOMAIN = "typedaemon"
 UID = "td-app1-switch-pump"
 ENTITY_ID = "switch.app_device_pump"
-DEVICE = {
-    "name": "App Device",
-    "manufacturer": "TypeDaemon",
-    "connections": [["td_app", "app1"]],
-    "identifiers": ["td-app1"],
-}
 
 
-async def command(ws, type_, **data):
-    await ws.send_json_auto_id({"type": type_, **data})
-    return await ws.receive_json()
-
-
-async def register(ws, domain="switch", unique_id=UID, device=DEVICE, **extra):
+async def register(ws, **extra):
     props = {"name": "Pump", "is_on": False, **extra.pop("ha_properties", {})}
-    msg = await command(
-        ws,
-        "typedaemon/entity/register",
-        unique_id=unique_id,
-        domain=domain,
-        device=device,
-        ha_properties=props,
-        **extra,
-    )
-    assert msg["success"], msg
-    return msg["id"]
+    return await register_entity(ws, "switch", UID, props, **extra)
 
 
 async def update(ws, **data):
@@ -47,11 +28,6 @@ def turn(hass: HomeAssistant, service: str, entity_id=ENTITY_ID):
     return hass.async_create_task(
         hass.services.async_call("switch", service, {"entity_id": entity_id}, blocking=True)
     )
-
-
-async def respond(ws, call_id, **data):
-    msg = await command(ws, "typedaemon/action/response", call_id=call_id, **data)
-    assert msg["success"], msg
 
 
 async def test_register_creates_entity_from_ha_properties(hass: HomeAssistant, ws) -> None:

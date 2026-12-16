@@ -29,7 +29,7 @@ from .entity import (
     UnsupportedDomain,
     async_remove_entity,
     async_upsert_entity,
-    coerce_properties,
+    InvalidProperties,
     get_entity,
     valid_property_name,
 )
@@ -397,15 +397,9 @@ def _property_name(value: Any) -> str:
     return value
 
 
-def _coerce_properties(value: dict[str, Any]) -> dict[str, Any]:
-    try:
-        return coerce_properties(value)
-    except ValueError as err:
-        raise vol.Invalid(str(err)) from err
-
-
-# HA entity properties (`name`, `is_on`, ...) applied as the entity's `_attr_<property>`
-HA_PROPERTIES = vol.All(vol.Schema({_property_name: object}), _coerce_properties)
+# HA entity properties (`name`, `is_on`, ...) applied as the entity's `_attr_<property>`. Values are converted to the
+# types HA wants (enums, ...) by the domain's entity class (`TypeDaemonEntity.coerce_properties`).
+HA_PROPERTIES = vol.Schema({_property_name: object})
 
 ENTITY_IDENT = {
     vol.Required(CONF_UNIQUE_ID): cv.string,
@@ -445,6 +439,9 @@ def websocket_register_entity(
     except UnsupportedDomain as err:
         connection.send_error(msg[CONF_ID], "unsupported_domain", str(err))
         return
+    except InvalidProperties as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
+        return
 
     @callback
     def unregister() -> None:
@@ -481,7 +478,12 @@ def websocket_update_entity(
         return
 
     if CONF_HA_PROPERTIES in msg:
-        entity.apply_properties(msg[CONF_HA_PROPERTIES])
+        try:
+            properties = entity.coerce_properties(msg[CONF_HA_PROPERTIES])
+        except InvalidProperties as err:
+            connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
+            return
+        entity.apply_properties(properties)
     if CONF_AVAILABLE in msg:
         entity.set_td_available(msg[CONF_AVAILABLE])
     entity.async_write_if_added()

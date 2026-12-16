@@ -2,17 +2,20 @@
 
 TypeDaemon registers an entity (`typedaemon/entity/register`, see websocket.py) with its domain and a snapshot of HA
 entity properties (`name`, `is_on`, ...), which are applied as the entity's `_attr_<property>`. Each domain's platform
-module subclasses `TypeDaemonEntity` with HA's entity class for the domain and forwards its service methods to
-TypeDaemon with `async_call_td`.
+module is one `bridge_platform(...)` call: it builds the entity class from `TypeDaemonEntity` and HA's entity class for
+the domain, with the service methods forwarded to TypeDaemon.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 import contextlib
+from enum import IntFlag
+import inspect
 import logging
 import re
-from typing import Any
+import types
+from typing import Any, ClassVar
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -36,10 +39,6 @@ RESERVED_PROPERTIES = frozenset(
 )
 _PROPERTY_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
-# Properties HA wants as enums rather than their string values
-_PROPERTY_TYPES: dict[str, Callable[[Any], Any]] = {
-    "entity_category": EntityCategory,
-}
 
 
 def valid_property_name(name: str) -> bool:
@@ -47,12 +46,27 @@ def valid_property_name(name: str) -> bool:
     return bool(_PROPERTY_NAME.match(name)) and name not in RESERVED_PROPERTIES
 
 
-def coerce_properties(properties: dict[str, Any]) -> dict[str, Any]:
-    """Convert property values HA wants as enums. Raises ValueError for values the enum doesn't have."""
-    return {
-        key: _PROPERTY_TYPES[key](value) if value is not None and key in _PROPERTY_TYPES else value
-        for key, value in properties.items()
-    }
+class InvalidProperties(HomeAssistantError):
+    """A property value HA can't take (eg not a member of the property's enum)."""
+
+
+def flags(enum_class: type[IntFlag]) -> Callable[[Any], IntFlag]:
+    """Property type for a feature flag enum: TypeDaemon sends a list of member names (any case) or a bitmask."""
+
+    def coerce(value: Any) -> IntFlag:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return enum_class(value)
+        if not isinstance(value, list):
+            raise ValueError(f"expected a list of {enum_class.__name__} names, got {value!r}")
+        result = enum_class(0)
+        for name in value:
+            try:
+                result |= enum_class[str(name).upper()]
+            except KeyError:
+                raise ValueError(f"'{name}' is not a {enum_class.__name__}") from None
+        return result
+
+    return coerce
 
 
 def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
@@ -91,6 +105,21 @@ class TypeDaemonEntity(Entity):
 
     _attr_has_entity_name = True
     _attr_should_poll = False
+
+    # Properties HA wants as enums (or other types) rather than the JSON values TypeDaemon sends: name -> converter
+    property_types: ClassVar[Mapping[str, Callable[[Any], Any]]] = {"entity_category": EntityCategory}
+
+    @classmethod
+    def coerce_properties(cls, properties: dict[str, Any]) -> dict[str, Any]:
+        """Convert property values per `property_types`. Raises InvalidProperties for values HA can't take."""
+        coerced = dict(properties)
+        for key, convert in cls.property_types.items():
+            if coerced.get(key) is not None:
+                try:
+                    coerced[key] = convert(coerced[key])
+                except (ValueError, KeyError, TypeError) as err:
+                    raise InvalidProperties(f"Invalid {key}: {err}") from err
+        return coerced
 
     def __init__(self, domain: str, config: dict[str, Any]) -> None:
         """Initialize from a register message."""
@@ -153,8 +182,69 @@ class TypeDaemonEntity(Entity):
         await self.owner.forwarder.async_call({"service": service, "data": data})
 
 
-def bridge_platform(domain: str, entity_class: type[TypeDaemonEntity]):
-    """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities of `entity_class`."""
+def _forward_service(method: str, td_service: str, ha_method: Callable[..., Any]):
+    """An implementation of HA entity method `method` that runs `td_service` in TypeDaemon.
+
+    The method's arguments (bound against HA's signature, `**kwargs` flattened, None left out) become the service data.
+    """
+    signature = inspect.signature(ha_method)
+
+    async def forward(self: TypeDaemonEntity, *args: Any, **kwargs: Any) -> None:
+        bound = signature.bind(self, *args, **kwargs)
+        data: dict[str, Any] = {}
+        for name, value in list(bound.arguments.items())[1:]:
+            if signature.parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
+                data.update(value)
+            else:
+                data[name] = value
+        await self.async_call_td(td_service, {k: v for k, v in data.items() if v is not None})
+
+    forward.__name__ = forward.__qualname__ = method
+    return forward
+
+
+def _attr_property(name: str) -> property:
+    attr = f"_attr_{name}"
+    return property(lambda self: getattr(self, attr, None), doc=f"`{name}` as TypeDaemon sets it")
+
+
+def bridge_entity_class(
+    ha_entity_class: type[Entity],
+    services: Mapping[str, str],
+    property_types: Mapping[str, Callable[[Any], Any]] | None = None,
+    attr_properties: Iterable[str] = (),
+) -> type[TypeDaemonEntity]:
+    """Build a bridge entity class for HA's entity class of a domain.
+
+    - `services`: HA entity method -> TypeDaemon service it runs (eg `{"async_oscillate": "set_oscillating"}`)
+    - `property_types`: extra `TypeDaemonEntity.property_types` (eg `{"supported_features": flags(FanEntityFeature)}`)
+    - `attr_properties`: properties HA's class computes from others (eg FanEntity's `is_on`) that should read
+      `_attr_<name>`, as TypeDaemon sends them, instead
+    """
+    namespace: dict[str, Any] = {
+        "property_types": {**TypeDaemonEntity.property_types, **(property_types or {})},
+        **{name: _attr_property(name) for name in attr_properties},
+        **{
+            method: _forward_service(method, td_service, getattr(ha_entity_class, method))
+            for method, td_service in services.items()
+        },
+    }
+    return types.new_class(
+        f"TypeDaemon{ha_entity_class.__name__}",
+        (TypeDaemonEntity, ha_entity_class),
+        exec_body=lambda ns: ns.update(namespace),
+    )
+
+
+def bridge_platform(
+    domain: str,
+    ha_entity_class: type[Entity],
+    services: Mapping[str, str],
+    property_types: Mapping[str, Callable[[Any], Any]] | None = None,
+    attr_properties: Iterable[str] = (),
+):
+    """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities (see `bridge_entity_class`)."""
+    entity_class = bridge_entity_class(ha_entity_class, services, property_types, attr_properties)
 
     async def async_setup_entry(
         hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
@@ -177,11 +267,15 @@ def get_entity(hass: HomeAssistant, domain: str, unique_id: str) -> TypeDaemonEn
 def async_upsert_entity(
     hass: HomeAssistant, domain: str, config: dict[str, Any], owner: Registration
 ) -> TypeDaemonEntity:
-    """Create the entity, or update and take over an existing one, backed by registration `owner`."""
+    """Create the entity, or update and take over an existing one, backed by registration `owner`.
+
+    Raises UnsupportedDomain, or InvalidProperties (before creating or changing anything).
+    """
     platform = hass.data[DOMAIN][DATA_BRIDGE_PLATFORMS].get(domain)
     if platform is None:
         raise UnsupportedDomain(f"TypeDaemon can't create {domain} entities")
     entity_class, async_add_entities = platform
+    properties = entity_class.coerce_properties(config["ha_properties"])
 
     entities: dict[tuple[str, str], TypeDaemonEntity] = hass.data[DOMAIN][DATA_ENTITIES]
     key = (domain, config[CONF_UNIQUE_ID])
@@ -191,7 +285,7 @@ def async_upsert_entity(
         entity = entity_class(domain, config)
         entities[key] = entity
 
-    entity.apply_properties(config["ha_properties"])
+    entity.apply_properties(properties)
     entity.set_td_available(config.get("available", True))
     entity.set_owner(owner)
     if is_new:
