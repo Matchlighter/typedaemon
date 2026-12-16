@@ -18,7 +18,7 @@ import * as ws from "ws";
 import objectHash from 'object-hash';
 
 import { HAMobXStore } from 'ha-mobx-store';
-import { comparer, reaction, toJS } from 'mobx';
+import { comparer, reaction, toJS, when } from 'mobx';
 import { TypedEmitter } from 'tiny-typed-emitter';
 
 import type { ApplicationInstance } from '../../hypervisor/application_instance';
@@ -143,6 +143,9 @@ export interface HomeAssistantPluginConfig {
      */
     entity_types?: EntityTypesConfig | false;
 }
+
+/** Max time `initialize()` waits for the store's first sync */
+const FIRST_SYNC_TIMEOUT = 30_000;
 
 export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
     readonly api: HomeAssistantApi = homeAssistantApi(this);
@@ -378,7 +381,22 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
             this.setConnectionState('reconnecting');
         })
 
-        // TODO Await for the _synced_store before marking Plugin as ready
+        await this.awaitFirstSync();
+    }
+
+    /**
+     * Hold until the store's first full sync (states, registries, config), so apps - which start once plugins have -
+     * see `ha.entities`, `ha.states`, ... populated. A sync that fails (not just a dropped connection) never completes:
+     * give up after a while, warn, and let apps start against what has loaded.
+     */
+    private async awaitFirstSync() {
+        try {
+            await when(() => this._synced_store.isInitialized, { timeout: FIRST_SYNC_TIMEOUT });
+        } catch {
+            const pending = Object.entries(this._synced_store.registries).filter(([, r]) => !r.isInitialized).map(([k]) => k);
+            if (!this._synced_store.ha_config) pending.push("config");
+            this[HyperWrapper].logMessage("warn", `Home Assistant's first sync did not finish within ${FIRST_SYNC_TIMEOUT / 1000}s (pending: ${pending.join(", ")}); continuing`);
+        }
     }
 
     reconnect() {
