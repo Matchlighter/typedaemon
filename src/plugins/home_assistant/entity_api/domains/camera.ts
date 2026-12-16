@@ -21,21 +21,19 @@ export type CameraImage = Buffer | Uint8Array | string;
  * image, else `still_image_url`, else the stream.
  * @internal
  */
-export function cameraProperties(image: string | null, stream_source: string | null, still_image_url: string | null) {
-    return {
-        image,
-        stream_source,
-        still_image_url,
-        supported_features: stream_source ? ["stream"] : [],
-    };
+export function cameraProperties(props: { image: string | null, stream_source: string | null, still_image_url: string | null }) {
+    return { ...props, supported_features: props.stream_source ? ["stream"] : [] };
 }
 
 /**
  * Camera. State is the current still image. Works with both entity backends:
  *
  * - MQTT: the image is published raw (not JSON) to a dedicated image topic; attributes go as JSON on the state topic.
- * - Integration: the image is sent base64-encoded with the entity's properties. Only this backend carries a live
- *   stream (`stream_source`) and `still_image_url`.
+ * - Integration: the image is sent base64-encoded with the entity's properties (so at most about 3 MiB: HA's websocket
+ *   takes messages up to 4 MiB). Only this backend carries a live stream (`stream_source`) and `still_image_url`.
+ *
+ * Setting the state to `undefined` clears the image over the integration (HA falls back to `still_image_url` or the
+ * stream); over MQTT HA keeps showing the last one.
  */
 export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOptions> {
     /** The HA domain */
@@ -94,11 +92,11 @@ export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOpt
         const stream_source = this.options?.stream_source;
         return {
             ...super.ha_properties(),
-            ...cameraProperties(
-                this.image_b64(),
-                (typeof stream_source == "function" ? stream_source() : stream_source) || null,
-                this.options?.still_image_url ?? null,
-            ),
+            ...cameraProperties({
+                image: this.image_b64(),
+                stream_source: (typeof stream_source == "function" ? stream_source() : stream_source) || null,
+                still_image_url: this.options?.still_image_url ?? null,
+            }),
         };
     }
 

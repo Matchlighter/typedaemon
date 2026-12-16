@@ -137,6 +137,8 @@ Everything else works over both, including [`custom`](#custom-entities), `device
 
 With `entities: "integration"`, TypeDaemon and the companion integration must be the same release. Upgrade both together and restart HA after updating the integration. The old `typedaemon/camera/*` websocket commands are gone, so a new TypeDaemon with an old integration (or the reverse) can't register stream cameras.
 
+Snapshot cameras (`ha.entity.camera`) used to stay on MQTT whatever the `entities` option said. They now follow it, so with `entities: "integration"` they move to the integration on upgrade, keeping their `entity_id` like any other entity switching backend.
+
 ### Switching backends
 
 Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). The two backends use different HA devices; your customizations of the old device (name, area, labels, disabled) are copied to the new one, unless it already has its own. Some limits:
@@ -223,7 +225,7 @@ With the integration backend (`entities: "integration"`), a camera can also have
 - `stream_source`: a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Pass a function to have a URL that changes: it is read again whenever an observable it reads changes.
 - `still_image_url`: a URL HA fetches stills from.
 
-Stills come from the pushed image if there is one, then from `still_image_url`, then from the stream. Over MQTT these two options are ignored, with a warning in the app's log.
+Stills come from the pushed image if there is one, then from `still_image_url`, then from the stream. Over MQTT these two options are ignored, with a warning in the app's log. Setting the state to `undefined` clears the image over the integration; over MQTT HA keeps showing the last one.
 
 ```ts
 @ha.entity.camera({ id: "front_door", name: "Front Door", stream_source: "rtsp://cam.lan:554/main" })

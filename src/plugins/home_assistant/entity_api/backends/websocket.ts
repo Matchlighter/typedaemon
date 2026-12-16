@@ -81,7 +81,7 @@ const MESSAGE_ID_ROOM = 64;
 function assertMessageFits(msg: object) {
     const bytes = Buffer.byteLength(JSON.stringify(msg));
     if (bytes > HA_WS_MAX_MESSAGE_BYTES - MESSAGE_ID_ROOM) {
-        throw new Error(`Message too large for Home Assistant's websocket (${bytes} bytes; it takes up to 4 MiB)`);
+        throw new Error(`Message too large for Home Assistant's websocket (${bytes} bytes; it takes up to ${HA_WS_MAX_MESSAGE_BYTES / 1024 / 1024} MiB)`);
     }
 }
 
@@ -108,7 +108,7 @@ export const reregisterDelay = (failures: number) => backoffDelay(failures);
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config
  * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
  *
- * HA closes the connection on a message over 4 MiB (`HA_WS_MAX_MESSAGE_BYTES`), so a larger one fails instead of being sent.
+ * HA closes the connection on a message over `HA_WS_MAX_MESSAGE_BYTES`, so a larger one fails instead of being sent.
  *
  * Only the registering connection may update/fire/remove/release what it registered, or one sending the same
  * `owner_key` (`pluginOwnerKey`): the instance's next session, eg autocleaning before HA noticed the old connection died.

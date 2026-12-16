@@ -1,4 +1,5 @@
-import { BASE, discovered, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { BASE, discovered, fakeStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { observable, runInAction } from "mobx";
 import { TDCamera } from "./camera";
 
@@ -103,5 +104,15 @@ describe("TDCamera over the integration (websocket backend)", () => {
     it("warns on MQTT that the stream options need the integration", async () => {
         const { logs } = await discovered(new TDCamera("uuid:ent1", { stream_source: "rtsp://x", still_image_url: "http://y" }));
         expect(logs).toEqual([{ level: "warn", message: expect.stringMatching(/integration-only options.*stream_source, still_image_url/) }]);
+    });
+});
+
+describe("TDCamera autoclean", () => {
+    it("removing an MQTT camera (eg left behind by a switch to the integration) clears its image topic", async () => {
+        const cleaner: Autocleaner = (TDCamera as any)[SymbolAutocleaner];
+        const { store, published } = fakeStore();
+        await cleaner.destroy_entity({ id: "uuid:ent1", domain: "camera", backend: "mqtt", command_keys: [] }, store as any);
+        expect(published).toContainEqual(expect.objectContaining({ topic: `${BASE}/image`, payload: null }));
+        expect(published).toContainEqual(expect.objectContaining({ topic: "homeassistant/camera/ent1/config", payload: null }));
     });
 });

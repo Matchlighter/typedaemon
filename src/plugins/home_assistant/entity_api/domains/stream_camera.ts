@@ -32,7 +32,7 @@ export class TDStreamCamera extends EntityClass<string | undefined, {}, StreamCa
     protected ha_properties() {
         return {
             ...super.ha_properties(),
-            ...cameraProperties(null, this.getState() || null, this.options?.still_image_url ?? null),
+            ...cameraProperties({ image: null, stream_source: this.getState() || null, still_image_url: this.options?.still_image_url ?? null }),
         };
     }
 }

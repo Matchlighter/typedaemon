@@ -22,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 GET_IMAGE_TIMEOUT = 10
 
 
-def image_type(value: str) -> bytes:
+def decode_image(value: str) -> bytes:
     """Property type of `image`: base64 from TypeDaemon, kept decoded."""
     return base64.b64decode(value, validate=True)
 
@@ -85,6 +85,6 @@ async_setup_entry = bridge_platform(
     Platform.CAMERA,
     Camera,
     services={},
-    property_types={"image": image_type},
+    property_types={"image": decode_image},
     mixins=(CameraMixin,),
 )
