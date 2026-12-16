@@ -22,6 +22,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_set_service_schema
 
+from .backend_switch import MQTT_DOMAIN, NoTargetPlatform, async_release_entity
 from .calls import CallForwarder
 from .device_trigger import (
     DEVICE_TRIGGER_DOMAIN,
@@ -75,6 +76,7 @@ def register_websocket_handlers(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_register_entity)
     websocket_api.async_register_command(hass, websocket_update_entity)
     websocket_api.async_register_command(hass, websocket_remove_entity)
+    websocket_api.async_register_command(hass, websocket_release_entity)
     websocket_api.async_register_command(hass, websocket_fire_entity)
 
 
@@ -447,6 +449,31 @@ async def websocket_remove_entity(
         async_remove_trigger(hass, msg[CONF_UNIQUE_ID])
     else:
         await async_remove_entity(hass, msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID])
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/release",
+        **ENTITY_IDENT,
+        vol.Required("to"): vol.In([MQTT_DOMAIN]),
+    }
+)
+@websocket_api.async_response
+async def websocket_release_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Hand a bridge entity's registry entry (entity_id, customizations) over to the platform TypeDaemon creates it with
+    next (`to`: the app switched it to the MQTT backend). Succeeds if there's nothing to hand over; `not_found` if the
+    platform isn't set up. See backend_switch.py."""
+    if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
+        return
+    try:
+        await async_release_entity(hass, msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID], msg["to"])
+    except NoTargetPlatform as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_NOT_FOUND, str(err))
+        return
     connection.send_result(msg[CONF_ID])
 
 

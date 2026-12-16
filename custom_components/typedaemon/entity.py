@@ -38,6 +38,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .backend_switch import async_adopt_mqtt_entity
 from .calls import CallForwarder
 from .const import (
     CONF_DEVICE,
@@ -450,6 +451,8 @@ async def async_upsert_entity(
         entity = None
     is_new = entity is None
     if is_new:
+        # The app switched this entity from the MQTT backend: keep its entity_id and customizations
+        await async_adopt_mqtt_entity(hass, domain, config[CONF_UNIQUE_ID])
         entity = entity_class(domain, config)
         entities[key] = entity
 
