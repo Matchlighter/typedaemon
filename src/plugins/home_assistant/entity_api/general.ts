@@ -310,9 +310,10 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /**
      * Websocket encoding: run HA service `service` (called with `data`) on the entity. Rejecting raises the error to the
-     * HA caller. Entities without a websocket encoding support no services.
+     * HA caller. The resolved value (JSON) is the result of HA entity methods that return data (custom entities, e.g. a
+     * calendar's `get_events`); HA ignores it for the rest. Entities without a websocket encoding support no services.
      */
-    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<unknown> {
         throw new Error(`${this.constructor.name} '${this.uuid}' does not support service '${service}'`);
     }
 

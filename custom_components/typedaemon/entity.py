@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 import contextlib
-from datetime import date, datetime, time
 from enum import Enum, IntFlag
 import functools
 import importlib
@@ -39,10 +38,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import dt as dt_util
-
 from .backend_switch import async_adopt_mqtt_entity
 from .calls import CallForwarder
+from .convert import date_type, datetime_type, json_type, needs_conversion, time_type, to_json, type_hints
 from .const import (
     CONF_DEVICE,
     CONF_SERVICES,
@@ -109,13 +107,6 @@ def enum_list(enum_class: type[Enum]) -> Callable[[Any], list[Enum]]:
         return [enum_class(item) for item in value]
 
     return coerce
-
-
-def datetime_type(value: Any) -> datetime:
-    """Property type for a datetime: TypeDaemon sends an ISO 8601 string."""
-    if not isinstance(value, str) or (parsed := dt_util.parse_datetime(value)) is None:
-        raise ValueError(f"expected an ISO 8601 datetime, got {value!r}")
-    return parsed
 
 
 def temperature_unit_type(value: Any) -> UnitOfTemperature:
@@ -283,6 +274,7 @@ class TypeDaemonEntity(Entity):
 
     async def async_will_remove_from_hass(self) -> None:
         """Forget the entity once removed (eg its registry entry was deleted), so TypeDaemon re-creates it."""
+        await super().async_will_remove_from_hass()
         entities = self.hass.data.get(DOMAIN, {}).get(DATA_ENTITIES, {})
         if entities.get((self.td_domain, self.unique_id)) is self:
             del entities[(self.td_domain, self.unique_id)]
@@ -291,19 +283,23 @@ class TypeDaemonEntity(Entity):
         """Whether TypeDaemon handles `td_service`; when not, the HA entity class's own method runs."""
         return True
 
-    async def async_call_td(self, service: str, data: dict[str, Any]) -> None:
-        """Have TypeDaemon run `service` on the entity; raises its handler's error."""
+    async def async_call_td(self, service: str, data: dict[str, Any]) -> Any:
+        """Have TypeDaemon run `service` on the entity; returns its handler's result (JSON) or raises its error."""
         if self.owner is None:
             raise HomeAssistantError(f"TypeDaemon is not connected; can't run {service} on {self.entity_id}")
-        await self.owner.forwarder.async_call({"service": service, "data": data}, timeout=ENTITY_CALL_TIMEOUT)
+        return await self.owner.forwarder.async_call({"service": service, "data": data}, timeout=ENTITY_CALL_TIMEOUT)
 
 
 def _forward_service(method: str, td_service: str, ha_method: Callable[..., Any]):
     """An implementation of HA entity method `method` that runs `td_service` in TypeDaemon.
 
-    The method's arguments (bound against HA's signature, `**kwargs` flattened without `entity_id`, None left out) become the service data.
+    The method's arguments (bound against HA's signature, `**kwargs` flattened without `entity_id`, None and `hass` left
+    out) become the service data, as JSON (see `to_json`). A method returning data (eg a calendar's `async_get_events`)
+    returns the handler's result, converted to the method's return annotation (see `json_type`).
     """
     signature = inspect.signature(ha_method)
+    returns = type_hints(ha_method).get("return", type(None))
+    convert_result = None if returns is type(None) else (json_type(returns) or (lambda result: result))
 
     async def forward(self: TypeDaemonEntity, *args: Any, **kwargs: Any) -> Any:
         if not self.forwards(td_service):
@@ -314,9 +310,15 @@ def _forward_service(method: str, td_service: str, ha_method: Callable[..., Any]
             if signature.parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
                 # HA's service helpers leave the target (`entity_id`) in methods taking **kwargs (climate's set_temperature)
                 data.update({k: v for k, v in value.items() if k != "entity_id"})
-            else:
+            elif not isinstance(value, HomeAssistant):
                 data[name] = value
-        await self.async_call_td(td_service, {k: v for k, v in data.items() if v is not None})
+        result = await self.async_call_td(td_service, to_json({k: v for k, v in data.items() if v is not None}))
+        if convert_result is None:
+            return None
+        try:
+            return convert_result(result)
+        except ValueError as err:
+            raise HomeAssistantError(f"Invalid result of {td_service} from TypeDaemon: {err}") from err
 
     forward.__name__ = forward.__qualname__ = method
     return forward
@@ -486,9 +488,9 @@ def _domain_module(domain: str) -> types.ModuleType:
 
 # Domains whose `native_value` HA wants as a date/time object (it formats the state with `isoformat()`)
 _NATIVE_VALUE_TYPES: dict[str, Callable[[Any], Any]] = {
-    "date": date.fromisoformat,
+    "date": date_type,
     "datetime": datetime_type,
-    "time": time.fromisoformat,
+    "time": time_type,
 }
 
 
@@ -505,13 +507,58 @@ def domain_property_types(module: types.ModuleType) -> dict[str, Callable[[Any],
     return property_types
 
 
+def _data_properties(ha_entity_class: type[Entity]) -> dict[str, Callable[[Any], Any]]:
+    """Converters for the properties of HA's entity class (not `Entity`'s) whose values are dataclasses (eg a todo
+    list's `todo_items`, a calendar's `event`), from the JSON objects TypeDaemon sends (see `json_type`)."""
+    converters: dict[str, Callable[[Any], Any]] = {}
+    for name in dir(ha_entity_class):
+        if name.startswith("_") or hasattr(Entity, name):
+            continue
+        attribute = inspect.getattr_static(ha_entity_class, name)
+        # property or (propcache) cached_property
+        if not hasattr(attribute, "fget") and not hasattr(attribute, "func"):
+            continue
+        hint = type_hints(attribute).get("return")
+        if needs_conversion(hint) and (convert := json_type(hint)) is not None:
+            converters[name] = convert
+    return converters
+
+
+def _attr_overrides(ha_entity_class: type[Entity], names: Iterable[str]) -> type:
+    """A mixin making the named properties of HA's entity class that don't read `_attr_<name>` (eg a calendar's
+    `event`) return it when TypeDaemon sets it, else HA's own value (None where HA's class leaves it unimplemented)."""
+
+    def override(name: str) -> property:
+        attr, original = f"_attr_{name}", inspect.getattr_static(ha_entity_class, name)
+
+        def get(self: Entity) -> Any:
+            if hasattr(self, attr):
+                return getattr(self, attr)
+            try:
+                return original.__get__(self, type(self))
+            except NotImplementedError:
+                return None
+
+        return property(get, doc=f"`{name}` as TypeDaemon sets it")
+
+    return type(
+        "AttrOverrides",
+        (),
+        {name: override(name) for name in names if not hasattr(ha_entity_class, f"_attr_{name}")},
+    )
+
+
 @functools.cache
 def generic_entity_class(domain: str) -> type[GenericEntity]:
     """The bridge class for custom entities of `domain`: HA's entity class for it, with every service method
     (`async_<service>` coroutines that `Entity` itself doesn't have) forwarded to TypeDaemon as `<service>` when the
-    registration lists it. `supported_features` and `device_class` are converted to the domain's enums."""
+    registration lists it. Methods returning data (eg a calendar's `get_events`) return the handler's result.
+    `supported_features` and `device_class` are converted to the domain's enums, properties holding dataclasses (eg a
+    todo list's `todo_items`) from JSON objects; such properties HA's class doesn't read from `_attr_<name>` (a
+    calendar's `event`) are made to."""
     module = _domain_module(domain)
     ha_entity_class = _domain_entity_class(domain, module)
+    data_properties = _data_properties(ha_entity_class)
     methods = [
         name
         for name in dir(ha_entity_class)
@@ -522,8 +569,8 @@ def generic_entity_class(domain: str) -> type[GenericEntity]:
     entity_class = bridge_entity_class(
         ha_entity_class,
         services={method: method.removeprefix("async_") for method in methods},
-        property_types=domain_property_types(module),
-        mixins=(GenericEntity,),
+        property_types={**domain_property_types(module), **data_properties},
+        mixins=(GenericEntity, _attr_overrides(ha_entity_class, data_properties)),
         name=f"TypeDaemonCustom{ha_entity_class.__name__}",
     )
     entity_class.forwardable_services = frozenset(method.removeprefix("async_") for method in methods)

@@ -178,6 +178,8 @@ def websocket_register_action(
         )
         if not call.return_response:
             return None
+        if response is not None and not isinstance(response, dict):
+            raise HomeAssistantError(f"{DOMAIN}.{service} responded with {type(response).__name__}, not an object")
         return response or {}
 
     @callback
@@ -211,7 +213,8 @@ def websocket_register_action(
     {
         vol.Required(CONF_TYPE): "typedaemon/action/response",
         vol.Required(CONF_CALL_ID): cv.string,
-        vol.Optional(CONF_RESPONSE): vol.Any(dict, None),
+        # An action's response is an object; an entity method's result (eg a calendar's events) any JSON
+        vol.Optional(CONF_RESPONSE): vol.Any(dict, list, str, int, float, bool, None),
         vol.Optional(CONF_ERROR): cv.string,
     }
 )

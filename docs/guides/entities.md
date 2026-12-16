@@ -165,9 +165,36 @@ mower.on_dock = () => { mower.state = false; };
 await ha.registerEntity(mower, { auto_clean: true });
 ```
 
-- `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error. That includes domains whose data HA asks for through methods rather than properties, such as `todo` and `calendar`.
-- `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, and the `native_value` of `date`, `time` and `datetime` entities as an ISO 8601 string.
-- `services` lists the HA services the app handles. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ position: 40 }`). HA's entity class handles any service you leave out, or refuses it.
+- `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error.
+- `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, dates and times as ISO 8601 strings (`Date`s work too), and the objects HA's entity class holds (a to-do list's items, a calendar's next event) as objects with the same fields.
+- `services` lists the HA services the app handles, under the names of HA's entity methods without `async_`. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ position: 40 }`), converted to JSON the same way. HA's entity class handles any service you leave out, or refuses it.
+- Some methods return data rather than run an action, such as a calendar's `get_events`. Their handler returns it, as JSON. HA waits up to 60 seconds for any handler.
+
+A to-do list keeps its items in `todo_items`, and HA calls `create_todo_item`, `update_todo_item`, `delete_todo_items` and `move_todo_item` to change them:
+
+```ts
+import { observable } from "mobx";
+
+const chores = observable.array([{ uid: "1", summary: "Mow", status: "needs_action" }]);
+const list = new ha.entity.custom("chores", {
+    domain: "todo",
+    ha_properties: () => ({ todo_items: chores.slice(), supported_features: ["create_todo_item"] }),
+    services: ["create_todo_item"],
+});
+list.on_create_todo_item = ({ item }) => { chores.push({ ...item, uid: String(Date.now()) }); };
+```
+
+A calendar shows its current or next event (`event`) as its state. HA asks for the events in a time range (`start_date` and `end_date`, ISO 8601) when someone opens the calendar or an automation needs them. All-day events have date-only `start` and `end`:
+
+```ts
+const bins = new ha.entity.custom("bins", {
+    domain: "calendar",
+    services: ["get_events"],
+});
+bins.on_get_events = async ({ start_date, end_date }) => [
+    { summary: "Recycling", start: "2026-12-17", end: "2026-12-18" },
+];
+```
 
 ## Registration options
 

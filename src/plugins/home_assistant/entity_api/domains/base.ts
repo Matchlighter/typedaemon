@@ -44,15 +44,14 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
      *
      * `service_validators()` checks `args` first; a refused call rejects without reaching the handler.
      *
-     * The handler is called (or the update applied) synchronously; the returned promise settles when the handler's
-     * result does, and rejects with the handler's (or validator's) error, sync or async.
+     * The handler is called (or the update applied) synchronously; the returned promise resolves with the handler's
+     * result, and rejects with the handler's (or validator's) error, sync or async.
      */
-    async invoke<K extends keyof S & string>(service: K, args: S[K]): Promise<void> {
+    async invoke<K extends keyof S & string>(service: K, args: S[K]): Promise<unknown> {
         this.service_validators()[service]?.apply(this, args);
         const handler: ((...args: S[K]) => unknown) | undefined = (this as any)[`on_${service}`];
         if (handler) {
-            await handler.apply(this, args);
-            return;
+            return await handler.apply(this, args);
         }
         const optimistic = this.optimistic_updates()[service];
         // Succeeding without doing anything would tell HA the command worked
@@ -140,7 +139,7 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         return {};
     }
 
-    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<unknown> {
         const decode = (this.ws_services() as Record<string, (data: Record<string, any>) => any[]>)[service];
         if (!decode) return super.ws_handle_service(service, data);
         await this.invoke(service as keyof S & string, decode.call(this, data));
@@ -170,10 +169,10 @@ export function discoveryPassOptions<O extends {}>(options: O | undefined, keys:
 
 /**
  * `on_<service>` handler properties for a domain's Services map. Merge into the entity class so handler names always
- * match the services: `export interface TDFan extends CommandHandlers<FanServices> { }`
+ * match the services: `export interface TDFan extends CommandHandlers<FanServices> { }`. `R` is what handlers return.
  */
-export type CommandHandlers<S extends Record<string, any[]>> = {
-    [K in keyof S & string as `on_${K}`]?: (...args: S[K]) => void | Promise<void>;
+export type CommandHandlers<S extends Record<string, any[]>, R = void> = {
+    [K in keyof S & string as `on_${K}`]?: (...args: S[K]) => R | Promise<R>;
 }
 
 /** Websocket decoders of the services `S`: HA's service data -> `invoke` args (see `EntityClass.ws_services()`) */

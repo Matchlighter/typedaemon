@@ -228,12 +228,16 @@ export class WebsocketEntityBackend implements EntityBackend {
         }, { equals: comparer.structural }));
     }
 
-    /** Run a service call from HA and answer it; the handler's error goes to the HA caller (and the app's log) */
+    /**
+     * Run a service call from HA and answer it with the handler's result (as JSON: `Date`s become ISO 8601 strings); the
+     * handler's error goes to the HA caller (and the app's log)
+     */
     private async handleCall(entity: TDAbstractEntity<any>, { call_id, service, data }: ServiceCallEvent) {
-        let reply: { response: null } | { error: string };
+        let reply: { response: unknown } | { error: string };
         try {
-            await entity["ws_handle_service"](service, data ?? {});
-            reply = { response: null };
+            const result = await entity["ws_handle_service"](service, data ?? {});
+            // A result JSON can't carry fails the call here rather than the response
+            reply = { response: JSON.parse(JSON.stringify(result ?? null)) };
         } catch (ex) {
             handle_client_error(ex);
             reply = { error: String(ex?.message ?? ex) };

@@ -2,7 +2,9 @@ import { CommandHandlers, EntityClass, EntityOptionsCommon, WsServiceDecoders } 
 
 /**
  * Services of a custom entity over the websocket: HA's entity method names without `async_` (`start_mowing`,
- * `set_valve_position`, `turn_on`, ...), each called with HA's arguments as one object (`{ position: 40 }`)
+ * `set_valve_position`, `turn_on`, ...), each called with HA's arguments as one object (`{ position: 40 }`), as JSON:
+ * dates as ISO 8601 strings, HA's dataclasses (a to-do list's items) as objects. A handler of a method that returns
+ * data (a calendar's `get_events`) returns it the same way.
  */
 export type CustomEntityServices = Record<string, [data: Record<string, any>]>;
 
@@ -15,7 +17,8 @@ export interface CustomEntityOptions extends EntityOptionsCommon {
      * Websocket encoding: HA entity properties (the names HA's entity class for the domain uses: `activity`,
      * `supported_features`, ...), merged over the generated ones (`name`, `icon`, `extra_state_attributes`, ...).
      * A function is re-run when the observables it reads change (e.g. `state`). Values are JSON: enums as their values,
-     * `supported_features` as a list of feature names (`["start_mowing", "dock"]`) or a bitmask.
+     * `supported_features` as a list of feature names (`["start_mowing", "dock"]`) or a bitmask, dates as ISO 8601 strings
+     * (or `Date`s), HA's dataclasses as objects (a to-do list's `todo_items`, a calendar's `event`).
      */
     ha_properties?: Record<string, any> | ((entity: TDCustomEntity<any>) => Record<string, any>)
     /**
@@ -66,14 +69,14 @@ export class TDCustomEntity<T> extends EntityClass<T, CustomEntityServices, Cust
         return Object.fromEntries(this.ws_custom_services().map(service => [service, (data: Record<string, any>) => [data]]));
     }
 
-    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
-        if (this.ws_custom_services().includes(service) && !this[`on_${service}`]) {
-            throw new Error(`Custom entity '${this.uuid}' has no on_${service} handler`);
-        }
-        await super.ws_handle_service(service, data);
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<unknown> {
+        if (!this.ws_custom_services().includes(service)) return super.ws_handle_service(service, data);
+        if (!this[`on_${service}`]) throw new Error(`Custom entity '${this.uuid}' has no on_${service} handler`);
+        // The handler's result is the HA method's (e.g. a calendar's events)
+        return this.invoke(service, [data]);
     }
 
     // #endregion
 }
 
-export interface TDCustomEntity<T> extends CommandHandlers<CustomEntityServices> { }
+export interface TDCustomEntity<T> extends CommandHandlers<CustomEntityServices, unknown> { }

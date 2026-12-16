@@ -6,6 +6,7 @@ import * as path from "path";
 import { pluginOwnerKey, reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { TDSwitch } from "../domains/switch";
+import { TDCustomEntity } from "../domains/custom";
 import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 
 const UID = "td-app1-switch-ent1";
@@ -100,6 +101,33 @@ describe("websocket entity backend", () => {
         await call(ctx, "turn_off");
         expect(sw.state).toBe(false);
         expect(ctx.requests.filter(r => r.type == "typedaemon/entity/update").map(r => r.ha_properties.is_on)).toEqual([true, false]);
+    });
+
+    it("answers with a custom entity handler's result as JSON", async () => {
+        const cal = new TDCustomEntity("ent1", { domain: "calendar", services: ["get_events"] });
+        cal.on_get_events = async ({ start_date }) => [{ summary: "Bins", start: new Date(start_date), end: "2026-12-18" }];
+        const ctx = await wsRegistered(cal);
+
+        expect(await call(ctx, "get_events", { start_date: "2026-12-17T07:00:00.000Z" })).toEqual({
+            type: "typedaemon/action/response", call_id: "c1",
+            response: [{ summary: "Bins", start: "2026-12-17T07:00:00.000Z", end: "2026-12-18" }],
+        });
+    });
+
+    it("fails the call when a handler's result isn't JSON", async () => {
+        const cal = new TDCustomEntity("ent1", { domain: "calendar", services: ["get_events"] });
+        cal.on_get_events = () => 10n;
+        const ctx = await wsRegistered(cal);
+
+        expect(await call(ctx, "get_events")).toMatchObject({ call_id: "c1", error: expect.stringMatching(/BigInt/) });
+    });
+
+    it("doesn't answer with what a domain entity's handler returns", async () => {
+        const sw = new TDSwitch("ent1");
+        sw.on_turn_on = () => { return true as any };
+        const ctx = await wsRegistered(sw);
+
+        expect(await call(ctx, "turn_on")).toEqual({ type: "typedaemon/action/response", call_id: "c1", response: null });
     });
 
     it("returns a handler's error to the HA caller", async () => {
