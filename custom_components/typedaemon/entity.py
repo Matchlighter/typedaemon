@@ -25,6 +25,7 @@ import importlib
 import inspect
 import logging
 import re
+import secrets
 import types
 from typing import Any, ClassVar
 
@@ -157,10 +158,13 @@ def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
 
 class Registration:
     """One `typedaemon/entity/register` subscription of a TypeDaemon connection: owns what it registered (an entity or
-    a device trigger) while it's open and carries the entity's service calls."""
+    a device trigger) while it's open and carries the entity's service calls.
 
-    def __init__(self, connection: ActiveConnection, forwarder: CallForwarder) -> None:
+    `owner_key` is the registering TypeDaemon app's key, the same in each of its sessions (see `managed_by`)."""
+
+    def __init__(self, connection: ActiveConnection, forwarder: CallForwarder, owner_key: str | None = None) -> None:
         self.connection = connection
+        self.owner_key = owner_key
         self.forwarder = forwarder
         self.active = True
         self._on_end: list[Callable[[], None]] = []
@@ -185,10 +189,14 @@ class Registration:
         self.forwarder.fail_pending("TypeDaemon disconnected before responding")
 
 
-def managed_by(owner: Registration | None, connection: ActiveConnection) -> bool:
-    """Whether `connection` may change or remove what `owner` registered: its own, or left by a closed registration (eg
-    autoclean in a new TypeDaemon session). Taking over by registering again is always allowed (reconnects)."""
-    return owner is None or owner.connection is connection
+def managed_by(owner: Registration | None, connection: ActiveConnection, owner_key: str | None = None) -> bool:
+    """Whether `connection` (presenting `owner_key`) may change or remove what `owner` registered: its own, what a closed
+    registration left (eg autoclean in a new TypeDaemon session), or what was registered with the same owner key: a new
+    session of the same app while HA hasn't yet noticed the old connection died. Taking over by registering again is
+    always allowed (reconnects)."""
+    if owner is None or owner.connection is connection:
+        return True
+    return owner_key is not None and owner.owner_key is not None and secrets.compare_digest(owner_key, owner.owner_key)
 
 
 class TypeDaemonEntity(Entity):

@@ -73,8 +73,11 @@ export function fakeWsConnection() {
     return { conn, subs };
 }
 
-/** In-memory entity store with a websocket backend recording subscriptions, one-shot requests and log messages */
-export function fakeWsStore() {
+/**
+ * In-memory entity store with a websocket backend recording subscriptions, one-shot requests and log messages.
+ * `ownerKey`: the app's owner key the backend sends (none by default)
+ */
+export function fakeWsStore({ ownerKey }: { ownerKey?: string } = {}) {
     const { conn, subs } = fakeWsConnection();
     const requests: any[] = [];
     const logs: { level: string, message: string }[] = [];
@@ -82,6 +85,7 @@ export function fakeWsStore() {
         connection: () => conn as any,
         request: async (type: string, params: any) => { requests.push({ type, ...params }) },
         log: (level, ...args) => { logs.push({ level, message: args.join(" ") }) },
+        ownerKey: () => ownerKey,
     });
     const store = {
         application: fakeApplication(),

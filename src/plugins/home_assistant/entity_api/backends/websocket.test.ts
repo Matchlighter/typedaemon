@@ -1,7 +1,8 @@
 import { fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
-import { reregisterDelay } from "./websocket";
+import { appOwnerKey, reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { TDSwitch } from "../domains/switch";
+import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 
 const UID = "td-app1-switch-ent1";
 const cleaner = (): Autocleaner => (TDSwitch as any)[SymbolAutocleaner];
@@ -227,6 +228,34 @@ describe("websocket entity backend", () => {
         const { store, requests } = fakeWsStore();
         await cleaner().destroy_entity(entry, store as any);
         expect(requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch" }]);
+    });
+
+    it("sends the app's owner key, so its next session can autoclean while HA keeps the old connection", async () => {
+        const sw = new TDSwitch("ent1");
+        const ctx = fakeWsStore({ ownerKey: "key1" });
+        (sw as any)._bound_store = ctx.store;
+        await (sw as any)._register_in_ha();
+        expect(ctx.subs[0].msg).toMatchObject({ type: "typedaemon/entity/register", owner_key: "key1" });
+
+        const next = fakeWsStore({ ownerKey: "key1" });
+        await cleaner().destroy_entity(cleaner().make_entry(sw), next.store as any);
+        expect(next.requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch", owner_key: "key1" }]);
+    });
+
+    it("keeps one owner key per app and plugin, across sessions", () => {
+        const storage = () => {
+            const kv: Record<string, any> = {};
+            return { getValue: (k: string) => kv[k], setValue: vi.fn((k: string, v: any) => { kv[k] = v }) };
+        };
+        const app1 = { persistedStorage: storage() }, app2 = { persistedStorage: storage() };
+        const plugin = (id: string) => ({ [HyperWrapper]: { id } }) as any;
+
+        const key = appOwnerKey(plugin("ha"), app1 as any);
+        expect(key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(appOwnerKey(plugin("ha"), app1 as any)).toBe(key);
+        expect(app1.persistedStorage.setValue).toHaveBeenCalledTimes(1);
+        expect(appOwnerKey(plugin("ha"), app2 as any)).not.toBe(key);
+        expect(appOwnerKey(plugin("ha2"), app1 as any)).not.toBe(key);
     });
 
     it("retries a failed re-registration until it succeeds", async () => {

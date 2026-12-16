@@ -38,6 +38,7 @@ from .const import (
     CONF_FIELDS,
     CONF_HA_PROPERTIES,
     CONF_LOCAL_ONLY,
+    CONF_OWNER_KEY,
     CONF_RESPONSE,
     CONF_SERVICE,
     CONF_SERVICES,
@@ -237,8 +238,8 @@ def websocket_action_response(
 
 
 def _message_config(msg: dict[str, Any]) -> dict[str, Any]:
-    """The message without its websocket envelope (`id`, `type`)."""
-    return {k: v for k, v in msg.items() if k not in (CONF_ID, CONF_TYPE)}
+    """The message without its websocket envelope (`id`, `type`) and the sender's `owner_key`."""
+    return {k: v for k, v in msg.items() if k not in (CONF_ID, CONF_TYPE, CONF_OWNER_KEY)}
 
 
 WEBHOOK_METHODS = ("GET", "HEAD", "POST", "PUT")
@@ -328,6 +329,8 @@ HA_PROPERTIES = vol.Schema({_property_name: object})
 ENTITY_IDENT = {
     vol.Required(CONF_UNIQUE_ID): cv.string,
     vol.Required(CONF_DOMAIN): cv.string,
+    # The TypeDaemon app's key, the same in each of its sessions (see `managed_by`)
+    vol.Optional(CONF_OWNER_KEY): vol.All(cv.string, vol.Length(min=1)),
 }
 
 
@@ -388,12 +391,12 @@ def _require_manager(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
         return False
     domain, unique_id = msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID]
-    if managed_by(_kind(domain).owner(hass, domain, unique_id), connection):
+    if managed_by(_kind(domain).owner(hass, domain, unique_id), connection, msg.get(CONF_OWNER_KEY)):
         return True
     connection.send_error(
         msg[CONF_ID],
         websocket_api.ERR_UNAUTHORIZED,
-        f"{domain} {unique_id} is registered by another TypeDaemon connection",
+        f"{domain} {unique_id} is registered by another TypeDaemon connection or app",
     )
     return False
 
@@ -420,14 +423,15 @@ async def websocket_register_entity(
 
     HA's service calls on the entity are sent as `{call_id, service, data}` events, answered with
     `typedaemon/action/response`. Re-registering an existing entity (eg after a reconnect) replaces its properties
-    and moves ownership to the new registration, also from another connection.
+    and moves ownership to the new registration, also from another connection. `owner_key` lets the app's later
+    sessions manage (eg autoclean) what this registers while this connection lingers (see `managed_by`).
 
     The domain's platform is set up first if needed; `unsupported_domain` when it can't be.
     """
     if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
         return
 
-    owner = Registration(connection, CallForwarder(hass, connection, msg[CONF_ID]))
+    owner = Registration(connection, CallForwarder(hass, connection, msg[CONF_ID]), msg.get(CONF_OWNER_KEY))
     # Before awaiting: the connection may close meanwhile
     connection.subscriptions[msg[CONF_ID]] = owner.end
     try:

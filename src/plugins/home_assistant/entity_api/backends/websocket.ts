@@ -1,10 +1,14 @@
+import { randomUUID } from "crypto";
 import { comparer } from "mobx";
 
 import type { LogLevel } from "../../../../hypervisor/logging";
 import { logPluginClientMessage } from "../../../../hypervisor/logging";
+import type { ApplicationInstance } from "../../../../hypervisor/application_instance";
+import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 import { handle_client_error } from "../../../base";
 import { plgmobx } from "../../../mobx";
 import type { HomeAssistantPlugin, SubCountingConnection } from "../../plugin";
+import { HA_PLUGIN_KEY_PREFIX } from "../../storage_keys";
 import type { TDAbstractEntity } from "../general";
 import type { EntityBackend, EntityBackendKind } from ".";
 
@@ -13,6 +17,23 @@ export interface WebsocketEntityTransport {
     connection(): Pick<SubCountingConnection, "subscribeMessage" | "addEventListener" | "removeEventListener" | "connected">;
     request(type: string, params: any): Promise<unknown>;
     log(level: LogLevel, ...args: any[]): void;
+    /** The entity's app's owner key (see `appOwnerKey`), if any */
+    ownerKey(entity: TDAbstractEntity<any>): string | undefined;
+}
+
+/**
+ * The app's key for owning entities in HA through this plugin: random, kept in the app's storage, so the same in each
+ * session. HA lets a connection presenting it manage (eg autoclean) what an earlier session registered, even while
+ * HA hasn't yet noticed that session's connection died; other TypeDaemon apps and clients can't.
+ */
+export function appOwnerKey(plugin: HomeAssistantPlugin, app: Pick<ApplicationInstance, "persistedStorage">): string {
+    const storageKey = `${HA_PLUGIN_KEY_PREFIX}${plugin[HyperWrapper].id}].owner_key`;
+    let key: string | undefined = app.persistedStorage.getValue(storageKey);
+    if (!key) {
+        key = randomUUID();
+        app.persistedStorage.setValue(storageKey, key, { min_time_to_disk: 0, max_time_to_disk: 0 });
+    }
+    return key;
 }
 
 /** A service call HA forwards on an entity's register subscription */
@@ -81,6 +102,9 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  *
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config
  * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
+ *
+ * Only the registering connection may update/fire/remove/release what it registered, or one sending the same
+ * `owner_key` (`appOwnerKey`): the app's next session, eg autocleaning before HA noticed the old connection died.
  */
 export class WebsocketEntityBackend implements EntityBackend {
     readonly kind = "websocket";
@@ -92,13 +116,16 @@ export class WebsocketEntityBackend implements EntityBackend {
             connection: () => plugin._ha_api,
             request: (type, params) => plugin.request(type, params),
             log: (level, ...args) => logPluginClientMessage(plugin, level, ...args),
+            ownerKey: (entity) => appOwnerKey(plugin, entity["application"]),
         });
     }
 
     private readonly registrations = new WeakMap<TDAbstractEntity<any>, Registration>();
 
+    /** Names the entity in `typedaemon/entity/*` commands, as owned by its app */
     private ident(entity: TDAbstractEntity<any>) {
-        return { unique_id: entity.uuid, domain: entity.domain };
+        const owner_key = this.transport.ownerKey(entity);
+        return { unique_id: entity.uuid, domain: entity.domain, ...(owner_key ? { owner_key } : {}) };
     }
 
     private registerMessage(entity: TDAbstractEntity<any>, reg: Registration) {
