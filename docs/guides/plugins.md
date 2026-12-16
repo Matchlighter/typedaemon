@@ -34,7 +34,7 @@ A plugin type is a module whose default export is a `definePlugin(...)` definiti
 
 ```ts
 // plugins/counter.ts
-import { Plugin, RequireRestart, assert_application_context, current, definePlugin, getOrCreateLocalData } from "typedaemon/plugin";
+import { Plugin, RequireRestart, assert_application_context, definePlugin, getOrCreateLocalData } from "typedaemon/plugin";
 
 export interface CounterConfig {
     /** Where counting starts. Default 0 */
@@ -63,8 +63,8 @@ class CounterPlugin extends Plugin<CounterConfig> {
     getAPI(): CounterApi {
         return {
             bump: () => {
-                assert_application_context();
-                const state = getOrCreateLocalData(this, current.application, "counter", () => ({ n: this.config.start ?? 0 }));
+                const app = assert_application_context();
+                const state = getOrCreateLocalData(this, app, "counter", () => ({ n: this.config.start ?? 0 }));
                 return ++state.n;
             },
         };

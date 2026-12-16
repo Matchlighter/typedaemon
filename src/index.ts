@@ -8,7 +8,8 @@ import './reload_lock';
 export type { Configuration } from "./hypervisor/config"
 export type { AppConfiguration, AppRegistry, AppConfigOf } from "./hypervisor/config_app"
 
-export type { PluginRegistry, PluginRegistration, PluginType, PluginConfig, PluginApiOf, PluginIdRegistry } from "./hypervisor/config_plugin"
+// The registries (augmented as `@td`) and the API lookups they feed; constraint helpers (`*WithApi`) are in @td/types
+export type { PluginRegistry, PluginRegistration, PluginType, PluginConfig, PluginApiOf, PluginIdRegistry, PluginIdApi } from "./hypervisor/config_plugin"
 export * from "./plugins"
 
 export * from "./runtime"

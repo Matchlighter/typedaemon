@@ -12,8 +12,7 @@ describe("typedaemon/plugin typing", () => {
             configuration_updated(new_config: CounterConfig, old_config: CounterConfig) { }
             readonly api = {
                 bump: () => {
-                    sdk.assert_application_context();
-                    const app: import("./plugin").AppHandle = sdk.current.application;
+                    const app: import("./plugin").AppHandle = sdk.assert_application_context();
                     const n = sdk.getOrCreateLocalData(this, app, "count", () => ({ n: this.config.start ?? 0 }));
                     return ++n.n;
                 },
@@ -34,7 +33,9 @@ describe("typedaemon/plugin typing", () => {
         expectTypeOf<keyof AppHandle>().toEqualTypeOf<
             "id" | "uuid" | "state" | "source_directory" | "cleanups" | "invoke" | "logMessage" | "logClientMessage" | "addLifeCycleHook"
         >();
-        expectTypeOf(sdk.current.application).toEqualTypeOf<AppHandle>();
+        // null outside an app call: assert_application_context() narrows it
+        expectTypeOf(sdk.current.application).toEqualTypeOf<AppHandle | null>();
+        expectTypeOf(sdk.assert_application_context()).toEqualTypeOf<AppHandle>();
         // @ts-expect-error not exported
         type _Internal = import("./plugin").ApplicationInstance;
 

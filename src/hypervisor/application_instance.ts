@@ -22,13 +22,13 @@ import { persistenceFile } from './app_paths';
 import type { PluginInstance } from './plugin_instance';
 import { DestroyerStore } from './destroyer';
 import { logTap } from './log_tap';
+import type { LogLevel } from './logging';
 import { BaseInstance, InstanceLogConfig } from './managed_apps';
 import { RequireRestart, configChangeHandler } from './managed_config_events';
 import { installDependencies } from './packages';
 import { PersistentStorage } from './persistent_storage';
 import { captureExceptionWithSourceMaps } from './sentry';
 import { createApplicationVM, determineModuleContext } from './vm';
-import type { LogLevel } from './logging';
 
 export interface ApplicationMetadata {
     applicationClass?: typeof Application;
@@ -61,6 +61,13 @@ export interface AppHandle {
     /** What runs when the app stops. Register teardown of anything you set up for the app (subscriptions, routes, listeners) */
     readonly cleanups: {
         append(cleaner: () => void | Promise<void>): void;
+        /**
+         * A named set of teardowns, run together when the app stops. Its `addExposed(cleaner)` registers `cleaner` and
+         * returns it wrapped: calling that runs it early and unregisters it (eg a subscription the app may cancel)
+         */
+        unorderedGroup(name: string): {
+            addExposed<T extends () => void | Promise<void>>(cleaner: T): T;
+        };
     };
     /** Call `func` as this app, so `current.application` is this app and errors and logs are attributed to it */
     invoke<F extends (...params: any[]) => any>(func: F, ...params: Parameters<F>): ReturnType<F>;

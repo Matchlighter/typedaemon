@@ -110,8 +110,11 @@ export function bind_callback_env<T extends (...args: any[]) => any>(callback: T
 }
 
 class NoApplicationError extends Error { }
-export function assert_application_context() {
-    if (!current.application) throw new NoApplicationError("Method can only be called from an Application. If it was, a callback was likely called without invoke()")
+/** The app calling into the plugin (`current.application`); throws if no app is calling */
+export function assert_application_context(): AppHandle {
+    const app = current.application;
+    if (!app) throw new NoApplicationError("Method can only be called from an Application. If it was, a callback was likely called without invoke()")
+    return app;
 }
 
 export function handle_client_error(ex: any) {

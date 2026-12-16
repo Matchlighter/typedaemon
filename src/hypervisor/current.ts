@@ -34,7 +34,7 @@ implementCurrent(current);
 /** `current` as the plugin SDK exposes it: the same object, typed with what plugins may use */
 export interface PluginCurrent {
     /** The app the calling code runs for; null when no app is calling (eg in a plugin's own timers). See `assert_application_context` */
-    readonly application: AppHandle;
+    readonly application: AppHandle | null;
     /** The plugin the calling code runs for, if any */
     readonly plugin: PluginInstance;
     /** The daemon itself. Its internals have no documented API */
