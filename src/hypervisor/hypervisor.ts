@@ -19,7 +19,7 @@ import { cloneTree, DeepReadonly, fileExists, operationsDirectory, resolveSource
 
 import { controlSocketPath } from "../common/control_socket";
 import { installDaemonModuleResolution } from "../common/daemon_modules";
-import { savePluginRegistry, saveAppRegistry, saveGeneratedTsconfig } from "../common/generate_tsconfig";
+import { saveAppRegistry, saveGeneratedTsconfig, savePluginRegistry } from "../common/generate_tsconfig";
 import { Plugin } from "../plugins/base";
 import { Application } from "../runtime/application";
 import { internal_sleep } from "../util";
