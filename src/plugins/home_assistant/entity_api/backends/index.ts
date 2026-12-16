@@ -1,7 +1,7 @@
 import type { TDAbstractEntity } from "../general";
 
 /** Name of an entity transport. Persisted in autoclean entries; entries without one predate backends and are `"mqtt"` */
-export type EntityBackendKind = "mqtt";
+export type EntityBackendKind = "mqtt" | "websocket";
 
 /** Backend assumed for autoclean entries persisted before entries recorded one */
 export const LEGACY_ENTITY_BACKEND: EntityBackendKind = "mqtt";
@@ -33,4 +33,28 @@ export interface EntityBackend {
      * so it may only rely on the entity's identity (uuid, domain) and encoding, not on live state or a registration.
      */
     destroy(entity: TDAbstractEntity<any>): Promise<void>;
+}
+
+/** Values of the HA plugin's `entities` option */
+export type EntitiesOption = "mqtt" | "integration";
+
+/** The backend the HA plugin's `entities` option selects (default MQTT) */
+export function backendKindForOption(option: EntitiesOption | undefined): EntityBackendKind {
+    switch (option ?? "mqtt") {
+        case "mqtt": return "mqtt";
+        case "integration": return "websocket";
+        default: throw new Error(`Unknown 'entities' option '${option}' of the Home Assistant plugin; expected 'mqtt' or 'integration'`);
+    }
+}
+
+/**
+ * Throw if the entity's class requires (`static backend`) another backend than `backend`: classes with a single
+ * encoding can't silently half-work on the other transport.
+ */
+export function assertEntityBackend(entity: object, backend: EntityBackend) {
+    const required: EntityBackendKind | undefined = (entity.constructor as any).backend;
+    if (required && required != backend.kind) {
+        const option = required == "websocket" ? "integration" : required;
+        throw new Error(`${entity.constructor.name} '${(entity as any).uuid}' requires the '${option}' entity backend, but this Home Assistant plugin uses '${backend.kind == "websocket" ? "integration" : backend.kind}' (its 'entities' option)`);
+    }
 }

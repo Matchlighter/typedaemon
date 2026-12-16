@@ -1,3 +1,4 @@
+import type { EntityBackendKind } from "../backends";
 
 import { EntityClass, EntityOptionsCommon } from "./base";
 
@@ -6,6 +7,8 @@ export interface CustomEntityOptions extends EntityOptionsCommon {
 }
 
 export class TDCustomEntity<T> extends EntityClass<T, {}, CustomEntityOptions> {
+    /** Only has an MQTT encoding */
+    static backend: EntityBackendKind = "mqtt";
     static { this._defaultAutocleaner(); }
 
     protected discovery_data() {

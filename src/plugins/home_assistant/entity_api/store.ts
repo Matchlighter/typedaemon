@@ -5,8 +5,9 @@ import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
 import { HAEntititesDestroyer, autocleanEntities } from "./auto_cleaning";
-import { EntityBackend, EntityBackendKind } from "./backends";
+import { EntityBackend, EntityBackendKind, assertEntityBackend, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
+import { WebsocketEntityBackend } from "./backends/websocket";
 
 export class EntityStore {
     /** The app's store for `plugin`, created on first use */
@@ -20,9 +21,7 @@ export class EntityStore {
     }
 
     constructor(readonly plugin: HomeAssistantPlugin, readonly application: ApplicationInstance) {
-        const mqtt = MqttEntityBackend.forApplication(plugin.mqttPlugin(), () => plugin.mqttApi(), application);
-        mqtt.connection; // Force MQTT cleanup to run after store cleanup
-        this.backend = mqtt;
+        this.backend = this.createBackend(backendKindForOption(plugin.config.entities));
         application.cleanups.append(() => this.cleanup());
 
         if (application.state == 'starting') {
@@ -42,16 +41,35 @@ export class EntityStore {
     /** Transport that creates this app's entities in HA */
     readonly backend: EntityBackend;
 
-    /** The backend named by an autoclean entry, to remove an entity it created */
+    private readonly other_backends: Partial<Record<EntityBackendKind, EntityBackend>> = {};
+
+    /** The backend named by an autoclean entry, to remove an entity it created (possibly before the `entities` option changed) */
     backendFor(kind: EntityBackendKind): EntityBackend {
         if (kind == this.backend.kind) return this.backend;
-        throw new Error(`Unknown entity backend '${kind}'`);
+        return this.other_backends[kind] ||= this.createBackend(kind);
+    }
+
+    private createBackend(kind: EntityBackendKind): EntityBackend {
+        switch (kind) {
+            case "mqtt": {
+                if (!this.plugin.mqttPlugin()) throw new Error(`MQTT entities need an MQTT plugin ('${this.plugin.config.mqtt_plugin || "mqtt"}' not found)`);
+                const mqtt = MqttEntityBackend.forApplication(this.plugin.mqttPlugin(), () => this.plugin.mqttApi(), this.application);
+                mqtt.connection; // Force MQTT cleanup to run after store cleanup
+                return mqtt;
+            }
+            case "websocket":
+                return WebsocketEntityBackend.forPlugin(this.plugin);
+            default:
+                throw new Error(`Unknown entity backend '${kind}'`);
+        }
     }
 
     async registerEntity(entity: TDEntity<any>) {
         if (entity['_bound_store']) {
             throw new Error(`Entity ${entity.uuid} already registered!`)
         }
+
+        assertEntityBackend(entity, this.backend);
 
         entity['_bound_store'] = this;
         logPluginClientMessage(this.plugin, "debug", `Registering entity '${entity.uuid}'`)

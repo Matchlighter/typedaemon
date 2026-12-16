@@ -63,6 +63,32 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         return dd;
     }
 
+    protected ha_properties(): Record<string, any> {
+        const o = this.options as EntityOptionsCommon;
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({
+                icon: o?.icon,
+                entity_category: o?.entity_category,
+                entity_registry_enabled_default: o?.enabled_by_default,
+            }),
+        };
+    }
+
+    /**
+     * Websocket encoding: the services HA may call on the entity, each decoding HA's service data into `invoke`'s args.
+     * Services left out are refused. Override and extend `super.ws_services()`.
+     */
+    protected ws_services(): WsServiceDecoders<S> {
+        return {};
+    }
+
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
+        const decode = (this.ws_services() as Record<string, (data: Record<string, any>) => any[]>)[service];
+        if (!decode) return super.ws_handle_service(service, data);
+        await this.invoke(service as keyof S & string, decode.call(this, data));
+    }
+
     /**
      * Run HA service `service` on the entity: call the app's `on_<service>` handler when set, otherwise apply the
      * domain's optimistic update (see `optimistic_updates()`) so HA reflects the change without the app's involvement.
@@ -134,6 +160,20 @@ export function discoveryPassOptions<O extends {}>(options: O | undefined, keys:
  */
 export type CommandHandlers<S extends Record<string, any[]>> = {
     [K in keyof S & string as `on_${K}`]?: (...args: S[K]) => void | Promise<void>;
+}
+
+/** Websocket decoders of the services `S`: HA's service data -> `invoke` args (see `EntityClass.ws_services()`) */
+export type WsServiceDecoders<S extends Record<string, any[]>> = {
+    [K in keyof S & string]?: (data: Record<string, any>) => S[K];
+}
+
+/** The given properties whose value isn't `undefined` */
+export function definedProperties<P extends Record<string, any>>(props: P): Partial<P> {
+    const defined: Partial<P> = {};
+    for (const k in props) {
+        if (props[k] !== undefined) defined[k] = props[k];
+    }
+    return defined;
 }
 
 /** Optimistic fallbacks for the services `S`, keyed by service name (see `EntityClass.optimistic_updates()`) */

@@ -1,3 +1,4 @@
+import type { EntityBackendKind } from "../backends";
 
 import { action } from "mobx";
 import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions } from "./base";
@@ -14,6 +15,8 @@ export interface DeviceTriggerOptions extends EntityOptionsCommon, EntityOptions
 export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptions> {
     /** The HA domain */
     static domain = "device_automation";
+    /** Only has an MQTT encoding */
+    static backend: EntityBackendKind = "mqtt";
 
     static { this._defaultAutocleaner(); }
 

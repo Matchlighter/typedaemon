@@ -1,5 +1,5 @@
 
-import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, OptimisticUpdates, discoveryPassOptions, parseOnOff } from "./base";
+import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, OptimisticUpdates, WsServiceDecoders, definedProperties, discoveryPassOptions, parseOnOff } from "./base";
 
 type SwitchDeviceClass = string;
 
@@ -35,8 +35,8 @@ type SwitchServices = {
 }
 
 /**
- * MQTT Switch. State is boolean (on/off). Commands from HA call `on_turn_on`/`on_turn_off`; when a handler isn't set
- * the command is applied optimistically.
+ * Switch. State is boolean (on/off). Commands from HA call `on_turn_on`/`on_turn_off`; when a handler isn't set
+ * the command is applied optimistically. Works with both entity backends.
  */
 export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> {
     /** The HA domain */
@@ -58,6 +58,21 @@ export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> 
         return {
             turn_on: () => { this.state = true },
             turn_off: () => { this.state = false },
+        };
+    }
+
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: this.options?.device_class }),
+            is_on: this.state ?? null,
+        };
+    }
+
+    protected ws_services(): WsServiceDecoders<SwitchServices> {
+        return {
+            turn_on: () => [],
+            turn_off: () => [],
         };
     }
 

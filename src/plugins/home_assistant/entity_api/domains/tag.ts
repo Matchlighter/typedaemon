@@ -1,3 +1,4 @@
+import type { EntityBackendKind } from "../backends";
 import { action } from "mobx";
 import { RawStatePayload } from "..";
 import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
@@ -11,6 +12,8 @@ export interface TagOptions extends EntityOptionsCommon {
 export class TDTag extends EntityClass<string, {}, TagOptions> {
     /** The HA domain */
     static domain = "tag";
+    /** Only has an MQTT encoding */
+    static backend: EntityBackendKind = "mqtt";
 
     static { this._defaultAutocleaner(); }
 

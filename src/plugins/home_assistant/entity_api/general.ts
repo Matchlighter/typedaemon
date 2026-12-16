@@ -2,7 +2,7 @@
 import { ha } from "../..";
 import { setAutocleaner } from "./auto_cleaning";
 import { TDDevice, TDEntity } from "./base";
-import { EntityBackend, LEGACY_ENTITY_BACKEND } from "./backends";
+import { EntityBackend, EntityBackendKind, LEGACY_ENTITY_BACKEND } from "./backends";
 import type { MqttEntityBackend } from "./backends/mqtt";
 import { EntityStore } from "./store";
 
@@ -34,8 +34,9 @@ export interface TDAbstractEntityOptions {
 }
 
 /**
- * Base of the `ha.entity.*` entities. The app's entity store's backend (`EntityBackend`) creates them in HA; the MQTT
- * backend (MQTT discovery, so the HA plugin needs an MQTT plugin) is the only one so far. The entity's unique id is `td-<app uuid>-<domain>-<id>`; an `id` starting with `/` or `uuid:` is used as is.
+ * Base of the `ha.entity.*` entities. The app's entity store's backend (`EntityBackend`, picked by the HA plugin's
+ * `entities` option) creates them in HA: MQTT discovery (default; needs an MQTT plugin) or the TypeDaemon integration
+ * over HA's websocket (`ha_properties()`/`ws_handle_service()` encoding). The entity's unique id is `td-<app uuid>-<domain>-<id>`; an `id` starting with `/` or `uuid:` is used as is.
  */
 abstract class TDAbstractEntity<T> extends TDEntity<T> {
     constructor(id: string, options?: TDAbstractEntityOptions) {
@@ -124,6 +125,9 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     protected get display_name() {
         return this.name || this._uuid; // TODO humanize(_uuid)?
     }
+
+    /** Backend the class requires, if it only has that backend's encoding. Registering it on another one throws */
+    static backend?: EntityBackendKind;
 
     /** Set on entities rebuilt by autoclean: the backend that created the entity, which may not be the store's */
     private _backend?: EntityBackend;
@@ -239,6 +243,25 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
             dd[`${key}_topic`] = this.command_topic_for(key);
         }
         return dd;
+    }
+
+    /**
+     * Websocket encoding: the entity's config and state as HA entity properties (`name`, `is_on`, `device_class`, ...;
+     * the names HA's `Entity` classes use), sent whole on every change. Override and extend `super.ha_properties()`.
+     */
+    protected ha_properties(): Record<string, any> {
+        return {
+            name: this.display_name,
+            extra_state_attributes: this.getExtraAttributes() ?? {},
+        };
+    }
+
+    /**
+     * Websocket encoding: run HA service `service` (called with `data`) on the entity. Rejecting raises the error to the
+     * HA caller. Entities without a websocket encoding support no services.
+     */
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
+        throw new Error(`${this.constructor.name} '${this.uuid}' does not support service '${service}'`);
     }
 
     /** Send the entity's config to HA again (eg after changing options) */

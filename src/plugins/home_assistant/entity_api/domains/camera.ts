@@ -1,3 +1,4 @@
+import type { EntityBackendKind } from "../backends";
 import { RawStatePayload, omitDiscoveryKeys } from "..";
 import { EntityClass, EntityOptionsCommon } from "./base";
 
@@ -16,6 +17,8 @@ export type CameraImage = Buffer | Uint8Array | string;
 export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOptions> {
     /** The HA domain */
     static domain = "camera";
+    /** Only has an MQTT encoding */
+    static backend: EntityBackendKind = "mqtt";
 
     static { this._defaultAutocleaner(); }
 

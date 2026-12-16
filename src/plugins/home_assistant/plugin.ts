@@ -41,6 +41,7 @@ import { pickHaBaseUrl } from './base_url';
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore } from './entity_api/store';
+import type { EntitiesOption } from './entity_api/backends';
 
 // @ts-ignore
 global.WebSocket ||= ws.WebSocket
@@ -136,6 +137,15 @@ export interface HomeAssistantPluginConfig {
     access_token?: string;
     /** Id of the MQTT plugin used for HA MQTT discovery (`ha.mqtt`). Default `mqtt` */
     mqtt_plugin?: string;
+
+    /**
+     * How `ha.entity.*` entities are created in HA. Default `mqtt`.
+     * - `mqtt`: MQTT discovery, through the MQTT plugin (`mqtt_plugin`)
+     * - `integration`: through the TypeDaemon integration (`custom_components/typedaemon`) over HA's websocket. Entities
+     *   are unavailable while TypeDaemon is disconnected. Not every entity type supports it yet; those that don't fail
+     *   to register. MQTT-only entity options (`qos`, `retain`, `encoding`, `optimistic`, templates) are ignored.
+     */
+    entities?: EntitiesOption;
 
     /**
      * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...).
