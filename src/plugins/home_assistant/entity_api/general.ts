@@ -126,15 +126,18 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return this.name || this._uuid; // TODO humanize(_uuid)?
     }
 
-    /** Backend the class requires, if it only has that backend's encoding. Registering it on another one throws */
+    /** Backend the class needs, if it only has that backend's encoding. The entity registers on it whatever the `entities` option says */
     static backend?: EntityBackendKind;
 
-    /** Set on entities rebuilt by autoclean: the backend that created the entity, which may not be the store's */
+    /** Set on entities rebuilt by autoclean and on registration: the backend that created the entity, which may not be the store's default */
     private _backend?: EntityBackend;
 
     /** The transport that creates this entity in HA (undefined until registered) */
     protected get backend(): EntityBackend {
-        return this._backend ?? this._bound_store?.backend;
+        if (this._backend) return this._backend;
+        const store = this._bound_store;
+        const required = (this.constructor as typeof TDAbstractEntity).backend;
+        return required ? store?.backendFor(required) : store?.backend;
     }
 
     /** The backend, which must be MQTT. For the MQTT encoding (topics, discovery, raw publishes) */

@@ -46,15 +46,3 @@ export function backendKindForOption(option: EntitiesOption | undefined): Entity
         default: throw new Error(`Unknown 'entities' option '${option}' of the Home Assistant plugin; expected 'mqtt' or 'integration'`);
     }
 }
-
-/**
- * Throw if the entity's class requires (`static backend`) another backend than `backend`: classes with a single
- * encoding can't silently half-work on the other transport.
- */
-export function assertEntityBackend(entity: object, backend: EntityBackend) {
-    const required: EntityBackendKind | undefined = (entity.constructor as any).backend;
-    if (required && required != backend.kind) {
-        const option = required == "websocket" ? "integration" : required;
-        throw new Error(`${entity.constructor.name} '${(entity as any).uuid}' requires the '${option}' entity backend, but this Home Assistant plugin uses '${backend.kind == "websocket" ? "integration" : backend.kind}' (its 'entities' option)`);
-    }
-}

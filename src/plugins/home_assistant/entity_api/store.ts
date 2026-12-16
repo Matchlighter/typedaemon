@@ -5,7 +5,7 @@ import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
 import { HAEntititesDestroyer, autocleanEntities } from "./auto_cleaning";
-import { EntityBackend, EntityBackendKind, assertEntityBackend, backendKindForOption } from "./backends";
+import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
 import { WebsocketEntityBackend } from "./backends/websocket";
 
@@ -21,7 +21,6 @@ export class EntityStore {
     }
 
     constructor(readonly plugin: HomeAssistantPlugin, readonly application: ApplicationInstance) {
-        this.backend = this.createBackend(backendKindForOption(plugin.config.entities));
         application.cleanups.append(() => this.cleanup());
 
         if (application.state == 'starting') {
@@ -38,15 +37,19 @@ export class EntityStore {
 
     tracked_entities = new Set<TDEntity<any>>();
 
-    /** Transport that creates this app's entities in HA */
-    readonly backend: EntityBackend;
+    /** Transport the HA plugin's `entities` option selects: used by entities that don't need a specific one */
+    get backend(): EntityBackend {
+        return this.backendFor(backendKindForOption(this.plugin.config.entities));
+    }
 
-    private readonly other_backends: Partial<Record<EntityBackendKind, EntityBackend>> = {};
+    private readonly backends: Partial<Record<EntityBackendKind, EntityBackend>> = {};
 
-    /** The backend named by an autoclean entry, to remove an entity it created (possibly before the `entities` option changed) */
+    /**
+     * The backend of a transport, created on first use (so an app needn't have MQTT unless something uses it). For
+     * entities whose class names a transport, and for autoclean entries (created possibly before `entities` changed)
+     */
     backendFor(kind: EntityBackendKind): EntityBackend {
-        if (kind == this.backend.kind) return this.backend;
-        return this.other_backends[kind] ||= this.createBackend(kind);
+        return this.backends[kind] ||= this.createBackend(kind);
     }
 
     private createBackend(kind: EntityBackendKind): EntityBackend {
@@ -69,7 +72,9 @@ export class EntityStore {
             throw new Error(`Entity ${entity.uuid} already registered!`)
         }
 
-        assertEntityBackend(entity, this.backend);
+        // Fail (before anything is bound) if the transport the entity's class needs isn't available
+        const required: EntityBackendKind | undefined = entity.constructor['backend'];
+        if (required) this.backendFor(required);
 
         entity['_bound_store'] = this;
         logPluginClientMessage(this.plugin, "debug", `Registering entity '${entity.uuid}'`)

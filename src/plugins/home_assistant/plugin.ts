@@ -142,8 +142,12 @@ export interface HomeAssistantPluginConfig {
      * How `ha.entity.*` entities are created in HA. Default `mqtt`.
      * - `mqtt`: MQTT discovery, through the MQTT plugin (`mqtt_plugin`)
      * - `integration`: through the TypeDaemon integration (`custom_components/typedaemon`) over HA's websocket. Entities
-     *   are unavailable while TypeDaemon is disconnected. Not every entity type supports it yet; those that don't fail
-     *   to register. MQTT-only entity options (`qos`, `retain`, `encoding`, `optimistic`, templates) are ignored.
+     *   are unavailable while TypeDaemon is disconnected. MQTT-only entity options (`qos`, `retain`, `encoding`,
+     *   `optimistic`, templates) are ignored.
+     *
+     * Entity types with a single transport ignore this option and always use theirs: `stream_camera` the integration;
+     * `camera`, `tag` and `device_trigger` MQTT (they fail to register if that transport isn't set up). MQTT is only
+     * required when an app uses an MQTT entity.
      */
     entities?: EntitiesOption;
 

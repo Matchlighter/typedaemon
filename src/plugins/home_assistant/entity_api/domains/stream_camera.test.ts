@@ -1,6 +1,5 @@
 import { bindFakeStore, fakeStore, fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
 import { Autocleaner, SymbolAutocleaner, autocleanEntities, trackAutocleanEntity } from "../auto_cleaning";
-import { assertEntityBackend } from "../backends";
 import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 import { TDCamera } from "./camera";
 import { TDStreamCamera } from "./stream_camera";
@@ -8,11 +7,11 @@ import { TDStreamCamera } from "./stream_camera";
 const UID = "td-app1-stream_camera-ent1";
 
 describe("TDStreamCamera", () => {
-    it("requires the websocket backend", () => {
+    it("registers on the websocket backend, whatever the `entities` option", () => {
         const ent = new TDStreamCamera("ent1");
-        bindFakeStore(ent);
-        expect(() => assertEntityBackend(ent, fakeStore().store.backend)).toThrow(/requires the 'integration' entity backend/);
-        expect(() => assertEntityBackend(ent, fakeWsStore().store.backend)).not.toThrow();
+        const ws = fakeWsStore();
+        (ent as any)._bound_store = { ...ws.store, backend: fakeStore().store.backend };
+        expect((ent as any).backend).toBe(ws.store.backend);
     });
 
     it("registers with the companion integration as a camera with stream and still image properties", async () => {
