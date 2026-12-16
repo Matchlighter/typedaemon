@@ -16,9 +16,17 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
     private _hostedPackage?: string;
     get hostedPackage() { return this._hostedPackage }
 
-    /** The npm package whose failed load left this plugin dead, if any: a (re)install of it retries the start */
+    /** The npm package whose code failed this plugin's last start, if any: a (re)install of it may fix the plugin */
     private _failedPackage?: string;
     get failedPackage() { return this._failedPackage }
+
+    /** `installed` packages were just (re)installed: start again if the last start failed in one of them */
+    retryAfterInstall(installed: ReadonlySet<string>) {
+        if (this.state != "dead" || !this._failedPackage || !installed.has(this._failedPackage)) return;
+        this.logMessage("info", `Plugin package ${JSON.stringify(this._failedPackage)} was installed. Retrying`);
+        this.namespace.reinitializeInstance(this, "source_change")
+            .catch(ex => this.logMessage("error", "Failed to restart", ex));
+    }
 
     protected loggerOptions(): InstanceLogConfig {
         const lopts = this.options.logging;
@@ -58,6 +66,8 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
         }
         this.watchSourceFiles(resolution.files);
         this._hostedPackage = resolution.hostedPackage;
+        // Until started, a failure may be in the package's own code
+        this._failedPackage = resolution.hostedPackage;
         for (const warning of resolution.warnings ?? []) this.logMessage("warn", warning);
 
         const { definition } = resolution;
@@ -82,6 +92,7 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
         this.cleanups.append(() => this.instance.shutdown?.());
         await this.instance?.initialize();
 
+        this._failedPackage = undefined;
         this.transitionState('started');
     }
 

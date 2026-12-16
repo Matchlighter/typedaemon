@@ -333,6 +333,8 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
     }
 
     private dependenciesSync?: { key: string, done: Promise<void>, failed: boolean };
+    /** `dependencies` as last installed successfully */
+    private installedDependencies: Record<string, string> = {};
     /**
      * Install pre-installed packages (`dependencies` config) into the config root's node_modules. Resolves once the
      * current `dependencies` are installed (or failed to). Installs run one at a time; a value installed (or
@@ -348,7 +350,11 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         sync.done = (last?.done ?? Promise.resolve()).then(async () => {
             try {
                 await installConfigDependencies(this.working_directory, dependencies);
-                this.retryFailedPluginPackages();
+                // Only packages whose version changed can have been fixed by the install
+                const changed = new Set(Object.entries(dependencies ?? {})
+                    .filter(([name, version]) => this.installedDependencies[name] !== version).map(([name]) => name));
+                this.installedDependencies = { ...dependencies };
+                for (const plugin of this.pluginInstances.listInstances()) plugin.retryAfterInstall(changed);
             } catch (ex) {
                 sync.failed = true;
                 this.logMessage("error", "Failed to install pre-installed packages", ex);
@@ -356,16 +362,6 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         });
         this.dependenciesSync = sync;
         return sync.done;
-    }
-
-    /** An install may have fixed the package a plugin failed to load from: start those plugins again */
-    private retryFailedPluginPackages() {
-        for (const plugin of this.pluginInstances.listInstances()) {
-            if (plugin.state != "dead" || !plugin.failedPackage) continue;
-            plugin.logMessage("info", `Packages were installed. Retrying plugin package ${JSON.stringify(plugin.failedPackage)}`);
-            this.pluginInstances.reinitializeInstance(plugin, "source_change")
-                .catch(ex => plugin.logMessage("error", "Failed to restart", ex));
-        }
     }
 
     async shutdown() {

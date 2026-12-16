@@ -71,26 +71,21 @@ export function packagePluginSource(baseDirectory: () => string): PluginSource {
 
             // What a fix touches: the manifest (reinstalls rewrite it) and the entry file
             const watched = [path.join(dir, "package.json")];
-            const fail = (message: string, cause?: unknown) => {
-                // Failed loads leave their half-loaded files in Node's cache; drop them so a fix loads afresh
-                releasePluginPackage(baseDirectory(), type);
-                return new PluginLoadError(message, watched, { cause, package: type });
-            };
-
-            let exports: any;
-            try {
-                // From the config dir, so the package's own `exports`/`main` pick the entry
-                const hostRequire = createHostRequire(path.join(baseDirectory(), "package.json"));
-                try { watched.push(hostRequire.resolve(type)) } catch { /* the load below reports it */ }
-                exports = hostRequire(type);
-            } catch (ex) {
-                throw fail(`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, ex);
-            }
             let definition: PluginDefinition;
             try {
-                definition = pluginDefinitionFromModule(exports, type);
+                // From the config dir, so the package's own `exports`/`main` pick the entry. Resolving fails where the
+                // load would (eg `exports` with only an `import` condition): package.json alone is watched then
+                const hostRequire = createHostRequire(path.join(baseDirectory(), "package.json"));
+                const entry = hostRequire.resolve(type);
+                watched.push(entry);
+                definition = pluginDefinitionFromModule(hostRequire(entry), type);
             } catch (ex) {
-                throw ex instanceof PluginLoadError ? fail(ex.message, ex.cause) : ex;
+                // Failed loads leave their half-loaded files in Node's cache; drop them so a fix loads afresh
+                releasePluginPackage(baseDirectory(), type);
+                const [message, cause] = ex instanceof PluginLoadError
+                    ? [ex.message, ex.cause]
+                    : [`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, ex];
+                throw new PluginLoadError(message, watched, { cause, package: type });
             }
             const warning = peerWarning(type, JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")));
             return { definition, hostedPackage: type, ...(warning ? { warnings: [warning] } : {}) };

@@ -113,21 +113,61 @@ describe('plugin types from config `dependencies`', () => {
         expect(install).toHaveBeenCalledTimes(2);
     });
 
-    it('a plugin whose package failed to load starts once an install fixes it', async () => {
-        /** Version 1.0.0 installs broken; later ones are fine */
-        install.mockImplementation(async (wd, deps) => {
+    describe('a plugin whose package failed', () => {
+        /** Installs (re)write only packages whose version changed. `broken` versions throw when loaded */
+        const installing = (broken: Record<string, string>) => install.mockImplementation(async (wd, deps) => {
             for (const [name, version] of Object.entries(deps ?? {})) {
+                const manifest = path.join(wd, 'node_modules', name, 'package.json');
+                if (fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, 'utf8')).version == version) continue;
                 fakeInstall(wd, name);
-                if (version == '1.0.0') fs.writeFileSync(path.join(wd, 'node_modules', name, 'index.js'), `throw new Error("broken")`);
+                fs.writeFileSync(manifest, JSON.stringify({ name, version, main: 'index.js' }));
+                if (broken[name] == version) fs.writeFileSync(path.join(wd, 'node_modules', name, 'index.js'), `throw new Error("broken")`);
             }
         });
-        writeConfig({ dependencies: { 'td-plugin-e': '1.0.0' }, plugins: { e: { type: 'td-plugin-e' } } });
-        await t.hv.start();
-        expect(t.hv.getPlugin('e')!.state).toBe('dead');
+        const config = (versions: Record<string, string>) => ({ dependencies: versions, plugins: { e: { type: 'td-plugin-e' } } });
 
-        writeConfig({ dependencies: { 'td-plugin-e': '1.0.1' }, plugins: { e: { type: 'td-plugin-e' } } });
-        await t.hv.reloadConfig();
-        await vi.waitFor(() => expect(t.hv.getPlugin('e')?.state).toBe('started'));
+        it('starts once an install of a new version fixes it', async () => {
+            installing({ 'td-plugin-e': '1.0.0' });
+            writeConfig(config({ 'td-plugin-e': '1.0.0' }));
+            await t.hv.start();
+            expect(t.hv.getPlugin('e')!.state).toBe('dead');
+            expect(t.hv.getPlugin('e')!.failedPackage).toBe('td-plugin-e');
+
+            writeConfig(config({ 'td-plugin-e': '1.0.1' }));
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('e')?.state).toBe('started'));
+            expect(t.hv.getPlugin('e')!.failedPackage).toBeUndefined();
+        });
+
+        it('is not retried when the install changed other packages only', async () => {
+            installing({ 'td-plugin-e': '1.0.0' });
+            writeConfig(config({ 'td-plugin-e': '1.0.0', 'other': '1.0.0' }));
+            await t.hv.start();
+            const plugin = t.hv.getPlugin('e')!;
+            expect(plugin.state).toBe('dead');
+            const log = vi.spyOn(plugin, 'logMessage');
+
+            writeConfig(config({ 'td-plugin-e': '1.0.0', 'other': '1.0.1' }));
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(install).toHaveBeenCalledTimes(2));
+            await new Promise(r => setTimeout(r, 300));
+            expect(log).not.toHaveBeenCalledWith('info', expect.stringContaining('Retrying'));
+            expect(t.hv.getPlugin('e')).toBe(plugin);
+            expect(plugin.state).toBe('dead');
+        });
+
+        it('is no longer blamed once the plugin fails elsewhere', async () => {
+            installing({ 'td-plugin-e': '1.0.0' });
+            writeConfig(config({ 'td-plugin-e': '1.0.0' }));
+            await t.hv.start();
+            expect(t.hv.getPlugin('e')!.failedPackage).toBe('td-plugin-e');
+
+            // Uninstalled behind the daemon's back: the next start fails before any package code runs
+            fs.rmSync(path.join(t.wd, 'node_modules', 'td-plugin-e'), { recursive: true });
+            await (t.hv as any).pluginInstances.reinitializeInstance('e');
+            await vi.waitFor(() => expect(t.hv.getPlugin('e')?.failedPackage).toBeUndefined());
+            expect(t.hv.getPlugin('e')!.state).toBe('dead');
+        });
     });
 
     it('a type that is neither built in nor installed says so', async () => {

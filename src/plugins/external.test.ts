@@ -154,6 +154,16 @@ describe('packagePluginSource', () => {
         expect(await src.resolve({ type: 'td-plugin-bad' })).toBeDefined();
     });
 
+    // No fix-then-load step: Node caches package.json for the life of the process, so fixing `exports` needs a daemon restart
+    it('a package whose `exports` the loader cannot resolve (only an `import` condition) watches its package.json', async () => {
+        const dir = tmpdir();
+        write(dir, pkg('td-plugin-esm', { 'index.mjs': `export default { load: () => class {} };` }, { exports: { import: './index.mjs' } }));
+        const err = await Promise.resolve().then(() => packagePluginSource(() => dir).resolve({ type: 'td-plugin-esm' })).catch(e => e);
+        expect(err).toBeInstanceOf(PluginLoadError);
+        expect(err.package).toBe('td-plugin-esm');
+        expect(err.files).toEqual([path.join(dir, 'node_modules/td-plugin-esm/package.json')]);
+    });
+
     it('warns when the package depends on its own copy of TypeDaemon instead of a peerDependency', async () => {
         const dir = tmpdir();
         const def = { 'index.js': `module.exports = { load: () => class {} };` };
