@@ -1,5 +1,18 @@
-"""Custom update entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Update entities created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.update import UpdateDeviceClass, UpdateEntity, UpdateEntityFeature
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform, flags
+
+async_setup_entry = bridge_platform(
+    Platform.UPDATE,
+    UpdateEntity,
+    services={"async_install": "install"},
+    property_types={
+        "supported_features": flags(UpdateEntityFeature),
+        "device_class": UpdateDeviceClass,
+    },
+    # HA computes it (the integration brand icon); this reads what TypeDaemon sends instead, like HA's MQTT update
+    attr_properties=("entity_picture",),
+)

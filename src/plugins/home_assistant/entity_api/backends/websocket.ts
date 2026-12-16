@@ -47,6 +47,7 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  * - `typedaemon/entity/update` replaces the `ha_properties` snapshot and/or sets `available`.
  * - `typedaemon/entity/fire` fires a device trigger (domain `device_automation`, which is no entity: HA lists it on the
  *   device and runs the automations attached to it).
+ * - `typedaemon/tag/scan` reports a tag scan to HA's tag component (tags aren't entities, nothing is registered).
  * - `typedaemon/entity/remove` deletes the entity and its registry entry.
  * - `typedaemon/entity/release` moves the entity's registry entry to MQTT (switching the entity to the MQTT backend).
  *   Registering an entity whose MQTT entity is in HA's registry moves that entry to the integration.
@@ -182,6 +183,12 @@ export class WebsocketEntityBackend implements EntityBackend {
     /** Fire a device trigger (`typedaemon/entity/fire`): HA runs the automations attached to it */
     fire(entity: TDAbstractEntity<any>) {
         this.transport.request("typedaemon/entity/fire", this.ident(entity)).catch(err => this.logError(entity, "firing", err));
+    }
+
+    /** Report a scan of tag `tag_id` by the entity's device (`typedaemon/tag/scan`): HA fires `tag_scanned` */
+    scanTag(entity: TDAbstractEntity<any>, tag_id: string) {
+        this.transport.request("typedaemon/tag/scan", { tag_id, device: entity["device"] })
+            .catch(err => this.logError(entity, `reporting scan '${tag_id}' of`, err));
     }
 
     /** Remove the entity and its registry entry from HA. Works for entities not registered since HA (or TD) started */

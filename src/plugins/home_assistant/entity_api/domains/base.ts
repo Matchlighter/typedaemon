@@ -128,16 +128,6 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         return {};
     }
 
-    /**
-     * Dispatch a command from HA: call `handler` when the app set one, otherwise apply `optimistic` (if given) so HA
-     * reflects the change without the app's involvement.
-     * @deprecated Domains are moving to `invoke` with `optimistic_updates()`
-     */
-    protected dispatch<A extends any[]>(handler: ((...args: A) => void) | undefined, args: A, optimistic?: () => void) {
-        if (handler) return handler.apply(this, args);
-        optimistic?.();
-    }
-
     /** Set `state` and `state_attrs` together. Pass `KEEP_ATTRS` (internal) to keep the attributes */
     @action
     setState(state: T, state_attrs?: any) {

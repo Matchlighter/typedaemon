@@ -8,7 +8,7 @@ from typing import Any
 from aiohttp.web import Request
 import voluptuous as vol
 
-from homeassistant.components import webhook, websocket_api
+from homeassistant.components import tag, webhook, websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_DESCRIPTION, CONF_ID, CONF_NAME, CONF_TYPE
 from homeassistant.core import (
@@ -19,7 +19,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.service import async_set_service_schema
 
 from .backend_switch import MQTT_DOMAIN, NoTargetPlatform, async_release_entity
@@ -38,6 +38,7 @@ from .entity import (
     async_remove_entity,
     async_upsert_entity,
     InvalidProperties,
+    device_info_from_td,
     get_entity,
     valid_property_name,
 )
@@ -58,6 +59,7 @@ from .const import (
     CONF_UNIQUE_ID,
     CONF_WEBHOOK_ID,
     DATA_ENTITIES,
+    DATA_ENTRY,
     DATA_PENDING_CALLS,
     DATA_SERVICES,
     DATA_WEBHOOKS,
@@ -78,6 +80,7 @@ def register_websocket_handlers(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_remove_entity)
     websocket_api.async_register_command(hass, websocket_release_entity)
     websocket_api.async_register_command(hass, websocket_fire_entity)
+    websocket_api.async_register_command(hass, websocket_scan_tag)
 
 
 @callback
@@ -493,5 +496,32 @@ def websocket_fire_entity(
         return
     if msg[CONF_DOMAIN] != DEVICE_TRIGGER_DOMAIN or not async_fire_trigger(hass, msg[CONF_UNIQUE_ID]):
         connection.send_error(msg[CONF_ID], "not_found", f"No trigger {msg[CONF_UNIQUE_ID]}")
+        return
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/tag/scan",
+        vol.Required("tag_id"): cv.string,
+        vol.Optional(CONF_DEVICE): dict,
+    }
+)
+@websocket_api.async_response
+async def websocket_scan_tag(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Report a tag scan to HA's tag component (it fires `tag_scanned` and keeps the tag's last scan), by the app's device."""
+    if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
+        return
+    device_id = None
+    if device_info := device_info_from_td(msg.get(CONF_DEVICE)):
+        entry = hass.data[DOMAIN][DATA_ENTRY]
+        device_id = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info).id
+    try:
+        await tag.async_scan_tag(hass, msg["tag_id"], device_id, connection.context(msg))
+    except HomeAssistantError as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
         return
     connection.send_result(msg[CONF_ID])
