@@ -33,9 +33,13 @@ class _LazyBaseComponents(dict):
 
 @pytest.fixture(autouse=True, scope="session")
 def lazy_base_components():
-    """Loading a services.yaml with supported-feature filters (eg fan's) makes HA import every base component, some of
-    which (ai_task -> conversation, assist_pipeline, ...) need requirements this test venv doesn't install. Import
-    only the components the filters name."""
+    """Loading a services.yaml with supported-feature filters (eg fan's) makes HA import every base component
+    (`homeassistant.helpers.service._base_components`), some of which need requirements this test venv doesn't install.
+    Import only the components the filters name.
+
+    Not fixable through requirements.txt: assist_pipeline (via ai_task, assist_satellite) imports pymicro-vad and
+    pyspeex-noise, which don't build on Python 3.14 (HA 2026.10.4). Remove once they do (or HA stops importing every
+    base component), adding conversation's, assist_pipeline's and tts' requirements instead."""
     components = _LazyBaseComponents()
     with patch("homeassistant.helpers.service._base_components", lambda: components):
         yield
@@ -45,7 +49,10 @@ def lazy_base_components():
 def unfrozen_router():
     """The bridge sets up entity platforms (eg camera, whose component adds HTTP views) when TypeDaemon first registers
     an entity of the domain, after HA started. HA's HTTP server keeps its router from freezing for this
-    (`HomeAssistantHTTP.start`); the test client's app doesn't, so do the same."""
+    (`HomeAssistantHTTP.start`); the aiohttp test server behind `hass_ws_client` freezes it, so do what HA does.
+
+    Not a workaround for the integration: production HA behaves like this. Remove if
+    pytest-homeassistant-custom-component's test server stops freezing the router."""
     with patch("aiohttp.web_urldispatcher.UrlDispatcher.freeze", lambda self: None):
         yield
 

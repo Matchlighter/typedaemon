@@ -16,7 +16,6 @@ method name (`async_start_mowing` -> `start_mowing`) and its raw arguments.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable, Iterable, Mapping
 import contextlib
 from datetime import datetime
@@ -30,6 +29,7 @@ import types
 from typing import Any, ClassVar
 
 from homeassistant import loader
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
@@ -48,6 +48,7 @@ from .const import (
     CONF_UNIQUE_ID,
     DATA_BRIDGE_PLATFORMS,
     DATA_ENTITIES,
+    DATA_ENTITY_LOCKS,
     DATA_ENTRY,
     DATA_FORWARDED_PLATFORMS,
     DATA_PLATFORM_LOCKS,
@@ -56,6 +57,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Seconds HA waits for TypeDaemon to run a service call on an entity before failing it
+ENTITY_CALL_TIMEOUT = 60
+
 # Keys of TypeDaemon's device description passed through to DeviceInfo verbatim
 _DEVICE_PASSTHROUGH = ("name", "manufacturer", "model", "sw_version", "configuration_url")
 
@@ -63,13 +67,13 @@ _DEVICE_PASSTHROUGH = ("name", "manufacturer", "model", "sw_version", "configura
 RESERVED_PROPERTIES = frozenset(
     {"unique_id", "available", "device_info", "should_poll", "has_entity_name", "entity_id", "hass", "platform"}
 )
-_PROPERTY_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
-
+# Names of the HA entity properties and services TypeDaemon may name
+IDENTIFIER = r"^[a-z][a-z0-9_]*$"
 
 
 def valid_property_name(name: str) -> bool:
     """Whether TypeDaemon may set HA entity property `name`."""
-    return bool(_PROPERTY_NAME.match(name)) and name not in RESERVED_PROPERTIES
+    return bool(re.match(IDENTIFIER, name)) and name not in RESERVED_PROPERTIES
 
 
 class InvalidProperties(HomeAssistantError):
@@ -152,10 +156,39 @@ def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
 
 
 class Registration:
-    """One `typedaemon/entity/register` subscription: owns the entity while it's open and carries its service calls."""
+    """One `typedaemon/entity/register` subscription of a TypeDaemon connection: owns what it registered (an entity or
+    a device trigger) while it's open and carries the entity's service calls."""
 
-    def __init__(self, forwarder: CallForwarder) -> None:
+    def __init__(self, connection: ActiveConnection, forwarder: CallForwarder) -> None:
+        self.connection = connection
         self.forwarder = forwarder
+        self.active = True
+        self._on_end: list[Callable[[], None]] = []
+
+    @callback
+    def on_end(self, listener: Callable[[], None]) -> None:
+        """Call `listener` when the subscription ends (now if it has)."""
+        if self.active:
+            self._on_end.append(listener)
+        else:
+            listener()
+
+    @callback
+    def end(self) -> None:
+        """The subscription ended (unsubscribed, connection closed, or the registration failed)."""
+        if not self.active:
+            return
+        self.active = False
+        for listener in self._on_end:
+            listener()
+        self._on_end.clear()
+        self.forwarder.fail_pending("TypeDaemon disconnected before responding")
+
+
+def managed_by(owner: Registration | None, connection: ActiveConnection) -> bool:
+    """Whether `connection` may change or remove what `owner` registered: its own, or left by a closed registration (eg
+    autoclean in a new TypeDaemon session). Taking over by registering again is always allowed (reconnects)."""
+    return owner is None or owner.connection is connection
 
 
 class TypeDaemonEntity(Entity):
@@ -254,7 +287,7 @@ class TypeDaemonEntity(Entity):
         """Have TypeDaemon run `service` on the entity; raises its handler's error."""
         if self.owner is None:
             raise HomeAssistantError(f"TypeDaemon is not connected; can't run {service} on {self.entity_id}")
-        await self.owner.forwarder.async_call({"service": service, "data": data})
+        await self.owner.forwarder.async_call({"service": service, "data": data}, timeout=ENTITY_CALL_TIMEOUT)
 
 
 def _forward_service(method: str, td_service: str, ha_method: Callable[..., Any]):
@@ -326,8 +359,16 @@ def bridge_platform(
     attr_properties: Iterable[str] = (),
     mixins: Iterable[type] = (),
 ):
-    """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities (see `bridge_entity_class`)."""
-    entity_class = bridge_entity_class(ha_entity_class, services, property_types, attr_properties, mixins)
+    """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities (see `bridge_entity_class`).
+    `supported_features` and `device_class` are converted to the domain's enums unless `property_types` says otherwise
+    (see `domain_property_types`)."""
+    entity_class = bridge_entity_class(
+        ha_entity_class,
+        services,
+        {**domain_property_types(_domain_module(domain)), **(property_types or {})},
+        attr_properties,
+        mixins,
+    )
 
     async def async_setup_entry(
         hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
@@ -374,7 +415,7 @@ async def async_setup_bridge_platform(
         integration = await loader.async_get_integration(hass, DOMAIN)
         if domain not in _ENTITY_PLATFORMS or not integration.platforms_exists((domain,)):
             raise UnsupportedDomain(f"TypeDaemon can't create {domain} entities")
-        async with data[DATA_PLATFORM_LOCKS].setdefault(domain, asyncio.Lock()):
+        async with data[DATA_PLATFORM_LOCKS].hold(domain):
             if domain not in platforms:
                 await hass.config_entries.async_forward_entry_setups(data[DATA_ENTRY], [domain])
                 data[DATA_FORWARDED_PLATFORMS].add(domain)
@@ -427,15 +468,31 @@ def _domain_enum(module: types.ModuleType, suffix: str, base: type[Enum]) -> typ
     return found[0] if len(found) == 1 else None
 
 
+def _domain_module(domain: str) -> types.ModuleType:
+    """HA's component package for the domain."""
+    try:
+        return importlib.import_module(f"homeassistant.components.{domain}")
+    except ImportError as err:
+        raise UnsupportedDomain(f"TypeDaemon can't create {domain} entities: {err}") from err
+
+
+def domain_property_types(module: types.ModuleType) -> dict[str, Callable[[Any], Any]]:
+    """Property types for the domain package's enums: `supported_features` as its `*EntityFeature` flags,
+    `device_class` as its `*DeviceClass`."""
+    property_types: dict[str, Callable[[Any], Any]] = {}
+    if features := _domain_enum(module, "EntityFeature", IntFlag):
+        property_types["supported_features"] = flags(features)
+    if device_class := _domain_enum(module, "DeviceClass", Enum):
+        property_types["device_class"] = device_class
+    return property_types
+
+
 @functools.cache
 def generic_entity_class(domain: str) -> type[GenericEntity]:
     """The bridge class for custom entities of `domain`: HA's entity class for it, with every service method
     (`async_<service>` coroutines that `Entity` itself doesn't have) forwarded to TypeDaemon as `<service>` when the
     registration lists it. `supported_features` and `device_class` are converted to the domain's enums."""
-    try:
-        module = importlib.import_module(f"homeassistant.components.{domain}")
-    except ImportError as err:
-        raise UnsupportedDomain(f"TypeDaemon can't create {domain} entities: {err}") from err
+    module = _domain_module(domain)
     ha_entity_class = _domain_entity_class(domain, module)
     methods = [
         name
@@ -444,15 +501,10 @@ def generic_entity_class(domain: str) -> type[GenericEntity]:
         and not hasattr(Entity, name)
         and inspect.iscoroutinefunction(getattr(ha_entity_class, name))
     ]
-    property_types: dict[str, Callable[[Any], Any]] = {}
-    if features := _domain_enum(module, "EntityFeature", IntFlag):
-        property_types["supported_features"] = flags(features)
-    if device_class := _domain_enum(module, "DeviceClass", Enum):
-        property_types["device_class"] = device_class
     entity_class = bridge_entity_class(
         ha_entity_class,
         services={method: method.removeprefix("async_") for method in methods},
-        property_types=property_types,
+        property_types=domain_property_types(module),
         mixins=(GenericEntity,),
         name=f"TypeDaemonCustom{ha_entity_class.__name__}",
     )
@@ -468,7 +520,7 @@ def get_entity(hass: HomeAssistant, domain: str, unique_id: str) -> TypeDaemonEn
 async def async_upsert_entity(
     hass: HomeAssistant, domain: str, config: dict[str, Any], owner: Registration
 ) -> TypeDaemonEntity:
-    """Create the entity, or update and take over an existing one, backed by registration `owner`.
+    """Create the entity, or update and take over an existing one, backed by registration `owner` until it ends.
 
     A config with `services` makes a custom entity (see `generic_entity_class`). Raises UnsupportedDomain,
     InvalidServices or InvalidProperties (before creating or changing anything).
@@ -482,39 +534,67 @@ async def async_upsert_entity(
         raise UnsupportedDomain(f"TypeDaemon can only create {domain} entities as custom entities")
     properties = entity_class.coerce_properties(config["ha_properties"])
 
-    entities: dict[tuple[str, str], TypeDaemonEntity] = hass.data[DOMAIN][DATA_ENTITIES]
     key = (domain, config[CONF_UNIQUE_ID])
-    entity = entities.get(key)
-    if entity is not None and type(entity) is not entity_class:
-        # The app replaced a custom entity with a domain entity of the same id, or the other way round
-        del entities[key]
-        if entity.hass is not None and entity.platform is not None:
-            await entity.async_remove()
-        entity = None
-    is_new = entity is None
-    if is_new:
-        # The app switched this entity from the MQTT backend: keep its entity_id and customizations
-        await async_adopt_mqtt_entity(hass, domain, config[CONF_UNIQUE_ID])
-        entity = entity_class(domain, config, hass)
-        entities[key] = entity
+    # Registrations of one entity (eg a reconnect overlapping the old connection) mustn't both create it
+    async with hass.data[DOMAIN][DATA_ENTITY_LOCKS].hold(key):
+        entities: dict[tuple[str, str], TypeDaemonEntity] = hass.data[DOMAIN][DATA_ENTITIES]
+        entity = entities.get(key)
+        if entity is not None and type(entity) is not entity_class:
+            # The app replaced a custom entity with a domain entity of the same id, or the other way round
+            del entities[key]
+            if entity.hass is not None and entity.platform is not None:
+                await entity.async_remove()
+            entity = None
+        is_new = entity is None
+        if is_new:
+            # The app switched this entity from the MQTT backend: keep its entity_id and customizations
+            await async_adopt_mqtt_entity(hass, domain, config[CONF_UNIQUE_ID])
+            entity = entity_class(domain, config, hass)
+            entities[key] = entity
 
-    entity.td_services = td_services
-    entity.apply_properties(properties)
-    entity.set_td_available(config.get("available", True))
-    entity.set_owner(owner)
-    if is_new:
-        async_add_entities([entity])
-    else:
-        entity.async_write_if_added()
-    return entity
+        entity.td_services = td_services
+        entity.apply_properties(properties)
+        entity.set_td_available(config.get("available", True))
+        entity.set_owner(owner)
+
+        @callback
+        def release() -> None:
+            # Leave the entity (TypeDaemon may come back); just mark it unavailable if still ours
+            if entity.owner is owner:
+                entity.set_owner(None)
+                entity.async_write_if_added()
+
+        # Releases at once if the subscription ended while this awaited
+        owner.on_end(release)
+        if is_new:
+            async_add_entities([entity])
+        else:
+            entity.async_write_if_added()
+        return entity
+
+
+@callback
+def async_update_entity(hass: HomeAssistant, domain: str, unique_id: str, changes: dict[str, Any]) -> bool:
+    """Replace the entity's `ha_properties` snapshot and/or set TypeDaemon's `available` flag, as given. False if
+    there's no such entity. Raises InvalidProperties (changing nothing)."""
+    entity = get_entity(hass, domain, unique_id)
+    if entity is None:
+        return False
+    if "ha_properties" in changes:
+        entity.apply_properties(entity.coerce_properties(changes["ha_properties"]))
+    if "available" in changes:
+        entity.set_td_available(changes["available"])
+    entity.async_write_if_added()
+    return True
 
 
 async def async_remove_entity(hass: HomeAssistant, domain: str, unique_id: str) -> None:
     """Remove an entity and its registry entry. Also works for entities not registered since HA started."""
-    entity: TypeDaemonEntity | None = hass.data[DOMAIN][DATA_ENTITIES].pop((domain, unique_id), None)
-    registry = er.async_get(hass)
-    if entity_id := registry.async_get_entity_id(domain, DOMAIN, unique_id):
-        # Removing the registry entry also removes a loaded entity
-        registry.async_remove(entity_id)
-    elif entity is not None and entity.hass is not None and entity.entity_id:
-        await entity.async_remove(force_remove=True)
+    async with hass.data[DOMAIN][DATA_ENTITY_LOCKS].hold((domain, unique_id)):
+        entity: TypeDaemonEntity | None = hass.data[DOMAIN][DATA_ENTITIES].pop((domain, unique_id), None)
+        registry = er.async_get(hass)
+        if entity_id := registry.async_get_entity_id(domain, DOMAIN, unique_id):
+            # Removing the registry entry also removes a loaded entity
+            registry.async_remove(entity_id)
+        elif entity is not None and entity.hass is not None and entity.entity_id:
+            await entity.async_remove(force_remove=True)

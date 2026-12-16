@@ -16,6 +16,7 @@ entity itself.
 from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import entity_sources
 from homeassistant.helpers.entity_platform import async_get_platforms
@@ -63,10 +64,11 @@ async def _async_move(hass: HomeAssistant, entity_id: str, platform: str, config
     registry = er.async_get(hass)
     entry = registry.async_get(entity_id)
     if entity_id in entity_sources(hass):
-        for entity_platform in async_get_platforms(hass, entry.platform):
-            if entity := entity_platform.entities.get(entity_id):
-                await entity.async_remove()
-                break
+        loaded = (p.entities[entity_id] for p in async_get_platforms(hass, entry.platform) if entity_id in p.entities)
+        if (entity := next(loaded, None)) is None:
+            # HA refuses to move a loaded entity's entry
+            raise HomeAssistantError(f"Can't unload {entity_id} from {entry.platform} to move it to {platform}")
+        await entity.async_remove()
 
     if entry.area_id is None and entry.device_id:
         device = dr.async_get(hass).async_get(entry.device_id)

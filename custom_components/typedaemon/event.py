@@ -5,7 +5,7 @@ TypeDaemon fires them with `typedaemon/entity/fire` (see websocket.py), which ca
 
 from typing import Any
 
-from homeassistant.components.event import EventDeviceClass, EventEntity
+from homeassistant.components.event import EventEntity
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -34,5 +34,4 @@ async_setup_entry = bridge_platform(
     Platform.EVENT,
     EventEntity,
     services={},
-    property_types={"device_class": EventDeviceClass},
 )

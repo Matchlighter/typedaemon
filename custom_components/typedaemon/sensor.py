@@ -39,7 +39,6 @@ async_setup_entry = bridge_platform(
     SensorEntity,
     services={},
     property_types={
-        "device_class": SensorDeviceClass,
         "state_class": SensorStateClass,
         "last_reset": datetime_type,
     },

@@ -1,9 +1,9 @@
 """Water heaters created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from homeassistant.components.water_heater import WaterHeaterEntity, WaterHeaterEntityFeature
+from homeassistant.components.water_heater import WaterHeaterEntity
 from homeassistant.const import Platform
 
-from .entity import SystemTemperatureUnit, bridge_platform, flags, temperature_unit_type
+from .entity import SystemTemperatureUnit, bridge_platform, temperature_unit_type
 
 async_setup_entry = bridge_platform(
     Platform.WATER_HEATER,
@@ -16,7 +16,6 @@ async_setup_entry = bridge_platform(
         "async_set_operation_mode": "set_mode",
     },
     property_types={
-        "supported_features": flags(WaterHeaterEntityFeature),
         "temperature_unit": temperature_unit_type,
     },
     mixins=(SystemTemperatureUnit,),

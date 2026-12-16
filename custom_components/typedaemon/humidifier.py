@@ -1,14 +1,9 @@
 """Humidifiers created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from homeassistant.components.humidifier import (
-    HumidifierAction,
-    HumidifierDeviceClass,
-    HumidifierEntity,
-    HumidifierEntityFeature,
-)
+from homeassistant.components.humidifier import HumidifierAction, HumidifierEntity
 from homeassistant.const import Platform
 
-from .entity import bridge_platform, flags
+from .entity import bridge_platform
 
 async_setup_entry = bridge_platform(
     Platform.HUMIDIFIER,
@@ -20,8 +15,6 @@ async_setup_entry = bridge_platform(
         "async_set_mode": "set_mode",
     },
     property_types={
-        "supported_features": flags(HumidifierEntityFeature),
-        "device_class": HumidifierDeviceClass,
         "action": HumidifierAction,
     },
 )

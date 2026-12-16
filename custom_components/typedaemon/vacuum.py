@@ -1,9 +1,9 @@
 """Vacuums created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from homeassistant.components.vacuum import StateVacuumEntity, VacuumActivity, VacuumEntityFeature
+from homeassistant.components.vacuum import StateVacuumEntity, VacuumActivity
 from homeassistant.const import Platform
 
-from .entity import bridge_platform, flags
+from .entity import bridge_platform
 
 async_setup_entry = bridge_platform(
     Platform.VACUUM,
@@ -19,7 +19,6 @@ async_setup_entry = bridge_platform(
         "async_send_command": "send_command",
     },
     property_types={
-        "supported_features": flags(VacuumEntityFeature),
         "activity": VacuumActivity,
     },
 )

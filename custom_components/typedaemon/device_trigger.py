@@ -9,13 +9,8 @@ is disconnected, so automations that use them stay editable.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
-
-try:
-    import probatio as vol  # HA >= 2026.10
-except ImportError:  # pragma: no cover
-    import voluptuous as vol
 
 from homeassistant.components.device_automation import DEVICE_TRIGGER_BASE_SCHEMA
 from homeassistant.const import CONF_DEVICE_ID, CONF_DOMAIN, CONF_PLATFORM, CONF_TYPE
@@ -24,8 +19,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
+from .compat import vol
 from .const import CONF_DEVICE, CONF_UNIQUE_ID, DATA_ENTRY, DATA_TRIGGERS, DOMAIN
-from .entity import InvalidProperties, device_info_from_td
+from .entity import InvalidProperties, Registration, device_info_from_td
 
 # The `domain` TypeDaemon registers device triggers under (HA's name for the feature)
 DEVICE_TRIGGER_DOMAIN = "device_automation"
@@ -47,6 +43,8 @@ class DeviceTrigger:
     device_id: str
     type: str
     subtype: str | None
+    # The registration that last registered it, while open
+    owner: Registration | None = field(default=None, compare=False)
 
     @property
     def key(self) -> _Key:
@@ -83,9 +81,15 @@ def _prune_device(hass: HomeAssistant, device_id: str) -> None:
         registry.async_update_device(device_id, remove_config_entry_id=hass.data[DOMAIN][DATA_ENTRY].entry_id)
 
 
+def get_trigger(hass: HomeAssistant, unique_id: str) -> DeviceTrigger | None:
+    """A registered trigger."""
+    return _store(hass).triggers.get(unique_id)
+
+
 @callback
-def async_upsert_trigger(hass: HomeAssistant, config: dict[str, Any]) -> DeviceTrigger:
-    """Create the trigger (and the app's device) or update an existing one. Raises InvalidProperties."""
+def async_upsert_trigger(hass: HomeAssistant, config: dict[str, Any], owner: Registration) -> DeviceTrigger:
+    """Create the trigger (and the app's device) or update an existing one, owned by `owner` while it's open (the
+    trigger stays after). Raises InvalidProperties."""
     trigger_type, subtype = _properties(config["ha_properties"])
     device_info = device_info_from_td(config.get(CONF_DEVICE))
     if device_info is None:
@@ -95,8 +99,15 @@ def async_upsert_trigger(hass: HomeAssistant, config: dict[str, Any]) -> DeviceT
 
     store = _store(hass)
     previous = store.triggers.get(config[CONF_UNIQUE_ID])
-    trigger = DeviceTrigger(config[CONF_UNIQUE_ID], device.id, trigger_type, subtype)
+    trigger = DeviceTrigger(config[CONF_UNIQUE_ID], device.id, trigger_type, subtype, owner)
     store.triggers[trigger.unique_id] = trigger
+
+    @callback
+    def release() -> None:
+        if trigger.owner is owner:
+            trigger.owner = None
+
+    owner.on_end(release)
     if previous is not None and previous.device_id != device.id:
         _prune_device(hass, previous.device_id)
     return trigger

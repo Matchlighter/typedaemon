@@ -1,14 +1,9 @@
 """Alarm control panels created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from homeassistant.components.alarm_control_panel import (
-    AlarmControlPanelEntity,
-    AlarmControlPanelEntityFeature,
-    AlarmControlPanelState,
-    CodeFormat,
-)
+from homeassistant.components.alarm_control_panel import AlarmControlPanelEntity, AlarmControlPanelState, CodeFormat
 from homeassistant.const import Platform
 
-from .entity import bridge_platform, flags
+from .entity import bridge_platform
 
 async_setup_entry = bridge_platform(
     Platform.ALARM_CONTROL_PANEL,
@@ -23,7 +18,6 @@ async_setup_entry = bridge_platform(
         "async_alarm_trigger": "trigger",
     },
     property_types={
-        "supported_features": flags(AlarmControlPanelEntityFeature),
         "alarm_state": AlarmControlPanelState,
         "code_format": CodeFormat,
     },

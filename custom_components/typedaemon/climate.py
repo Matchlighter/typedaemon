@@ -1,14 +1,9 @@
 """Climate entities created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from homeassistant.components.climate import (
-    ClimateEntity,
-    ClimateEntityFeature,
-    HVACAction,
-    HVACMode,
-)
+from homeassistant.components.climate import ClimateEntity, HVACAction, HVACMode
 from homeassistant.const import Platform
 
-from .entity import SystemTemperatureUnit, bridge_platform, enum_list, flags, temperature_unit_type
+from .entity import SystemTemperatureUnit, bridge_platform, enum_list, temperature_unit_type
 
 async_setup_entry = bridge_platform(
     Platform.CLIMATE,
@@ -25,7 +20,6 @@ async_setup_entry = bridge_platform(
         "async_set_preset_mode": "set_preset_mode",
     },
     property_types={
-        "supported_features": flags(ClimateEntityFeature),
         "hvac_mode": HVACMode,
         "hvac_modes": enum_list(HVACMode),
         "hvac_action": HVACAction,

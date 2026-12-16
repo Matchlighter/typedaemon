@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.camera import Camera
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.helpers.httpx_client import get_async_client
 
-from .entity import bridge_platform, flags
+from .entity import bridge_platform
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +75,5 @@ async_setup_entry = bridge_platform(
     Platform.CAMERA,
     Camera,
     services={},
-    property_types={"supported_features": flags(CameraEntityFeature)},
     mixins=(StreamCameraMixin,),
 )

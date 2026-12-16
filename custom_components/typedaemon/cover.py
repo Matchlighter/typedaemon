@@ -1,9 +1,9 @@
 """Covers created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from homeassistant.components.cover import CoverDeviceClass, CoverEntity, CoverEntityFeature
+from homeassistant.components.cover import CoverEntity
 from homeassistant.const import Platform
 
-from .entity import bridge_platform, flags
+from .entity import bridge_platform
 
 async_setup_entry = bridge_platform(
     Platform.COVER,
@@ -18,9 +18,5 @@ async_setup_entry = bridge_platform(
         "async_close_cover_tilt": "close_tilt",
         "async_set_cover_tilt_position": "set_tilt",
         "async_stop_cover_tilt": "stop_tilt",
-    },
-    property_types={
-        "supported_features": flags(CoverEntityFeature),
-        "device_class": CoverDeviceClass,
     },
 )

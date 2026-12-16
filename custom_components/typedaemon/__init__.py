@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from .const import (
     DATA_BRIDGE_PLATFORMS,
     DATA_ENTITIES,
+    DATA_ENTITY_LOCKS,
     DATA_ENTRY,
     DATA_FORWARDED_PLATFORMS,
     DATA_PENDING_CALLS,
@@ -21,6 +22,7 @@ from .const import (
     DOMAIN,
 )
 from .device_trigger import TriggerStore
+from .locks import KeyedLocks
 from .websocket import register_websocket_handlers, unregister_all
 
 
@@ -36,7 +38,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Entity bridge platforms are set up when TypeDaemon first registers an entity of their domain (see entity.py)
         DATA_BRIDGE_PLATFORMS: {},
         DATA_FORWARDED_PLATFORMS: set(),
-        DATA_PLATFORM_LOCKS: {},
+        DATA_PLATFORM_LOCKS: KeyedLocks(),
+        DATA_ENTITY_LOCKS: KeyedLocks(),
     }
     register_websocket_handlers(hass)
     return True
@@ -47,6 +50,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(
         entry, hass.data[DOMAIN][DATA_FORWARDED_PLATFORMS]
     )
-    unregister_all(hass)
-    hass.data.pop(DOMAIN, None)
+    if unload_ok:
+        unregister_all(hass)
+        hass.data.pop(DOMAIN, None)
     return unload_ok
