@@ -121,7 +121,7 @@ Each MQTT entity belongs to a device in HA. By default that is a device for the 
 There are two camera types. They are separate kinds of entity, so their ids don't clash.
 
 - **`ha.entity.camera`**: a snapshot camera over MQTT. Its state is the image bytes, and HA shows the last image pushed. It doesn't need the companion integration, but there is no live video.
-- **`ha.entity.stream_camera`**: a live stream camera via the [companion integration](./home-assistant#companion-integration). Its state is a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Stills come from `still_image_url` if set, otherwise from the stream.
+- **`ha.entity.stream_camera`**: a live stream camera via the [companion integration](./home-assistant#companion-integration). Its state is a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Stills come from `still_image_url` if set, otherwise from the stream. It needs the `integration` entity backend (the Home Assistant plugin's `entities: integration` option) and fails to register under the default `mqtt` backend.
 
 ```ts
 @ha.entity.stream_camera({ id: "front_door", name: "Front Door", still_image_url: "http://cam.lan/snapshot.jpg" })

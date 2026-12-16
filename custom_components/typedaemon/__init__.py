@@ -1,7 +1,7 @@
 """TypeDaemon companion integration.
 
 Exposes Websocket commands that allow TypeDaemon to register Home Assistant actions (services)
-under the `typedaemon` domain and handle them remotely, to receive webhooks, to provide stream cameras (camera platform) and to create entities whose state and services
+under the `typedaemon` domain and handle them remotely, to receive webhooks, and to create entities whose state and services
 TypeDaemon handles (entity bridge, see entity.py).
 """
 
@@ -11,7 +11,6 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     DATA_BRIDGE_PLATFORMS,
-    DATA_CAMERAS,
     DATA_ENTITIES,
     DATA_PENDING_CALLS,
     DATA_SERVICES,
@@ -20,7 +19,7 @@ from .const import (
 )
 from .websocket import register_websocket_handlers, unregister_all
 
-# Camera hosts stream cameras; the others are entity bridge platforms (see entity.py)
+# Entity bridge platforms (see entity.py)
 PLATFORMS = [Platform.CAMERA, Platform.FAN, Platform.SWITCH]
 
 
@@ -29,7 +28,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN] = {
         DATA_SERVICES: {},
         DATA_PENDING_CALLS: {},
-        DATA_CAMERAS: {},
         DATA_WEBHOOKS: {},
         DATA_ENTITIES: {},
         DATA_BRIDGE_PLATFORMS: {},

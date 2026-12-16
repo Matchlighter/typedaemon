@@ -146,6 +146,11 @@ class TypeDaemonEntity(Entity):
         for key, value in properties.items():
             setattr(self, f"_attr_{key}", value)
         self._property_keys = set(properties)
+        self.on_properties_applied()
+
+    @callback
+    def on_properties_applied(self) -> None:
+        """Called after each `apply_properties`, before state is written. For domains reacting to property changes."""
 
     @callback
     def set_td_available(self, available: bool) -> None:
@@ -213,6 +218,7 @@ def bridge_entity_class(
     services: Mapping[str, str],
     property_types: Mapping[str, Callable[[Any], Any]] | None = None,
     attr_properties: Iterable[str] = (),
+    mixins: Iterable[type] = (),
 ) -> type[TypeDaemonEntity]:
     """Build a bridge entity class for HA's entity class of a domain.
 
@@ -220,6 +226,7 @@ def bridge_entity_class(
     - `property_types`: extra `TypeDaemonEntity.property_types` (eg `{"supported_features": flags(FanEntityFeature)}`)
     - `attr_properties`: properties HA's class computes from others (eg FanEntity's `is_on`) that should read
       `_attr_<name>`, as TypeDaemon sends them, instead
+    - `mixins`: classes placed before `TypeDaemonEntity`, to override its hooks (eg `on_properties_applied`) or HA's methods
     """
     namespace: dict[str, Any] = {
         "property_types": {**TypeDaemonEntity.property_types, **(property_types or {})},
@@ -231,7 +238,7 @@ def bridge_entity_class(
     }
     return types.new_class(
         f"TypeDaemon{ha_entity_class.__name__}",
-        (TypeDaemonEntity, ha_entity_class),
+        (*mixins, TypeDaemonEntity, ha_entity_class),
         exec_body=lambda ns: ns.update(namespace),
     )
 
@@ -242,9 +249,10 @@ def bridge_platform(
     services: Mapping[str, str],
     property_types: Mapping[str, Callable[[Any], Any]] | None = None,
     attr_properties: Iterable[str] = (),
+    mixins: Iterable[type] = (),
 ):
     """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities (see `bridge_entity_class`)."""
-    entity_class = bridge_entity_class(ha_entity_class, services, property_types, attr_properties)
+    entity_class = bridge_entity_class(ha_entity_class, services, property_types, attr_properties, mixins)
 
     async def async_setup_entry(
         hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
