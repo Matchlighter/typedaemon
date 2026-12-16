@@ -1,6 +1,6 @@
-import { action, observable } from "mobx";
+import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
+import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
 
 /** Direction of a `fan` */
 export type FanDirection = "forward" | "reverse";
@@ -93,29 +93,38 @@ export class TDFan extends BooleanEntityClass<FanServices, FanOptions> {
         return dd;
     }
 
-    @action
+    protected optimistic_updates(): OptimisticUpdates<FanServices> {
+        return {
+            turn_on: () => { this.state = true },
+            turn_off: () => { this.state = false },
+            set_percentage: (pct) => {
+                this.percentage = pct;
+                this.state = pct > 0;
+            },
+            set_preset_mode: (mode) => { this.preset_mode = mode },
+            set_oscillating: (osc) => { this.oscillating = osc },
+            set_direction: (dir) => { this.direction = dir },
+        };
+    }
+
     handle_command(payload: any, key?: string) {
         if (key == "command") {
             const on = parseOnOff(payload);
             if (on == null) return;
-            this.dispatch(on ? this.on_turn_on : this.on_turn_off, [], () => { this.state = on });
+            return this.invoke(on ? "turn_on" : "turn_off", []);
         } else if (key == "percentage_command") {
             const pct = parseNumberPayload(payload);
             if (pct == null) return;
-            this.dispatch(this.on_set_percentage, [pct], () => {
-                this.percentage = pct;
-                this.state = pct > 0;
-            });
+            return this.invoke("set_percentage", [pct]);
         } else if (key == "preset_mode_command") {
             if (!this.options?.preset_modes?.includes(payload)) return;
-            this.dispatch(this.on_set_preset_mode, [payload], () => { this.preset_mode = payload });
+            return this.invoke("set_preset_mode", [payload]);
         } else if (key == "oscillation_command") {
             if (!Object.hasOwn(OSCILLATION, payload)) return;
-            const osc = OSCILLATION[payload as keyof typeof OSCILLATION];
-            this.dispatch(this.on_set_oscillating, [osc], () => { this.oscillating = osc });
+            return this.invoke("set_oscillating", [OSCILLATION[payload as keyof typeof OSCILLATION]]);
         } else if (key == "direction_command") {
             if (payload != "forward" && payload != "reverse") return;
-            this.dispatch(this.on_set_direction, [payload], () => { this.direction = payload });
+            return this.invoke("set_direction", [payload]);
         }
     }
 }

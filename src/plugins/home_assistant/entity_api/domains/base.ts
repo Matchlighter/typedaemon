@@ -1,5 +1,5 @@
 
-import { action, observable } from "mobx";
+import { action, observable, runInAction } from "mobx";
 import { TDAbstractEntity, TDAbstractEntityOptions } from "../general";
 
 export const KEEP_ATTRS = Symbol("Keep Attrs")
@@ -37,11 +37,12 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     // }
 
     /**
-     * Called with each command payload HA sends. Domains with `on_<command>` handlers route commands to them instead.
-     * Assign your own to handle commands (the default logs the payload)
+     * Called with each MQTT command payload HA sends. Domains with `on_<service>` handlers parse the payload and pass it
+     * to `invoke` instead. Assign your own to handle raw commands (the default logs the payload).
+     * A returned promise's rejection is logged as the app's error.
      * @param key Which command topic it arrived on (see `command_keys()`); `"command"` for the primary `command_topic`.
      */
-    handle_command(payload: any, key?: string) {
+    handle_command(payload: any, key?: string): void | Promise<unknown> {
         // TODO
         console.log(payload)
     }
@@ -63,8 +64,35 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     }
 
     /**
+     * Run HA service `service` on the entity: call the app's `on_<service>` handler when set, otherwise apply the
+     * domain's optimistic update (see `optimistic_updates()`) so HA reflects the change without the app's involvement.
+     * Transport-neutral: backends parse their payloads into `args` and call this.
+     *
+     * The handler is called (or the update applied) synchronously; the returned promise settles when the handler's
+     * result does, and rejects with the handler's error, sync or async.
+     */
+    async invoke<K extends keyof S & string>(service: K, args: S[K]): Promise<void> {
+        const handler: ((...args: S[K]) => unknown) | undefined = (this as any)[`on_${service}`];
+        if (handler) {
+            await handler.apply(this, args);
+            return;
+        }
+        const optimistic = this.optimistic_updates()[service];
+        if (optimistic) runInAction(() => optimistic.apply(this, args));
+    }
+
+    /**
+     * Per-service fallbacks `invoke` applies when the app hasn't set the service's `on_<service>` handler. Services
+     * left out do nothing without a handler. Override and extend `super.optimistic_updates()`.
+     */
+    protected optimistic_updates(): OptimisticUpdates<S> {
+        return {};
+    }
+
+    /**
      * Dispatch a command from HA: call `handler` when the app set one, otherwise apply `optimistic` (if given) so HA
      * reflects the change without the app's involvement.
+     * @deprecated Domains are moving to `invoke` with `optimistic_updates()`
      */
     protected dispatch<A extends any[]>(handler: ((...args: A) => void) | undefined, args: A, optimistic?: () => void) {
         if (handler) return handler.apply(this, args);
@@ -104,9 +132,13 @@ export function discoveryPassOptions<O extends {}>(options: O | undefined, keys:
  * `on_<service>` handler properties for a domain's Services map. Merge into the entity class so handler names always
  * match the services: `export interface TDFan extends CommandHandlers<FanServices> { }`
  */
-/** `on_<command>` handlers for the commands `S` */
 export type CommandHandlers<S extends Record<string, any[]>> = {
-    [K in keyof S & string as `on_${K}`]?: (...args: S[K]) => void;
+    [K in keyof S & string as `on_${K}`]?: (...args: S[K]) => void | Promise<void>;
+}
+
+/** Optimistic fallbacks for the services `S`, keyed by service name (see `EntityClass.optimistic_updates()`) */
+export type OptimisticUpdates<S extends Record<string, any[]>> = {
+    [K in keyof S & string]?: (...args: S[K]) => void;
 }
 
 /** Base for entities whose boolean state is published as HA's default `ON`/`OFF` payloads */

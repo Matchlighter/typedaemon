@@ -1,5 +1,5 @@
 
-import { BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions, parseOnOff } from "./base";
+import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, OptimisticUpdates, discoveryPassOptions, parseOnOff } from "./base";
 
 type SwitchDeviceClass = string;
 
@@ -30,10 +30,14 @@ export interface SwitchOptions extends EntityOptionsCommon, EntityOptionsCommonW
 }
 
 type SwitchServices = {
-    turn_on: [value: boolean];
-    turn_off: [value: string];
+    turn_on: [];
+    turn_off: [];
 }
 
+/**
+ * MQTT Switch. State is boolean (on/off). Commands from HA call `on_turn_on`/`on_turn_off`; when a handler isn't set
+ * the command is applied optimistically.
+ */
 export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> {
     /** The HA domain */
     static domain = "switch";
@@ -50,8 +54,19 @@ export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> 
         return dd;
     }
 
+    protected optimistic_updates(): OptimisticUpdates<SwitchServices> {
+        return {
+            turn_on: () => { this.state = true },
+            turn_off: () => { this.state = false },
+        };
+    }
+
     handle_command(payload: any) {
         const on = parseOnOff(payload);
-        if (on != null) this.state = on;
+        if (on == null) return;
+        return this.invoke(on ? "turn_on" : "turn_off", []);
     }
 }
+
+/** `on_<service>` handlers, called for commands from HA */
+export interface TDSwitch extends CommandHandlers<SwitchServices> { }

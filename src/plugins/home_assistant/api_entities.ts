@@ -359,9 +359,8 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         /** Create a `switch` entity and update it whenever the decorated getter/accessor is updated */
         switch: basicRWApi<TDSwitch>(domain_entities.switch, (app, entity, set) => {
-            entity.handle_command = (v) => {
-                set(v == "ON");
-            }
+            entity.on_turn_on = () => set(true);
+            entity.on_turn_off = () => set(false);
         }),
 
         /** Create a `select` entity and update it whenever the decorated getter/accessor is updated */

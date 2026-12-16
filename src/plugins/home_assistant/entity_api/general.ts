@@ -1,6 +1,7 @@
 
 import { action } from "mobx";
 import { ha } from "../..";
+import { handle_client_error } from "../../base";
 import { plgmobx } from "../../mobx";
 import { setAutocleaner } from "./auto_cleaning";
 import { TDDevice, TDEntity } from "./base";
@@ -171,10 +172,11 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     }
 
     /**
-     * Handle a payload received on one of the entity's command topics.
+     * Handle a payload received on one of the entity's command topics. A returned promise's rejection is logged as the
+     * app's error.
      * @param key Which command topic it arrived on (see `command_keys()`); `"command"` for the primary `command_topic`.
      */
-    handle_command(payload: any, key?: string) {
+    handle_command(payload: any, key?: string): void | Promise<unknown> {
         // TODO Map services
         // TODO
     }
@@ -269,7 +271,9 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         // Listen for Commands
         for (const key of this.command_keys()) {
             this._disposers.append(mqtt.subscribe(this.command_topic_for(key), action((topic, payload) => {
-                this.handle_command(payload, key);
+                // The subscription logs sync throws as the app's errors; do the same for rejections (e.g. a handler's error via `invoke`)
+                const result = this.handle_command(payload, key);
+                if (result instanceof Promise) result.catch(handle_client_error);
             })))
         }
 
