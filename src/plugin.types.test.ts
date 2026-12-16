@@ -13,7 +13,7 @@ describe("typedaemon/plugin typing", () => {
             readonly api = {
                 bump: () => {
                     sdk.assert_application_context();
-                    const app: import("./plugin").ApplicationInstance = sdk.current.application;
+                    const app: import("./plugin").AppHandle = sdk.current.application;
                     const n = sdk.getOrCreateLocalData(this, app, "count", () => ({ n: this.config.start ?? 0 }));
                     return ++n.n;
                 },
@@ -27,5 +27,21 @@ describe("typedaemon/plugin typing", () => {
 
         const plugin: import("./plugin").PluginInstance = sdk.current.plugin;
         void config; void bad; void plugin;
+    });
+
+    typeTest("the calling app is a narrow AppHandle; the daemon's ApplicationInstance stays internal", () => {
+        type AppHandle = import("./plugin").AppHandle;
+        expectTypeOf<keyof AppHandle>().toEqualTypeOf<
+            "id" | "uuid" | "state" | "source_directory" | "cleanups" | "invoke" | "logMessage" | "logClientMessage" | "addLifeCycleHook"
+        >();
+        expectTypeOf(sdk.current.application).toEqualTypeOf<AppHandle>();
+        // @ts-expect-error not exported
+        type _Internal = import("./plugin").ApplicationInstance;
+
+        // SDK helpers take the handle; built-in plugins pass (and get back) the full instance
+        type ApplicationInstance = import("./hypervisor/application_instance").ApplicationInstance;
+        expectTypeOf<ApplicationInstance>().toMatchTypeOf<AppHandle>();
+        expectTypeOf(sdk.plgmobx.autorun).parameter(0).toEqualTypeOf<AppHandle>();
+        expectTypeOf(sdk.getOrCreateLocalData<number, import("./plugin").Plugin, ApplicationInstance>).parameter(3).parameter(1).toEqualTypeOf<ApplicationInstance>();
     });
 });

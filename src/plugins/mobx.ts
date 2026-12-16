@@ -2,6 +2,7 @@
 import * as mobx from "mobx";
 import { current } from "../hypervisor/current";
 import { LifecycleHelper } from "../common/lifecycle_helper";
+import type { AppHandle, ApplicationInstance } from "../hypervisor/application_instance";
 import { bind_callback_env } from "./base";
 
 function wrap_disposer(scope: { cleanups: LifecycleHelper }, disposer: () => void): any {
@@ -58,10 +59,11 @@ export const appmobx: typeof mobx = {
     computed: wrap_computed((args) => { args[0] = bind_callback_env(args[0]) }),
 }
 
-function plgWrapAndTrack<F extends (...args: any[]) => any>(f: F): (scope: { cleanups: LifecycleHelper }, ...rest: Parameters<F>) => ReturnType<F> {
-    return ((scope, ...args: Parameters<F>): ReturnType<F> => {
+function plgWrapAndTrack<F extends (...args: any[]) => any>(f: F): (app: AppHandle, ...rest: Parameters<F>) => ReturnType<F> {
+    return ((app, ...args: Parameters<F>): ReturnType<F> => {
         const disposer = f(...args);
-        return wrap_disposer(scope, disposer)
+        // AppHandle only narrows the type: the object is the daemon's ApplicationInstance
+        return wrap_disposer(app as ApplicationInstance, disposer)
     });
 }
 

@@ -31,26 +31,18 @@
     "homeAssistantApi",
     "httpApi",
     "mqttApi",
-    // Daemon internals that `typedaemon/plugin` reaches through ApplicationInstance, PluginInstance and
+    // Daemon internals that `typedaemon/plugin` reaches through PluginInstance and
     // BaseInstanceClient. Plugin authors get those objects from the daemon and don't construct or extend them
-    "AppLifecycle",
     "AppNamespace",
     "BaseInstance",
     "BaseInstanceConfig",
     "Cleaner",
-    "DestroyerStore",
     "ExtendedLoger",
     "Hypervisor",
     "InstanceContext",
     "InstanceIssue",
     "InstanceLogConfig",
-    "LifecycleEvents",
     "LifecycleHelper",
-    "LifecycleHookType",
-    "PersistentStorage",
-    "ResumableStore",
-    "ScheduleRegistry",
-    "ScriptRegistry",
     "StartCause"
   ],
   "hideGenerator": true,

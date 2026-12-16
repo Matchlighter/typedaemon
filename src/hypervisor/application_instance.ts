@@ -28,6 +28,7 @@ import { installDependencies } from './packages';
 import { PersistentStorage } from './persistent_storage';
 import { captureExceptionWithSourceMaps } from './sentry';
 import { createApplicationVM, determineModuleContext } from './vm';
+import type { LogLevel } from './logging';
 
 export interface ApplicationMetadata {
     applicationClass?: typeof Application;
@@ -42,6 +43,35 @@ export type MyConditionalKeys<Base, Condition> = {
 
 type LifecycleHookType = "started";
 
+/**
+ * An app, as a plugin sees it: what a plugin may use of the app calling into it. Get the calling app from
+ * `current.application` (in the SDK's `current`) while app code runs, eg in an API method or a decorator hook.
+ *
+ * The daemon passes its own app instance; this type only limits what plugins rely on. Don't implement it yourself.
+ */
+export interface AppHandle {
+    /** The app's id: its key in `apps` in the config */
+    readonly id: string;
+    /** A stable id for the app: `uuid` from its config, else its id. Use it in names outside the daemon (topics, routes, HA ids) */
+    readonly uuid: string;
+    /** Where the app is in its lifecycle. `'starting'` while its `initialize()` runs */
+    readonly state: AppLifecycle;
+    /** The directory of the app's entry file. Resolve paths the app passes in against it */
+    readonly source_directory: string;
+    /** What runs when the app stops. Register teardown of anything you set up for the app (subscriptions, routes, listeners) */
+    readonly cleanups: {
+        append(cleaner: () => void | Promise<void>): void;
+    };
+    /** Call `func` as this app, so `current.application` is this app and errors and logs are attributed to it */
+    invoke<F extends (...params: any[]) => any>(func: F, ...params: Parameters<F>): ReturnType<F>;
+    /** Log to the app's log as TypeDaemon (a message about the app, filtered by its `logging.system_level`) */
+    logMessage(level: LogLevel, ...message: any[]): void;
+    /** Log to the app's log as the app itself (filtered by its `logging.level`) */
+    logClientMessage(level: LogLevel, ...message: any[]): void;
+    /** Run `hook` (as the app) once the app has started. Fires only if added before then: check `state` is `'starting'` */
+    addLifeCycleHook(event: "started", hook: () => void): void;
+}
+
 class ShuttingDown extends Error { };
 
 const MessagingHandled = Symbol("MessagingHandled");
@@ -49,7 +79,7 @@ const MessagingHandled = Symbol("MessagingHandled");
 /** Max time an Application's `initialize()` may take before startup is considered failed */
 const INITIALIZE_TIMEOUT = 60_000;
 
-export class ApplicationInstance extends BaseInstance<AppConfiguration, Application, {}> {
+export class ApplicationInstance extends BaseInstance<AppConfiguration, Application, {}> implements AppHandle {
     get kind() { return "application" as const }
 
     get uuid() {

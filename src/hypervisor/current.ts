@@ -1,5 +1,6 @@
 // Imported nearly everywhere: keep value imports to leaf modules, or every importer pulls in the whole Hypervisor
-import type { ApplicationInstance } from "./application_instance";
+import type { AppHandle, ApplicationInstance } from "./application_instance";
+import type { Hypervisor } from "./hypervisor";
 import { BaseInstance, CurrentHypervisor, CurrentInstanceStack } from "./managed_apps";
 import type { PluginInstance } from "./plugin_instance";
 import { implementCurrent } from "./safe_current";
@@ -29,3 +30,13 @@ export const current = {
 }
 
 implementCurrent(current);
+
+/** `current` as the plugin SDK exposes it: the same object, typed with what plugins may use */
+export interface PluginCurrent {
+    /** The app the calling code runs for; null when no app is calling (eg in a plugin's own timers). See `assert_application_context` */
+    readonly application: AppHandle;
+    /** The plugin the calling code runs for, if any */
+    readonly plugin: PluginInstance;
+    /** The daemon itself. Its internals have no documented API */
+    readonly hypervisor: Hypervisor;
+}

@@ -78,6 +78,8 @@ export default definePlugin<CounterConfig>({
 
 `Plugin` has one abstract member, `configuration_updated`. The base class ([`Plugin`](/api/classes/typedaemon_plugin.Plugin)) also has hooks for the dashboard: `connectionState`, `connectionTarget` and `statusSummary`, plus `connectionChanged()` to tell the dashboard they changed.
 
+While app code calls into your plugin, `current.application` is the calling app, as an [`AppHandle`](/api/interfaces/typedaemon_plugin.AppHandle): its `id` and `uuid`, its lifecycle `state`, `cleanups` to register per-app teardown with, `invoke` to run code as the app, and its log. Outside an app call it is null; `assert_application_context()` throws in that case.
+
 `typedaemon/plugin` has helpers for plugins that serve apps:
 
 - `getOrCreateLocalData(plugin, app, key, builder)` keeps per-app state. It is dropped with the app, so it needs no cleanup.

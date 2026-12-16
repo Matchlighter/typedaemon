@@ -4,7 +4,7 @@ import { Constructor } from "type-fest";
 
 import { LifecycleHelper } from "../common/lifecycle_helper";
 import type { PluginConnectionState } from "../common/shared_types";
-import type { ApplicationInstance } from "../hypervisor/application_instance";
+import type { AppHandle } from "../hypervisor/application_instance";
 import type { BasePluginConfig } from "../hypervisor/config_plugin";
 import { current } from "../hypervisor/current";
 import { BaseInstanceClient, HyperWrapper } from "../hypervisor/managed_apps";
@@ -161,16 +161,17 @@ export function makeApiExport<F extends ApiFactory<any>>(factory: F): DefaultApi
 
 type StoresByType<T = any> = Map<Constructor<T>, T>
 type PluginStores = WeakMap<PluginInstance, StoresByType>
-type AppPluginStores = WeakMap<ApplicationInstance, PluginStores>
+type AppPluginStores = WeakMap<AppHandle, PluginStores>
 
 const LocalDatas: AppPluginStores = new WeakMap();
 
 /** Like `getOrCreateLocalData`, but never creates */
-export function peekLocalData<T>(plugin: Plugin, app: ApplicationInstance, key: any): T | undefined {
+export function peekLocalData<T>(plugin: Plugin, app: AppHandle, key: any): T | undefined {
     return LocalDatas.get(app)?.get(plugin[HyperWrapper])?.get(key);
 }
 
-export function getOrCreateLocalData<T, P extends Plugin>(plugin: P, app: ApplicationInstance, key: any, builder: (plugin: P, app: ApplicationInstance) => T): T {
+/** `plugin`'s data for `app` under `key`, built by `builder` on first use. Dropped with the app */
+export function getOrCreateLocalData<T, P extends Plugin, A extends AppHandle>(plugin: P, app: A, key: any, builder: (plugin: P, app: A) => T): T {
     const app_data = getOrMakeMapEntry(LocalDatas, app, () => new WeakMap());
     const plugin_data = getOrMakeMapEntry(app_data, plugin[HyperWrapper], () => new Map());
     const data = getOrMakeMapEntry(plugin_data, key, () => builder(plugin, app))
