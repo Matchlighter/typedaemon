@@ -139,8 +139,10 @@ plugins: {
 ```
 
 ```ts
-const counter = get_plugin("counter", "counter"); // CounterApi
+const counter = get_plugin("counter"); // CounterApi
 ```
+
+`get_plugin(id)` is typed from your config: TypeDaemon writes `.typedaemon/gen.plugins.d.ts`, mapping each plugin id that has a `type` to that type, and rewrites it when `plugins` changes (as it does `gen.apps.d.ts` for apps). Ids without a `type`, or ids not in the config, take `get_plugin(id, type)` or `get_plugin<Api>(id)` instead.
 
 `get_plugin(id, type)` also checks at runtime that the plugin is of that type. Leave the second argument of `PluginRegistration` out for a plugin without an API. A plugin's `type` should differ from the names of built-in plugins (`home_assistant`, `mqtt`, `http`): a built-in type always wins over `source`, and a built-in type that also has `source` is an error.
 
@@ -184,7 +186,7 @@ plugins: {
 
 TypeDaemon installs `dependencies` before it starts plugins. A `type` that looks like a package name but isn't installed fails with a message that says so. Once the package is loaded it is shared with apps: an app that imports it gets the plugin's instance, not a second copy in its sandbox.
 
-Because the package's types register under the package name, `get_plugin("counter", "typedaemon-plugin-counter")` is the typed form. Types from the package reach your config only if its augmentation is in your TypeScript program, which means importing the package's types once, for example `import type {} from "typedaemon-plugin-counter";` in a config-side file.
+Because the package's types register under the package name, `get_plugin("counter", "typedaemon-plugin-counter")` is the typed form (or just `get_plugin("counter")` for a configured id). Types from the package reach your config only if its augmentation is in your TypeScript program, which means importing the package's types once, for example `import type {} from "typedaemon-plugin-counter";` in a config-side file.
 
 ## Restart semantics
 

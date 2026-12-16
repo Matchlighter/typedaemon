@@ -66,6 +66,21 @@ export type PluginTypeWithApi = { [K in PluginType]: PluginRegistry[K] extends {
 export type PluginApiOf<P extends PluginTypeWithApi> = PluginRegistry[P] extends { api: infer A } ? A : never;
 
 /**
+ * Maps configured plugin ids (keys of `plugins`) to their `type`, so `get_plugin(id)` is typed.
+ *
+ * Populated by the generated `.typedaemon/gen.plugins.d.ts` via `declare module "@td"` augmentation.
+ * Plugins configured without a `type` are not listed.
+ */
+export interface PluginIdRegistry {}
+
+/** The API of the configured plugin `K` (its type's API, as declared in {@link PluginRegistry}) */
+export type PluginIdApi<K extends keyof PluginIdRegistry> =
+    PluginIdRegistry[K] extends infer T extends PluginTypeWithApi ? PluginApiOf<T> : never;
+
+/** Ids of configured plugins whose type declares an API */
+export type PluginIdWithApi = { [K in keyof PluginIdRegistry]: PluginIdRegistry[K] extends PluginTypeWithApi ? K : never }[keyof PluginIdRegistry];
+
+/**
  * A plugin loaded from `source` without a `type`: needs no {@link PluginRegistry} entry, and its options aren't
  * checked. Give `type` (registered, eg. by the plugin file's own augmentation) to have them checked.
  */

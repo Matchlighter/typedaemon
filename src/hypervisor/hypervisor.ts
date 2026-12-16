@@ -19,7 +19,7 @@ import { cloneTree, DeepReadonly, fileExists, operationsDirectory, resolveSource
 
 import { controlSocketPath } from "../common/control_socket";
 import { installDaemonModuleResolution } from "../common/daemon_modules";
-import { saveAppRegistry, saveGeneratedTsconfig } from "../common/generate_tsconfig";
+import { savePluginRegistry, saveAppRegistry, saveGeneratedTsconfig } from "../common/generate_tsconfig";
 import { Plugin } from "../plugins/base";
 import { Application } from "../runtime/application";
 import { internal_sleep } from "../util";
@@ -202,6 +202,11 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         this.getAndWatchConfigEntry("apps", async () => {
             this.logMessage("debug", "Writing generated app registry");
             await saveAppRegistry(this)
+        })
+
+        this.getAndWatchConfigEntry("plugins", async () => {
+            this.logMessage("debug", "Writing generated plugin registry");
+            await savePluginRegistry(this)
         })
 
         configureSentry(this.currentConfig.sentry);
