@@ -1,5 +1,4 @@
-import type { EntityBackendKind } from "../backends";
-
+import type { WebsocketEntityBackend } from "../backends/websocket";
 import { action } from "mobx";
 import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions } from "./base";
 import { RawStatePayload } from "..";
@@ -12,11 +11,10 @@ export interface DeviceTriggerOptions extends EntityOptionsCommon, EntityOptions
     subtype: string;
 }
 
+/** Works with both entity backends. Over the integration it shows up in HA's automation editor on the app's device */
 export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptions> {
     /** The HA domain */
     static domain = "device_automation";
-    /** Only has an MQTT encoding */
-    static backend: EntityBackendKind = "mqtt";
 
     static { this._defaultAutocleaner(); }
 
@@ -37,9 +35,22 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
         return dd;
     }
 
+    /** Websocket encoding: the integration lists the trigger on the device by its type/subtype */
+    protected ha_properties() {
+        return {
+            type: this.options.type,
+            ...(this.options.subtype != null ? { subtype: this.options.subtype } : {}),
+        };
+    }
+
     /** Fire the trigger in HA */
     @action trigger() {
-        this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
+        const backend = this.backend;
+        if (backend.kind == "websocket") {
+            (backend as WebsocketEntityBackend).fire(this);
+        } else {
+            this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
+        }
     }
 
     protected _publishState(v: RawStatePayload<boolean>): void {

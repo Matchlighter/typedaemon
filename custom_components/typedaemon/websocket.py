@@ -23,6 +23,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_set_service_schema
 
 from .calls import CallForwarder
+from .device_trigger import (
+    DEVICE_TRIGGER_DOMAIN,
+    async_fire_trigger,
+    async_remove_trigger,
+    async_update_trigger,
+    async_upsert_trigger,
+)
 from .entity import (
     InvalidServices,
     Registration,
@@ -68,6 +75,7 @@ def register_websocket_handlers(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_register_entity)
     websocket_api.async_register_command(hass, websocket_update_entity)
     websocket_api.async_register_command(hass, websocket_remove_entity)
+    websocket_api.async_register_command(hass, websocket_fire_entity)
 
 
 @callback
@@ -338,6 +346,17 @@ async def websocket_register_entity(
         return
 
     domain, unique_id = msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID]
+    if domain == DEVICE_TRIGGER_DOMAIN:
+        # Not an entity: a trigger on the app's device. Nothing to own, so it stays when TypeDaemon disconnects
+        try:
+            async_upsert_trigger(hass, _message_config(msg))
+        except InvalidProperties as err:
+            connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
+            return
+        connection.subscriptions[msg[CONF_ID]] = lambda: None
+        connection.send_result(msg[CONF_ID])
+        return
+
     forwarder = CallForwarder(hass, connection, msg[CONF_ID])
     owner = Registration(forwarder)
     try:
@@ -376,6 +395,20 @@ def websocket_update_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Replace a bridge entity's property snapshot and/or set TypeDaemon's availability flag."""
+    if msg[CONF_DOMAIN] == DEVICE_TRIGGER_DOMAIN:
+        try:
+            known = CONF_HA_PROPERTIES not in msg or async_update_trigger(
+                hass, msg[CONF_UNIQUE_ID], msg[CONF_HA_PROPERTIES]
+            )
+        except InvalidProperties as err:
+            connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
+            return
+        if known:
+            connection.send_result(msg[CONF_ID])
+        else:
+            connection.send_error(msg[CONF_ID], "not_found", f"No trigger {msg[CONF_UNIQUE_ID]}")
+        return
+
     entity = get_entity(hass, msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID])
     if entity is None:
         connection.send_error(
@@ -410,5 +443,28 @@ async def websocket_remove_entity(
     """Remove a bridge entity and its entity registry entry. Succeeds if it doesn't exist."""
     if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
         return
-    await async_remove_entity(hass, msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID])
+    if msg[CONF_DOMAIN] == DEVICE_TRIGGER_DOMAIN:
+        async_remove_trigger(hass, msg[CONF_UNIQUE_ID])
+    else:
+        await async_remove_entity(hass, msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID])
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/fire",
+        **ENTITY_IDENT,
+    }
+)
+@callback
+def websocket_fire_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Fire a device trigger (domain `device_automation`): run the automations attached to it."""
+    if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
+        return
+    if msg[CONF_DOMAIN] != DEVICE_TRIGGER_DOMAIN or not async_fire_trigger(hass, msg[CONF_UNIQUE_ID]):
+        connection.send_error(msg[CONF_ID], "not_found", f"No trigger {msg[CONF_UNIQUE_ID]}")
+        return
     connection.send_result(msg[CONF_ID])

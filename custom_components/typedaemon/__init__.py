@@ -16,9 +16,11 @@ from .const import (
     DATA_PENDING_CALLS,
     DATA_PLATFORM_LOCKS,
     DATA_SERVICES,
+    DATA_TRIGGERS,
     DATA_WEBHOOKS,
     DOMAIN,
 )
+from .device_trigger import TriggerStore
 from .websocket import register_websocket_handlers, unregister_all
 
 
@@ -29,6 +31,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_PENDING_CALLS: {},
         DATA_WEBHOOKS: {},
         DATA_ENTITIES: {},
+        DATA_TRIGGERS: TriggerStore(),
         DATA_ENTRY: entry,
         # Entity bridge platforms are set up when TypeDaemon first registers an entity of their domain (see entity.py)
         DATA_BRIDGE_PLATFORMS: {},

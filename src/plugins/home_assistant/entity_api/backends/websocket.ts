@@ -45,6 +45,8 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  *   `typedaemon/action/response` (`error` is raised to the HA caller).
  *   Custom entities (`ws_custom_services()`) add `services`: the HA services forwarded by name, with HA's raw arguments.
  * - `typedaemon/entity/update` replaces the `ha_properties` snapshot and/or sets `available`.
+ * - `typedaemon/entity/fire` fires a device trigger (domain `device_automation`, which is no entity: HA lists it on the
+ *   device and runs the automations attached to it).
  * - `typedaemon/entity/remove` deletes the entity and its registry entry.
  *
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config.
@@ -173,6 +175,11 @@ export class WebsocketEntityBackend implements EntityBackend {
 
     private async update(entity: TDAbstractEntity<any>, change: { ha_properties?: Record<string, any>, available?: boolean }) {
         await this.transport.request("typedaemon/entity/update", { ...this.ident(entity), ...change });
+    }
+
+    /** Fire a device trigger (`typedaemon/entity/fire`): HA runs the automations attached to it */
+    fire(entity: TDAbstractEntity<any>) {
+        this.transport.request("typedaemon/entity/fire", this.ident(entity)).catch(err => this.logError(entity, "firing", err));
     }
 
     /** Remove the entity and its registry entry from HA. Works for entities not registered since HA (or TD) started */
