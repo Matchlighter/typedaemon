@@ -69,6 +69,15 @@ export const trackAutocleanEntity = (store: EntityStore, entity: TDEntity<any>) 
     application.persistedStorage.objectSet(autoCleanEntitiesKey(plugin), cleanerUUID(entity), makeEntry(entity, cleaner), { min_time_to_disk: 5000, max_time_to_disk: 15_000 });
 }
 
+/** Drop the entity's autoclean entry, if an earlier registration with `auto_clean` left one: registered without it, it stays in HA when undeclared */
+export const untrackAutocleanEntity = (store: EntityStore, entity: TDEntity<any>) => {
+    const key = autoCleanEntitiesKey(store.plugin);
+    const cuid = cleanerUUID(entity);
+    if (!store.application.persistedStorage.getValue(key)?.[cuid]) return;
+    logPluginClientMessage(store.plugin, "debug", `Removing '${entity.uuid}' from autocleans`);
+    store.application.persistedStorage.objectSet(key, cuid, undefined, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+}
+
 const entryIn = (store: EntityStore, key: string, cuid: string) => {
     const entry: AutoCleanEntry | undefined = store.application.persistedStorage.getValue(key)?.[cuid];
     const cleaner = entry && getAutocleaner(entry.cleaner_key);
@@ -150,6 +159,12 @@ export const forgetLeftover = (store: EntityStore, cuid: string, kind: string) =
     setLeftovers(store, cuid, leftovers);
 }
 
+/** Remove the entity's (cuid) copy on a backend it was switched away from, then forget it. Throws (keeping it) if removal fails */
+export const removeLeftover = async (store: EntityStore, cuid: string, { kind, entry, cleaner }: { kind: string, entry: AutoCleanEntry, cleaner: Autocleaner }) => {
+    await cleaner.destroy_entity(entry.cleaner_opts, store);
+    forgetLeftover(store, cuid, kind);
+}
+
 /** Remove the leftovers of entities the app doesn't track (those of tracked ones are removed when they register) */
 const removeUntrackedLeftovers = async (store: EntityStore) => {
     const failures: { uuid: string; error: Error }[] = [];
@@ -157,11 +172,11 @@ const removeUntrackedLeftovers = async (store: EntityStore) => {
     const all: Record<string, Leftovers> = store.application.persistedStorage.getValue(entityLeftoversKey(store.plugin)) ?? {};
     for (const cuid of Object.keys(all)) {
         if (tracked.has(cuid)) continue;
-        for (const { kind, entry, cleaner } of leftoversOf(store, cuid)) {
+        for (const leftover of leftoversOf(store, cuid)) {
+            const { kind, entry } = leftover;
             try {
                 logPluginClientMessage(store.plugin, "debug", `Removing '${entry.uuid}' from the ${kind} backend (left after switching backends)`);
-                await cleaner.destroy_entity(entry.cleaner_opts, store);
-                forgetLeftover(store, cuid, kind);
+                await removeLeftover(store, cuid, leftover);
             } catch (ex) {
                 logPluginClientMessage(store.plugin, "warn", `Failed to remove entity '${entry.uuid}' from the ${kind} backend:`, ex);
                 failures.push({ uuid: entry.uuid, error: ex });

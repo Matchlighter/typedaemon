@@ -12,7 +12,7 @@ import { persistence } from "../../runtime/persistence";
 import { Annotable, assert_application_context, client_call_safe, getOrCreateLocalData, notePluginAnnotation } from "../base";
 import { appmobx } from "../mobx";
 import { ButtonOptions, HassBoolean, InputButton, InputEntity, InputOptions, InputSelect, NumberInputOptions, TDEntity } from "./entity_api";
-import { trackAutocleanEntity } from "./entity_api/auto_cleaning";
+import { trackAutocleanEntity, untrackAutocleanEntity } from "./entity_api/auto_cleaning";
 import { domain_entities } from "./entity_api/domains";
 import { EntityClass, EntityClassConstructor, EntityClassOptions, EntityClassType } from "./entity_api/domains/base";
 import { EntityStore } from "./entity_api/store";
@@ -33,7 +33,7 @@ import type { TDText } from "./entity_api/domains/text";
 
 /** Options of `ha.registerEntity`, also accepted by the entity decorators */
 export interface EntityRegistrationOptions {
-    /** If `true`, entity will be added to the auto-clean registry - if it's not registered again on the next app start up, it will be removed from HA */
+    /** If `true`, entity will be added to the auto-clean registry - if it's not registered again on the next app start up, it will be removed from HA. Registering it again without `auto_clean` takes it off the registry */
     auto_clean?: boolean,
 
     /** TD Helper; If `true`, the entity's state will be persisted across app restarts using the persistence API */
@@ -74,6 +74,8 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         if (options?.auto_clean) {
             trackAutocleanEntity(store, entity);
+        } else {
+            untrackAutocleanEntity(store, entity);
         }
 
         if (options?.persist_state) {
