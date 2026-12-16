@@ -11,8 +11,10 @@ interface CommandCase {
 
 const CASES: CommandCase[] = [
     { title: "lock", cmd: { mqtt: [["command", "LOCK"]], ws: ["lock"] }, invokes: [["lock", []]] },
-    // HA sends the code (when the lock has a code_format) with the call; handlers don't get it
-    { title: "unlock", cmd: { mqtt: [["command", "UNLOCK"]], ws: ["unlock", { code: "1234" }] }, invokes: [["unlock", []]] },
+    { title: "unlock", cmd: { mqtt: [["command", "UNLOCK"]], ws: ["unlock"] }, invokes: [["unlock", []]] },
+    // With a code_format, HA sends the entered code (over MQTT, through the discovery command_template)
+    { title: "unlock with a code", cmd: { mqtt: [["command", '{"command": "UNLOCK", "code": "1234"}']], ws: ["unlock", { code: "1234" }] }, invokes: [["unlock", ["1234"]]] },
+    { title: "lock without a code (code_format set)", cmd: { mqtt: [["command", '{"command": "LOCK", "code": null}']], ws: ["lock"] }, invokes: [["lock", []]] },
     { title: "open", cmd: { mqtt: [["command", "OPEN"]], ws: ["open"] }, invokes: [["open", []]] },
     { title: "ignores unknown payloads", cmd: { mqtt: [["command", "bogus"]], ws: ["lock"] }, invokes: [["lock", []]] },
 ];
@@ -81,6 +83,12 @@ describe("TDLock MQTT encoding", () => {
         const { dd } = await discovered(lock);
         expect(dd).toMatchObject({ command_topic: `${BASE}/cmd`, payload_open: "OPEN", code_format: "^\\d{4}$" });
         expect((await discovered(new TDLock("uuid:ent2"))).dd.payload_open).toBeUndefined();
+    });
+
+    it("sends the entered code as JSON only when it has a code_format", async () => {
+        const { dd } = await discovered(new TDLock("uuid:ent1", { code_format: "^\\d{4}$" }));
+        expect(dd.command_template).toBe('{"command": "{{ value }}", "code": {{ code | tojson }}}');
+        expect((await discovered(new TDLock("uuid:ent2"))).dd.command_template).toBeUndefined();
     });
 
     it("publishes its state upper-cased", async () => {

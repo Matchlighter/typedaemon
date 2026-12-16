@@ -4,10 +4,11 @@ export interface SceneOptions extends EntityOptionsCommon, EntityOptionsCommonW 
 }
 
 type SceneServices = {
-    pressed: [];
+    /** `transition`: seconds, if the activation asked for one (websocket backend only: HA's MQTT scene doesn't send it) */
+    pressed: [transition?: number];
 }
 
-/** Scene. `on_pressed` is called when HA activates it. Works with both entity backends. */
+/** Scene. `on_pressed(transition?)` is called when HA activates it. Works with both entity backends. */
 export class TDScene extends EntityClass<boolean, SceneServices, SceneOptions> {
     /** The HA domain */
     static domain = "scene";
@@ -26,8 +27,8 @@ export class TDScene extends EntityClass<boolean, SceneServices, SceneOptions> {
 
     protected ws_services(): WsServiceDecoders<SceneServices> {
         return {
-            // HA's `transition`/`entity_id` arguments aren't passed on: MQTT can't carry them
-            pressed: () => [],
+            // HA's `entity_id` argument isn't passed on (it is this entity)
+            pressed: ({ transition }) => transition == null ? [] : [Number(transition)],
         };
     }
 

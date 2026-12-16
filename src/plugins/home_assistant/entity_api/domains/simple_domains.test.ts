@@ -80,7 +80,9 @@ const DOMAINS: Domain[] = [
     },
     {
         name: "scene", make: () => new TDScene("uuid:ent1"), services: ["pressed"],
-        cases: [{ title: "activate", cmd: { mqtt: [["command", "ON"]], ws: ["pressed", { transition: 2 }] }, invokes: [["pressed", []]] }],
+        cases: [
+            { title: "activate", cmd: { mqtt: [["command", "ON"]], ws: ["pressed"] }, invokes: [["pressed", []]] },
+        ],
     },
     {
         name: "number", make: () => new TDNumber("uuid:ent1", { min: 1, max: 10 }), services: ["set_value"],
@@ -155,7 +157,9 @@ describe("MQTT encoding: other commands and events", () => {
         const ev = new TDEvent("uuid:ent1", { event_types: ["press"] });
         const b = await discovered(ev);
         ev.fire("press");
-        expect(b.published.pop()).toMatchObject({ topic: `${BASE}/stat`, payload: "press" });
+        expect(b.published.pop()).toMatchObject({ topic: `${BASE}/stat`, payload: JSON.stringify({ event_type: "press" }) });
+        ev.fire("press", { count: 2 });
+        expect(JSON.parse(b.published.pop().payload)).toEqual({ event_type: "press", count: 2 });
     });
 });
 
@@ -202,6 +206,13 @@ describe("websocket encoding of the simpler domains", () => {
     it("warns about the MQTT-only expire_after and off_delay", async () => {
         const { logs } = await wsRegistered(new TDBinarySensor("ent1", { expire_after: 30, off_delay: 5 }));
         expect(logs.map(l => l.message).join()).toMatch(/expire_after, off_delay/);
+    });
+
+    it("scene passes the activation's transition to on_pressed", async () => {
+        const e = new TDScene("uuid:ent1");
+        const calls = recordHandlers(e, ["pressed"]);
+        expect(await (await ENTITY_ENCODINGS.websocket(e))({ mqtt: [], ws: ["pressed", { transition: 2 }] })).toEqual([]);
+        expect(calls).toEqual([["pressed", [2]]]);
     });
 
     it("button and scene have no properties of their own", async () => {
@@ -272,6 +283,9 @@ describe("websocket encoding of the simpler domains", () => {
         e.fire("hold");
         await flush();
         expect(requests.pop()).toEqual({ type: "typedaemon/entity/fire", unique_id: e.uuid, domain: "event", event_type: "hold" });
+        e.fire("press", { count: 2 });
+        await flush();
+        expect(requests.pop()).toMatchObject({ event_type: "press", event_attributes: { count: 2 } });
     });
 
     it("event refuses types it doesn't list", async () => {

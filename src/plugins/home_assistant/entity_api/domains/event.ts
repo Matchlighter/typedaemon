@@ -24,14 +24,15 @@ export class TDEvent extends EntityClass<boolean, {}, EventOptions> {
 
     static { this._defaultAutocleaner(); }
 
-    /** Fire an event of type `event` (one of `event_types`) in HA */
-    @action fire(event: string) {
+    /** Fire an event of type `event` (one of `event_types`) in HA, with extra `attributes` on the entity's state */
+    @action fire(event: string, attributes?: Record<string, any>) {
         requireOneOf(event, this.options?.event_types, "event types");
         const backend = this.backend;
         if (backend.kind == "websocket") {
-            (backend as WebsocketEntityBackend).fire(this, { event_type: event });
+            (backend as WebsocketEntityBackend).fire(this, { event_type: event, event_attributes: attributes });
         } else {
-            this.mqttConn.publish(this.mqtt_state_topic, event);
+            // HA's MQTT event takes only a JSON object: `event_type` plus the attributes
+            this.mqttConn.publish(this.mqtt_state_topic, JSON.stringify({ ...attributes, event_type: event }));
         }
     }
 

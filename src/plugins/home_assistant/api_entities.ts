@@ -245,7 +245,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         return (func, context) => {
             _linkFieldEntityClass(domain_entities.scene, options, context, (self, scene: TDScene) => {
                 // Listen to button press
-                scene.on_pressed = () => client_call_safe(() => self[context.name]());
+                scene.on_pressed = (...args) => client_call_safe(() => self[context.name](...args));
             })
 
             // @action()

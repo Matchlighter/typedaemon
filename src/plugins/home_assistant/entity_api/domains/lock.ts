@@ -1,5 +1,5 @@
 
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, WsServiceDecoders, definedProperties, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, WsServiceDecoders, definedProperties, discoveryPassOptions, parseJsonOrRaw } from "./base";
 
 export interface LockOptions extends EntityOptionsCommon, EntityOptionsCommonW {
     /** A regular expression to validate a supplied code when it is set during the service call to open, lock or unlock the MQTT lock. */
@@ -42,10 +42,11 @@ export interface LockOptions extends EntityOptionsCommon, EntityOptionsCommonW {
 /** State of a `lock` */
 export type LockState = "locked" | "unlocked" | "locking" | "unlocking" | "jammed" | "open" | "opening";
 
+/** Each handler gets the code the user entered, if the lock has a `code_format` */
 type LockServices = {
-    lock: [];
-    unlock: [];
-    open: [];
+    lock: [code?: string];
+    unlock: [code?: string];
+    open: [code?: string];
 }
 
 /** MQTT payloads HA sends for each service */
@@ -74,6 +75,8 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
         Object.assign(dd, {
             // Enables HA's open service; the payload is the one `handle_command` accepts
             ...(this.supports_open ? { payload_open: "OPEN" } : {}),
+            // HA collects a code only with a code_format; then send it along as JSON (`handle_command` reads both)
+            ...(this.options?.code_format ? { command_template: '{"command": "{{ value }}", "code": {{ code | tojson }}}' } : {}),
             ...discoveryPassOptions(this.options, [
                 "code_format",
             ]),
@@ -86,8 +89,11 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
     }
 
     handle_command(payload: any) {
-        const service = COMMANDS[payload as keyof typeof COMMANDS];
-        if (service) return this.invoke(service, []);
+        // `LOCK`, or `{"command": "LOCK", "code": ...}` with a code_format
+        const p = parseJsonOrRaw(payload);
+        const { command, code } = typeof p == "object" && p != null ? p : { command: p, code: undefined };
+        const service = COMMANDS[command as keyof typeof COMMANDS];
+        if (service) return this.invoke(service, withCode(code));
     }
 
     // #endregion
@@ -112,13 +118,17 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
 
     protected ws_services(): WsServiceDecoders<LockServices> {
         return {
-            lock: () => [],
-            unlock: () => [],
-            open: () => [],
+            lock: ({ code }) => withCode(code),
+            unlock: ({ code }) => withCode(code),
+            open: ({ code }) => withCode(code),
         };
     }
 
     // #endregion
+}
+
+function withCode(code: unknown): [code?: string] {
+    return code == null ? [] : [String(code)];
 }
 
 /** `on_<service>` handlers, called for commands from HA */
