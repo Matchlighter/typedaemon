@@ -4,13 +4,20 @@ import { ApplicationInstance } from "../../../hypervisor/application_instance";
 import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
-import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, autocleanEntities, autocleanEntryOf } from "./auto_cleaning";
+import { retrying } from "../../../util";
+import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, autocleanEntities, lastEntryOf, recordEntityBackend } from "./auto_cleaning";
 import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
 import { WebsocketEntityBackend } from "./backends/websocket";
 
-/** An entity's previous backend (see `EntityStore.switchedFrom`), with the autoclean entry that removes it from there */
+/** An entity's previous backend (see `EntityStore.switchedFrom`), with the entry that removes it from there */
 type BackendSwitch = { kind: EntityBackendKind, entry: AutoCleanEntry, cleaner: Autocleaner };
+
+/**
+ * Attempts (the first included) at handing an entity over from its old backend (blocks registering it) and at removing
+ * it from there afterwards (in the background; once these fail, the next app start tries again)
+ */
+export const SWITCH_ATTEMPTS = { handOver: 3, remove: 6 };
 
 export class EntityStore {
     /** The app's store for `plugin`, created on first use */
@@ -95,36 +102,63 @@ export class EntityStore {
 
         await entity['_register_in_ha']();
 
-        if (switched_from) await this.removePrevious(entity, switched_from);
+        if (switched_from) {
+            this.removePrevious(entity, switched_from);
+        } else {
+            recordEntityBackend(this, entity);
+        }
     }
 
     /**
-     * The backend the entity was on before the app switched it to another one (`entities` option or its class), if it
-     * had an autoclean entry. Switching keeps the entity's HA identity (entity_id, customizations, history): the old
-     * backend hands the HA registry entry over (or the new one takes it over when registering), and only then is the
-     * entity removed from the old backend, which would otherwise delete the entry (MQTT: clearing discovery).
+     * The backend the entity was on before the app switched it to another one (`entities` option or its class), per the
+     * backend registry (see `lastEntryOf`). Switching keeps the entity's HA identity (entity_id, customizations,
+     * history): the old backend hands the HA registry entry over (or the new one takes it over when registering), and
+     * only then is the entity removed from the old backend, which would otherwise delete the entry (MQTT: clearing
+     * discovery).
      */
     private switchedFrom(entity: TDEntity<any>): BackendSwitch | undefined {
         const current: EntityBackend | undefined = entity['backend'];
-        const previous = current && autocleanEntryOf(this, entity);
+        const previous = current && lastEntryOf(this, entity);
         const kind = previous?.cleaner.backend_of?.(previous.entry.cleaner_opts) as EntityBackendKind | undefined;
         return kind && kind != current.kind ? { kind, ...previous } : undefined;
     }
 
     private async handOver(entity: TDEntity<any>, from: BackendSwitch) {
+        let backend: EntityBackend;
         try {
-            await this.backendFor(from.kind).handOver?.(entity as any, entity['backend'].kind);
-        } catch (ex) {
-            logPluginClientMessage(this.plugin, "warn", `Couldn't hand entity '${entity.uuid}' over from the ${from.kind} backend; HA will create it anew:`, ex);
+            backend = this.backendFor(from.kind);
+        } catch {
+            // Gone (eg no MQTT plugin any more): nothing to hand over from. Removing the entity from there logs it
+            return;
         }
+        if (!backend.handOver) return;
+        await retrying(() => backend.handOver(entity as any, entity['backend'].kind), {
+            attempts: SWITCH_ATTEMPTS.handOver,
+            onError: (ex, retryIn) => {
+                const then = retryIn !== undefined ? `retrying in ${retryIn / 1000} s` : "HA will create it anew";
+                logPluginClientMessage(this.plugin, "warn", `Couldn't hand entity '${entity.uuid}' over from the ${from.kind} backend (${then}):`, ex);
+            },
+        });
     }
 
-    private async removePrevious(entity: TDEntity<any>, from: BackendSwitch) {
-        try {
-            await from.cleaner.destroy_entity(from.entry.cleaner_opts, this);
-        } catch (ex) {
-            logPluginClientMessage(this.plugin, "warn", `Couldn't remove entity '${entity.uuid}' from the ${from.kind} backend after switching backends:`, ex);
-        }
+    /**
+     * Remove the entity from its old backend, retrying in the background until the entity unlinks. The backend registry
+     * keeps the old backend until this succeeds, so a later start tries again: left behind, the old backend could
+     * recreate the entity in HA (MQTT: retained discovery, eg after HA's MQTT reconnects or restarts) as a duplicate.
+     */
+    private removePrevious(entity: TDEntity<any>, from: BackendSwitch) {
+        const unlinked = new AbortController();
+        entity['_disposers'].append(() => unlinked.abort());
+        void retrying(() => from.cleaner.destroy_entity(from.entry.cleaner_opts, this), {
+            attempts: SWITCH_ATTEMPTS.remove,
+            signal: unlinked.signal,
+            onError: (ex, retryIn) => {
+                const then = retryIn !== undefined ? `retrying in ${retryIn / 1000} s` : "retrying when the app next starts";
+                logPluginClientMessage(this.plugin, "warn", `Couldn't remove entity '${entity.uuid}' from the ${from.kind} backend after switching backends (${then}):`, ex);
+            },
+        }).then(removed => {
+            if (removed) recordEntityBackend(this, entity);
+        });
     }
 
     protected _untrackEntity(entity: TDEntity<any>) {

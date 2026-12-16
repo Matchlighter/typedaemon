@@ -9,6 +9,7 @@ import { handle_client_error } from "../../../base";
 import { plgmobx } from "../../../mobx";
 import type { HomeAssistantPlugin, SubCountingConnection } from "../../plugin";
 import { HA_PLUGIN_KEY_PREFIX } from "../../storage_keys";
+import { backoffDelay } from "../../../../util";
 import type { TDAbstractEntity } from "../general";
 import type { EntityBackend, EntityBackendKind } from ".";
 
@@ -78,7 +79,7 @@ export function explainIntegrationError(err: any): any {
 }
 
 /** Delay before retrying a failed re-registration: doubles from 1 s up to a minute */
-export const reregisterDelay = (failures: number) => Math.min(1000 * 2 ** (failures - 1), 60_000);
+export const reregisterDelay = (failures: number) => backoffDelay(failures, 60_000);
 
 /** Options of the MQTT encoding that mean nothing over the websocket */
 const MQTT_ONLY_OPTIONS = ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"];
