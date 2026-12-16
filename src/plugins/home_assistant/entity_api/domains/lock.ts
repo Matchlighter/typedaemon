@@ -53,7 +53,8 @@ const COMMANDS = { LOCK: "lock", UNLOCK: "unlock", OPEN: "open" } as const;
 
 /**
  * Lock. Commands from HA call the matching `on_*` handler; update `state` from them (or let the device do so) to
- * reflect the result. Works with both entity backends.
+ * reflect the result. Commands without a handler fail. HA offers `open` only if `on_open` is set when the entity
+ * registers. Works with both entity backends.
  */
 export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
     /** The HA domain */
@@ -61,11 +62,16 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
 
     static { this._defaultAutocleaner(); }
 
+    /** Whether HA should offer `open` */
+    private get supports_open() {
+        return typeof this.on_open == "function";
+    }
+
     protected discovery_data() {
         const dd = super.discovery_data();
         Object.assign(dd, {
             // Enables HA's open service; the payload is the one `handle_command` accepts
-            payload_open: "OPEN",
+            ...(this.supports_open ? { payload_open: "OPEN" } : {}),
             ...discoveryPassOptions(this.options, [
                 "code_format",
             ]),
@@ -89,7 +95,7 @@ export class TDLock extends EntityClass<LockState, LockServices, LockOptions> {
             is_jammed: is("jammed"),
             is_open: is("open"),
             is_opening: is("opening"),
-            supported_features: ["open"],
+            supported_features: this.supports_open ? ["open"] : [],
         };
     }
 

@@ -1,6 +1,6 @@
 import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireInRange, requireOneOf } from "./base";
+import { CommandHandlers, OnOffEntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange, requireOneOf } from "./base";
 
 /** Kind of `humidifier` */
 export type HumidifierDeviceClass = "humidifier" | "dehumidifier";
@@ -38,7 +38,7 @@ type HumidifierServices = {
  * set the command is applied optimistically.
  * Over MQTT `target_humidity`, `mode`, `current_humidity` and `action` are published as fields of the JSON state payload.
  */
-export class TDHumidifier extends BooleanEntityClass<HumidifierServices, HumidifierOptions> {
+export class TDHumidifier extends OnOffEntityClass<HumidifierServices, HumidifierOptions> {
     /** The HA domain */
     static domain = "humidifier";
 
@@ -86,8 +86,6 @@ export class TDHumidifier extends BooleanEntityClass<HumidifierServices, Humidif
     protected optimistic_updates(): OptimisticUpdates<HumidifierServices> {
         return {
             ...super.optimistic_updates(),
-            turn_on: () => { this.state = true },
-            turn_off: () => { this.state = false },
             set_target_humidity: (h) => { this.target_humidity = h },
             set_mode: (m) => { this.mode = m },
         };
@@ -119,8 +117,7 @@ export class TDHumidifier extends BooleanEntityClass<HumidifierServices, Humidif
 
     protected ws_services(): WsServiceDecoders<HumidifierServices> {
         return {
-            turn_on: () => [],
-            turn_off: () => [],
+            ...super.ws_services(),
             set_target_humidity: ({ humidity }) => [humidity],
             set_mode: ({ mode }) => [mode],
         };
@@ -128,9 +125,7 @@ export class TDHumidifier extends BooleanEntityClass<HumidifierServices, Humidif
 
     handle_command(payload: any, key?: string) {
         if (key == "command") {
-            const on = parseOnOff(payload);
-            if (on == null) return;
-            return this.invoke(on ? "turn_on" : "turn_off", []);
+            return this.invokeOnOff(payload);
         } else if (key == "target_humidity_command") {
             const h = parseNumberPayload(payload);
             if (h == null) return;

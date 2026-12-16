@@ -1,9 +1,31 @@
 import { fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { TDSwitch } from "../domains/switch";
 
 const UID = "td-app1-switch-ent1";
 const cleaner = (): Autocleaner => (TDSwitch as any)[SymbolAutocleaner];
+
+/** Make the connection's next subscribeMessage wait; returns a function completing it */
+function holdNextSubscribe(ctx: ReturnType<typeof fakeWsStore>) {
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r });
+    const original = ctx.conn.subscribeMessage.getMockImplementation()!;
+    ctx.conn.subscribeMessage.mockImplementationOnce(async (...args: any[]) => {
+        await gate;
+        return original(...args);
+    });
+    return async () => { release(); await flush() };
+}
+
+/** Drop the connection and bring it back (HA forgets the registrations) */
+async function reconnect(conn: ReturnType<typeof fakeWsStore>["conn"]) {
+    conn.connected = false;
+    conn.fire("disconnected");
+    conn.connected = true;
+    conn.fire("ready");
+    await flush();
+}
 
 /** Deliver a service call from HA on the entity's register subscription; resolves once TD has responded */
 async function call(ctx: Awaited<ReturnType<typeof wsRegistered>>, service: string, data: any = {}, sub = 0) {
@@ -169,6 +191,17 @@ describe("websocket entity backend", () => {
         await expect((sw as any)._register_in_ha()).rejects.toMatchObject({ code: "unsupported_domain" });
     });
 
+    it.each([
+        ["unknown_command", /install the integration.*restart Home Assistant/],
+        ["not_loaded", /isn't set up: add it under Settings > Devices & Services/],
+    ])("explains HA's %s error: the integration is missing or not set up", async (code, hint) => {
+        const sw = new TDSwitch("ent1");
+        const ctx = fakeWsStore();
+        ctx.conn.failNext = { code, message: "Unknown command." };
+        (sw as any)._bound_store = ctx.store;
+        await expect((sw as any)._register_in_ha()).rejects.toMatchObject({ code, message: expect.stringMatching(hint) });
+    });
+
     it("warns about MQTT-only options, which it ignores", async () => {
         const sw = new TDSwitch("ent1", { qos: 1, retain: true, optimistic: true, encoding: "utf-8", icon: "mdi:x", value_template: "{{ x }}" } as any);
         const { logs } = await wsRegistered(sw);
@@ -194,5 +227,83 @@ describe("websocket entity backend", () => {
         const { store, requests } = fakeWsStore();
         await cleaner().destroy_entity(entry, store as any);
         expect(requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch" }]);
+    });
+
+    it("retries a failed re-registration until it succeeds", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            const sw = new TDSwitch("ent1");
+            const ctx = await wsRegistered(sw);
+
+            ctx.conn.failNext = { code: "home_assistant_error", message: "Not ready" };
+            await reconnect(ctx.conn);
+            expect(ctx.subs).toHaveLength(1);
+            expect(ctx.logs).toEqual([{ level: "error", message: expect.stringMatching(/re-registering \(retrying in 1 s\) entity 'td-app1-switch-ent1'/) }]);
+
+            await vi.advanceTimersByTimeAsync(reregisterDelay(1));
+            expect(ctx.subs).toHaveLength(2);
+            await sw.unlink();
+            expect(ctx.subs[1].unsubscribed).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("re-registers one at a time when reconnects overlap", async () => {
+        const sw = new TDSwitch("ent1");
+        const ctx = await wsRegistered(sw);
+
+        const complete = holdNextSubscribe(ctx);
+        await reconnect(ctx.conn);
+        await reconnect(ctx.conn); // While the first re-registration is in flight
+        expect(ctx.conn.subscribeMessage).toHaveBeenCalledTimes(2);
+
+        await complete();
+        // The first re-registration was on the dropped connection: registers again on the current one
+        expect(ctx.conn.subscribeMessage).toHaveBeenCalledTimes(3);
+        await sw.unlink();
+        expect(ctx.subs[2].unsubscribed).toBe(true);
+    });
+
+    it("doesn't push updates after reconnecting until re-registered, then sends what changed meanwhile", async () => {
+        const sw = new TDSwitch("ent1");
+        sw.state = false;
+        const ctx = await wsRegistered(sw);
+
+        ctx.conn.connected = false;
+        ctx.conn.fire("disconnected");
+        ctx.conn.connected = true; // Before "ready": HA hasn't got the registration yet
+        sw.state = true;
+        await sw.markUnavailable();
+        await flush();
+        expect(ctx.requests).toEqual([]);
+
+        const complete = holdNextSubscribe(ctx);
+        ctx.conn.fire("ready");
+        await flush();
+        expect(ctx.conn.subscribeMessage.mock.calls[1][1]).toMatchObject({ available: false, ha_properties: { is_on: true } });
+
+        sw.state = false; // While registering
+        await sw.markAvailable();
+        await complete();
+        expect(ctx.requests).toEqual([
+            { type: "typedaemon/entity/update", unique_id: UID, domain: "switch", ha_properties: expect.objectContaining({ is_on: false }) },
+            { type: "typedaemon/entity/update", unique_id: UID, domain: "switch", available: true },
+        ]);
+    });
+
+    it("unlinking during the initial registration closes it", async () => {
+        const sw = new TDSwitch("ent1");
+        const ctx = fakeWsStore();
+        (sw as any)._bound_store = ctx.store;
+        const complete = holdNextSubscribe(ctx);
+        const registering = (sw as any)._register_in_ha();
+        await flush();
+
+        await sw.unlink();
+        await complete();
+        await registering;
+        expect(ctx.subs[0].unsubscribed).toBe(true);
+        expect(ctx.conn.listenerCount()).toBe(0);
     });
 });

@@ -28,9 +28,36 @@ interface Registration {
     unsubscribe?: () => Promise<void>;
     /** False once unlinked/destroyed */
     live: boolean;
+    /** Whether HA holds the current registration (false while disconnected and until re-registered) */
+    registered: boolean;
     /** Set by markAvailable/markUnavailable; sent with each (re-)registration */
     available: boolean;
+    /** Bumped on each disconnect: a registration started before it is stale */
+    generation: number;
+    /** The (re-)registration in flight */
+    subscribing?: Promise<void>;
+    /** Register again once the one in flight settles (a reconnect happened meanwhile) */
+    again: boolean;
+    /** Failed re-registrations in a row, and the pending retry */
+    failures: number;
+    retry?: ReturnType<typeof setTimeout>;
 }
+
+/**
+ * HA's error for a `typedaemon/*` command, with what to do when it means the integration is missing (or older than
+ * this TypeDaemon) or not set up; other errors as they are.
+ */
+export function explainIntegrationError(err: any): any {
+    const hint = {
+        unknown_command: "Home Assistant doesn't know the TypeDaemon integration's entity commands: install the integration (custom_components/typedaemon) on TypeDaemon's release and restart Home Assistant",
+        not_loaded: "The TypeDaemon integration isn't set up: add it under Settings > Devices & Services in Home Assistant",
+    }[err?.code as string];
+    if (!hint) return err;
+    return Object.assign(new Error(`${hint} (${err.message ?? err.code})`, { cause: err }), { code: err.code });
+}
+
+/** Delay before retrying a failed re-registration: doubles from 1 s up to a minute */
+export const reregisterDelay = (failures: number) => Math.min(1000 * 2 ** (failures - 1), 60_000);
 
 /** Options of the MQTT encoding that mean nothing over the websocket */
 const MQTT_ONLY_OPTIONS = ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"];
@@ -52,7 +79,8 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  * - `typedaemon/entity/release` moves the entity's registry entry to MQTT (switching the entity to the MQTT backend).
  *   Registering an entity whose MQTT entity is in HA's registry moves that entry to the integration.
  *
- * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config.
+ * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config
+ * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
  */
 export class WebsocketEntityBackend implements EntityBackend {
     readonly kind = "websocket";
@@ -92,33 +120,77 @@ export class WebsocketEntityBackend implements EntityBackend {
 
         const app = entity["application"];
         const conn = this.transport.connection();
-        const reg: Registration = { live: true, available: true };
+        const reg: Registration = { live: true, registered: false, available: true, generation: 0, again: false, failures: 0 };
         this.registrations.set(entity, reg);
+        entity["_disposers"].append(async () => {
+            reg.live = false;
+            clearTimeout(reg.retry);
+            this.registrations.delete(entity);
+            await reg.unsubscribe?.();
+        });
 
         const on_call = (event: ServiceCallEvent) => app.invoke(() => this.handleCall(entity, event));
         const subscribe = async () => {
-            const unsubscribe = await conn.subscribeMessage(on_call, this.registerMessage(entity, reg), { resubscribe: false });
+            const generation = reg.generation;
+            const msg = this.registerMessage(entity, reg);
+            const unsubscribe = await conn.subscribeMessage(on_call, msg, { resubscribe: false });
             if (!reg.live) {
                 // Unlinked while subscribing
                 await unsubscribe();
                 return;
             }
+            // Registered on a connection that has since dropped: HA forgot it, and the reconnect registers again
+            if (generation != reg.generation) return;
             reg.unsubscribe = unsubscribe;
+            reg.registered = true;
+            // Changes made while registering
+            const props = entity["ha_properties"]();
+            if (!comparer.structural(props, msg.ha_properties)) this.pushState(entity, props);
+            if (reg.available != msg.available) await this.update(entity, { available: reg.available }).catch(err => this.logError(entity, "updating availability of", err));
         };
 
-        await subscribe();
-        entity["_disposers"].append(async () => {
+        /** Re-register (after a reconnect), one at a time, retrying failures while connected */
+        const reregister = () => {
+            if (!reg.live || !conn.connected) return;
+            if (reg.subscribing) {
+                reg.again = true;
+                return;
+            }
+            clearTimeout(reg.retry);
+            reg.subscribing = subscribe().then(() => {
+                reg.failures = 0;
+            }, (err) => {
+                reg.failures++;
+                const delay = reregisterDelay(reg.failures);
+                this.logError(entity, `re-registering (retrying in ${delay / 1000} s)`, err);
+                reg.retry = setTimeout(reregister, delay);
+            }).finally(() => {
+                reg.subscribing = undefined;
+                if (reg.again) {
+                    reg.again = false;
+                    reregister();
+                }
+            });
+        };
+
+        try {
+            await subscribe();
+        } catch (err) {
             reg.live = false;
             this.registrations.delete(entity);
-            await reg.unsubscribe?.();
-        });
+            throw explainIntegrationError(err);
+        }
+        if (!reg.live) return;
 
-        let dropped = false;
-        const on_disconnected = () => { dropped = true };
+        const on_disconnected = () => {
+            reg.generation++;
+            reg.registered = false;
+            reg.unsubscribe = undefined; // HA dropped it with the connection
+            clearTimeout(reg.retry);
+            reg.failures = 0;
+        };
         const on_ready = () => {
-            if (!dropped) return;
-            dropped = false;
-            subscribe().catch(err => this.logError(entity, "re-registering", err));
+            if (!reg.registered) reregister();
         };
         conn.addEventListener("disconnected", on_disconnected);
         conn.addEventListener("ready", on_ready);
@@ -128,8 +200,8 @@ export class WebsocketEntityBackend implements EntityBackend {
         });
 
         entity["_disposers"].append(plgmobx.reaction(app, () => entity["ha_properties"](), (props) => {
-            // While disconnected, the re-registration carries the change
-            if (!conn.connected) return;
+            // Until (re-)registered, the registration carries the change
+            if (!reg.registered) return;
             this.pushState(entity, props);
         }, { equals: comparer.structural }));
     }
@@ -172,7 +244,8 @@ export class WebsocketEntityBackend implements EntityBackend {
         // Unregistered entities are unavailable anyway
         if (!reg || reg.available == available) return;
         reg.available = available;
-        if (!this.transport.connection().connected) return;
+        // Until (re-)registered, the registration carries it
+        if (!reg.registered) return;
         await this.update(entity, { available }).catch(err => this.logError(entity, "updating availability of", err));
     }
 
@@ -210,6 +283,6 @@ export class WebsocketEntityBackend implements EntityBackend {
     }
 
     private logError(entity: TDAbstractEntity<any>, doing: string, err: any) {
-        this.transport.log("error", `Error ${doing} entity '${entity.uuid}':`, err);
+        this.transport.log("error", `Error ${doing} entity '${entity.uuid}':`, explainIntegrationError(err));
     }
 }

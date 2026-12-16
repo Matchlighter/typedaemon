@@ -43,9 +43,9 @@ describe("EntityClass.invoke", () => {
         expect(e.on_set_level).not.toHaveBeenCalled();
     });
 
-    it("does nothing for a service without handler or optimistic update", async () => {
+    it("refuses a service without handler or optimistic update (HA mustn't think it worked)", async () => {
         const e = new DemoEntity("uuid:ent1");
-        await expect(e.invoke("ping", [])).resolves.toBeUndefined();
+        await expect(e.invoke("ping", [])).rejects.toThrow(/No on_ping handler/);
         expect(e.state).toBeUndefined();
     });
 

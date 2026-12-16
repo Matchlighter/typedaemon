@@ -25,10 +25,10 @@ describe.each(Object.entries(ENTITY_ENCODINGS))("TDLock commands over %s", (name
         expect(calls).toEqual(invokes);
     });
 
-    it("leaves the state to the app when no handler is set", async () => {
+    it("fails commands without a handler, leaving the state", async () => {
         const lock = new TDLock("uuid:ent1");
         lock.state = "locked";
-        await (await connect(lock))({ mqtt: [["command", "UNLOCK"]], ws: ["unlock"] });
+        expect(await (await connect(lock))({ mqtt: [["command", "UNLOCK"]], ws: ["unlock"] })).toEqual([expect.stringMatching(/No on_unlock handler/)]);
         expect(lock.state).toBe("locked");
     });
 });
@@ -39,8 +39,15 @@ describe("TDLock websocket encoding", () => {
         expect(subs[0].msg.ha_properties).toEqual({
             name: "ent1", extra_state_attributes: {},
             is_locked: null, is_locking: null, is_unlocking: null, is_jammed: null, is_open: null, is_opening: null,
-            supported_features: ["open"],
+            supported_features: [],
         });
+    });
+
+    it("supports open only with an on_open handler", async () => {
+        const lock = new TDLock("ent1");
+        lock.on_open = () => { };
+        const { subs } = await wsRegistered(lock);
+        expect(subs[0].msg.ha_properties.supported_features).toEqual(["open"]);
     });
 
     it.each<[LockState, string]>([
@@ -68,9 +75,12 @@ describe("TDLock websocket encoding", () => {
 });
 
 describe("TDLock MQTT encoding", () => {
-    it("discovers with the open payload so HA offers open", async () => {
-        const { dd } = await discovered(new TDLock("uuid:ent1", { code_format: "^\\d{4}$" }));
+    it("discovers with the open payload when on_open is set, so HA offers open", async () => {
+        const lock = new TDLock("uuid:ent1", { code_format: "^\\d{4}$" });
+        lock.on_open = () => { };
+        const { dd } = await discovered(lock);
         expect(dd).toMatchObject({ command_topic: `${BASE}/cmd`, payload_open: "OPEN", code_format: "^\\d{4}$" });
+        expect((await discovered(new TDLock("uuid:ent2"))).dd.payload_open).toBeUndefined();
     });
 
     it("publishes its state upper-cased", async () => {

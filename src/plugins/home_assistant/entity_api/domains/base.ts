@@ -92,6 +92,7 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     /**
      * Run HA service `service` on the entity: call the app's `on_<service>` handler when set, otherwise apply the
      * domain's optimistic update (see `optimistic_updates()`) so HA reflects the change without the app's involvement.
+     * Without either, the call is refused (`InvalidServiceCall`).
      * Transport-neutral: backends parse their payloads into `args` and call this.
      *
      * `service_validators()` checks `args` first; a refused call rejects without reaching the handler.
@@ -107,12 +108,14 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
             return;
         }
         const optimistic = this.optimistic_updates()[service];
-        if (optimistic) runInAction(() => optimistic.apply(this, args));
+        // Succeeding without doing anything would tell HA the command worked
+        if (!optimistic) throw new InvalidServiceCall(`No on_${service} handler: the app doesn't handle '${service}' on entity '${this.uuid}'`);
+        runInAction(() => optimistic.apply(this, args));
     }
 
     /**
      * Per-service fallbacks `invoke` applies when the app hasn't set the service's `on_<service>` handler. Services
-     * left out do nothing without a handler. Override and extend `super.optimistic_updates()`.
+     * left out are refused without a handler. Override and extend `super.optimistic_updates()`.
      */
     protected optimistic_updates(): OptimisticUpdates<S> {
         return {};
@@ -218,6 +221,38 @@ export class BooleanEntityClass<S extends Record<string, any[]>, O = {}> extends
         if (state === true) return "ON";
         if (state === false) return "OFF";
         return state;
+    }
+}
+
+/** Services of entities HA turns on and off, without arguments */
+export type OnOffServices = { turn_on: []; turn_off: [] };
+
+/**
+ * A {@link BooleanEntityClass} HA turns on and off: `turn_on`/`turn_off` (MQTT: `ON`/`OFF` on the command topic) set
+ * `state` unless the app handles them.
+ */
+export class OnOffEntityClass<S extends OnOffServices, O = {}> extends BooleanEntityClass<S, O> {
+    protected optimistic_updates(): OptimisticUpdates<S> {
+        return {
+            ...super.optimistic_updates(),
+            turn_on: () => { this.state = true },
+            turn_off: () => { this.state = false },
+        };
+    }
+
+    protected ws_services(): WsServiceDecoders<S> {
+        return {
+            ...super.ws_services(),
+            turn_on: () => [],
+            turn_off: () => [],
+        };
+    }
+
+    /** MQTT: `invoke` turn_on/turn_off for an `ON`/`OFF` command payload; ignores anything else */
+    protected invokeOnOff(payload: unknown) {
+        const on = parseOnOff(payload);
+        if (on == null) return;
+        return this.invoke(on ? "turn_on" : "turn_off", [] as S["turn_on"]);
     }
 }
 

@@ -1,5 +1,5 @@
 
-import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, OptimisticUpdates, WsServiceDecoders, definedProperties, discoveryPassOptions, parseOnOff } from "./base";
+import { OnOffEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, definedProperties, discoveryPassOptions } from "./base";
 
 type SwitchDeviceClass = string;
 
@@ -38,7 +38,7 @@ type SwitchServices = {
  * Switch. State is boolean (on/off). Commands from HA call `on_turn_on`/`on_turn_off`; when a handler isn't set
  * the command is applied optimistically. Works with both entity backends.
  */
-export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> {
+export class TDSwitch extends OnOffEntityClass<SwitchServices, SwitchOptions> {
     /** The HA domain */
     static domain = "switch";
 
@@ -54,13 +54,6 @@ export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> 
         return dd;
     }
 
-    protected optimistic_updates(): OptimisticUpdates<SwitchServices> {
-        return {
-            turn_on: () => { this.state = true },
-            turn_off: () => { this.state = false },
-        };
-    }
-
     protected ha_properties() {
         return {
             ...super.ha_properties(),
@@ -69,17 +62,8 @@ export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> 
         };
     }
 
-    protected ws_services(): WsServiceDecoders<SwitchServices> {
-        return {
-            turn_on: () => [],
-            turn_off: () => [],
-        };
-    }
-
     handle_command(payload: any) {
-        const on = parseOnOff(payload);
-        if (on == null) return;
-        return this.invoke(on ? "turn_on" : "turn_off", []);
+        return this.invokeOnOff(payload);
     }
 }
 

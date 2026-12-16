@@ -1,6 +1,6 @@
 import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseNumberPayload, parseOnOff, requireFeature, requireOneOf } from "./base";
+import { OnOffEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseNumberPayload, requireFeature, requireOneOf } from "./base";
 
 /** Direction of a `fan` */
 export type FanDirection = "forward" | "reverse";
@@ -45,7 +45,7 @@ const OSCILLATION = { oscillate_on: true, oscillate_off: false } as const;
  * the command is applied optimistically. Works with both entity backends.
  * Over MQTT, `percentage`, `preset_mode`, `oscillating` and `direction` are published as fields of the JSON state payload.
  */
-export class TDFan extends BooleanEntityClass<FanServices, FanOptions> {
+export class TDFan extends OnOffEntityClass<FanServices, FanOptions> {
     /** The HA domain */
     static domain = "fan";
 
@@ -116,8 +116,7 @@ export class TDFan extends BooleanEntityClass<FanServices, FanOptions> {
 
     protected optimistic_updates(): OptimisticUpdates<FanServices> {
         return {
-            turn_on: () => { this.state = true },
-            turn_off: () => { this.state = false },
+            ...super.optimistic_updates(),
             set_percentage: (step) => {
                 this.percentage = step;
                 this.state = step > this.speed_range[0] - 1;
@@ -175,8 +174,7 @@ export class TDFan extends BooleanEntityClass<FanServices, FanOptions> {
 
     protected ws_services(): WsServiceDecoders<FanServices> {
         return {
-            turn_on: () => [],
-            turn_off: () => [],
+            ...super.ws_services(),
             set_percentage: ({ percentage }) => [this.percentageToStep(percentage)],
             set_preset_mode: ({ preset_mode }) => [preset_mode],
             set_oscillating: ({ oscillating }) => [oscillating],
@@ -195,9 +193,7 @@ export class TDFan extends BooleanEntityClass<FanServices, FanOptions> {
 
     handle_command(payload: any, key?: string) {
         if (key == "command") {
-            const on = parseOnOff(payload);
-            if (on == null) return;
-            return this.invoke(on ? "turn_on" : "turn_off", []);
+            return this.invokeOnOff(payload);
         } else if (key == "percentage_command") {
             const pct = parseNumberPayload(payload);
             if (pct == null) return;
