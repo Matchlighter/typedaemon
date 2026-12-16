@@ -1,11 +1,9 @@
 
-import { action } from "mobx";
 import { ha } from "../..";
-import { handle_client_error } from "../../base";
-import { plgmobx } from "../../mobx";
 import { setAutocleaner } from "./auto_cleaning";
 import { TDDevice, TDEntity } from "./base";
-import { HA_DISCOVERY_PREFIX } from "../../mqtt/constants";
+import { EntityBackend, LEGACY_ENTITY_BACKEND } from "./backends";
+import type { MqttEntityBackend } from "./backends/mqtt";
 import { EntityStore } from "./store";
 
 // Will need to give some thought to unique_ids.
@@ -36,8 +34,8 @@ export interface TDAbstractEntityOptions {
 }
 
 /**
- * Base of the `ha.entity.*` entities, which TypeDaemon creates in HA through MQTT discovery (so the HA plugin needs an
- * MQTT plugin). The entity's unique id is `td-<app uuid>-<domain>-<id>`; an `id` starting with `/` or `uuid:` is used as is.
+ * Base of the `ha.entity.*` entities. The app's entity store's backend (`EntityBackend`) creates them in HA; the MQTT
+ * backend (MQTT discovery, so the HA plugin needs an MQTT plugin) is the only one so far. The entity's unique id is `td-<app uuid>-<domain>-<id>`; an `id` starting with `/` or `uuid:` is used as is.
  */
 abstract class TDAbstractEntity<T> extends TDEntity<T> {
     constructor(id: string, options?: TDAbstractEntityOptions) {
@@ -61,12 +59,13 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
             key: `td_abstract_entity-${(this as any).entity_kind || (this as any).domain}`,
             make_entry: (entity) => {
                 // command_keys may depend on options (unavailable at cleanup time), so persist them
-                return { id: entity['_uuid'], domain: entity.domain, command_keys: entity.command_keys() }
+                return { id: entity['_uuid'], domain: entity.domain, backend: entity['backend']?.kind, command_keys: entity.command_keys() }
             },
             destroy_entity: async (state, store: EntityStore) => {
                 // @ts-ignore
                 const tempEntity = new this(state.id, { domain: state.domain });
                 tempEntity._bound_store = store;
+                tempEntity._backend = store.backendFor(state.backend ?? LEGACY_ENTITY_BACKEND);
                 if (state.command_keys) tempEntity.command_keys = () => state.command_keys;
                 return await tempEntity._destroy();
             },
@@ -126,18 +125,29 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return this.name || this._uuid; // TODO humanize(_uuid)?
     }
 
+    /** Set on entities rebuilt by autoclean: the backend that created the entity, which may not be the store's */
+    private _backend?: EntityBackend;
+
+    /** The transport that creates this entity in HA (undefined until registered) */
+    protected get backend(): EntityBackend {
+        return this._backend ?? this._bound_store?.backend;
+    }
+
+    /** The backend, which must be MQTT. For the MQTT encoding (topics, discovery, raw publishes) */
+    protected get mqtt_backend(): MqttEntityBackend {
+        const backend = this.backend;
+        if (backend.kind != "mqtt") throw new Error(`${this.constructor.name} '${this.uuid}' needs the MQTT entity backend, not '${backend.kind}'`);
+        return backend as MqttEntityBackend;
+    }
+
     /** Show the entity as available in HA (it is when registered) */
     async markAvailable() {
-        this.mqttConn.publish(`${this.mqtt_topic}/status`, "online", {
-            retain: true,
-        });
+        await this.backend.markAvailable(this);
     }
 
     /** Show the entity as unavailable in HA */
     async markUnavailable() {
-        this.mqttConn.publish(`${this.mqtt_topic}/status`, "offline", {
-            retain: true,
-        });
+        await this.backend.markUnavailable(this);
     }
 
     /**
@@ -145,22 +155,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
      * @internal
      */
     async _destroy() {
-        const conn = this.mqttConn;
-
-        // Remove from HA and cleanup MQTT topics
-        const clear_topics = [
-            `${HA_DISCOVERY_PREFIX}/${this.domain}/${this.uuid}/config`,
-            `${this.mqtt_topic}/status`,
-            this.mqtt_state_topic,
-            // With the `retain` option HA publishes commands retained. Clear them so a stale command (e.g. `OPEN`) isn't
-            // replayed to a future entity re-registered under the same uuid.
-            ...this.command_keys().map(k => this.command_topic_for(k)),
-        ]
-        for (let t of clear_topics) {
-            conn.publish(t, null, {
-                retain: true,
-            });
-        }
+        await this.backend.destroy(this);
     }
 
     /**
@@ -193,22 +188,21 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /** MQTT topic for the given command key */
     protected command_topic_for(key: string) {
-        if (key == "command") return this.mqtt_command_topic;
-        return `${this.mqtt_command_topic}/${key}`;
+        return this.mqtt_backend.commandTopic(this.uuid, key);
     }
 
     protected get mqtt_topic() {
-        return `${this._bound_store.mqtt_application_topic}/entities/${this.uuid}`;
+        return this.mqtt_backend.entityTopic(this.uuid);
     }
 
     /** MQTT topic the entity's state is published to */
     get mqtt_state_topic() {
-        return `${this.mqtt_topic}/stat`;
+        return this.mqtt_backend.stateTopic(this.uuid);
     }
 
     /** MQTT topic HA sends the entity's primary commands to */
     get mqtt_command_topic() {
-        return `${this.mqtt_topic}/cmd`;
+        return this.mqtt_backend.commandTopic(this.uuid, "command");
     }
 
     /**
@@ -223,11 +217,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     protected discovery_data(): DiscoveryData {
         const dd = {
-            availability: [
-                { topic: `${this._bound_store.mqtt_system_topic}/status` }, // TD
-                { topic: `${this._bound_store.mqtt_application_topic}/status` }, // App
-                { topic: `${this.mqtt_topic}/status` }, // Entity
-            ],
+            availability: this.mqtt_backend.availability(this.uuid),
 
             availability_mode: "all",
 
@@ -253,38 +243,11 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /** Send the entity's config to HA again (eg after changing options) */
     async reconfigure() {
-        const mqtt = this._bound_store.mqttApi();
-        const dd = this.discovery_data();
-        mqtt.publish(`${HA_DISCOVERY_PREFIX}/${this.domain}/${this.uuid}/config`, JSON.stringify(dd), {
-            retain: true,
-        });
+        await this.backend.reconfigure(this);
     }
 
-    // Make the entity discoverable. Use MQTT for MVP, possibly develop integration later
     protected async _register_in_ha() {
-        const mqtt = await this._bound_store.mqttApi();
-        if (!mqtt) throw new Error("HA Plugin not associated with an MQTT Plugin");
-
-        // Dispatch MQTT Discovery message
-        await this.reconfigure();
-
-        // Listen for Commands
-        for (const key of this.command_keys()) {
-            this._disposers.append(mqtt.subscribe(this.command_topic_for(key), action((topic, payload) => {
-                // The subscription logs sync throws as the app's errors; do the same for rejections (e.g. a handler's error via `invoke`)
-                const result = this.handle_command(payload, key);
-                if (result instanceof Promise) result.catch(handle_client_error);
-            })))
-        }
-
-        // Post availability
-        await this.markAvailable();
-
-        // Observe getState() and getAttributes(), pushing any changes to HA (use one topic so we can have atomic updates)
-        this._disposers.append(plgmobx.reaction(this.application, () => this._statePayload(), (v: RawStatePayload<T>) => {
-            v.state = this._serializeState(v.state);
-            this._publishState(v);
-        }, { fireImmediately: true }))
+        await this.backend.register(this);
     }
 
     protected _statePayload(): RawStatePayload<T> {
@@ -299,15 +262,14 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         return state;
     }
 
+    /** Send a state payload to HA. MQTT domains override it to publish elsewhere or differently */
     protected _publishState(v: RawStatePayload<T>) {
-        this.mqttConn.publish(this.mqtt_state_topic, JSON.stringify(v), {
-            retain: true,
-        });
+        this.backend.pushState(this, v);
     }
 
-    /** @internal */
+    /** @internal The app's MQTT connection, for MQTT-encoded publishes */
     protected get mqttConn() {
-        return this._bound_store.mqttConnection();
+        return this.mqtt_backend.connection;
     }
 }
 

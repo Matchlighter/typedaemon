@@ -4,8 +4,9 @@ import { ApplicationInstance } from "../../../hypervisor/application_instance";
 import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
-import { MqttPlugin } from "../../mqtt/plugin";
 import { HAEntititesDestroyer, autocleanEntities } from "./auto_cleaning";
+import { EntityBackend, EntityBackendKind } from "./backends";
+import { MqttEntityBackend } from "./backends/mqtt";
 
 export class EntityStore {
     /** The app's store for `plugin`, created on first use */
@@ -19,8 +20,9 @@ export class EntityStore {
     }
 
     constructor(readonly plugin: HomeAssistantPlugin, readonly application: ApplicationInstance) {
-        this.mqttPlugin = plugin.mqttPlugin();
-        this.mqttConnection(); // Force MQTT cleanup to run after store cleanup
+        const mqtt = MqttEntityBackend.forApplication(plugin.mqttPlugin(), () => plugin.mqttApi(), application);
+        mqtt.connection; // Force MQTT cleanup to run after store cleanup
+        this.backend = mqtt;
         application.cleanups.append(() => this.cleanup());
 
         if (application.state == 'starting') {
@@ -37,7 +39,14 @@ export class EntityStore {
 
     tracked_entities = new Set<TDEntity<any>>();
 
-    private mqttPlugin: MqttPlugin;
+    /** Transport that creates this app's entities in HA */
+    readonly backend: EntityBackend;
+
+    /** The backend named by an autoclean entry, to remove an entity it created */
+    backendFor(kind: EntityBackendKind): EntityBackend {
+        if (kind == this.backend.kind) return this.backend;
+        throw new Error(`Unknown entity backend '${kind}'`);
+    }
 
     async registerEntity(entity: TDEntity<any>) {
         if (entity['_bound_store']) {
@@ -62,17 +71,6 @@ export class EntityStore {
         this.tracked_entities.delete(entity);
         this.plugin.entityEvents.emit('change', this.application);
     }
-
-    mqttApi() {
-        return this.plugin.mqttApi();
-    }
-
-    mqttConnection() {
-        return this.mqttPlugin.instanceConnection(this.application);
-    }
-
-    get mqtt_system_topic() { return this.mqttPlugin.td_system_topic }
-    get mqtt_application_topic() { return this.mqttPlugin.getInstanceTopic(this.application) }
 
     async cleanup() {
         // May not really be needed - marking the entities as `unavailable` will already be handled by the app status topic. All (current) event subscriptions are app-scoped
