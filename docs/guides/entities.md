@@ -141,10 +141,10 @@ With `entities: "integration"`, TypeDaemon and the companion integration must be
 
 ### Switching backends
 
-Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). What isn't carried over:
+Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). The two backends use different HA devices; your customizations of the old device (name, area, labels, disabled) are copied to the new one, unless it already has its own. Some limits:
 
-- Customizations made on the HA *device* rather than the entity. The two backends use different devices, so rename or area settings on the device are lost.
-- Entities you registered by hand without auto-clean (`ha.registerEntity(entity)` with no `auto_clean`) aren't tracked, so TypeDaemon doesn't know to move them. Decorator entities, and entities registered with `auto_clean: true`, are.
+- TypeDaemon remembers which backend each entity was created on, auto-cleaned or not. An entity registered by hand without `auto_clean` is remembered only once the app has registered it with TypeDaemon 0.9 or later. Switching it before that can leave a duplicate (`_2`) entity behind.
+- If TypeDaemon can't remove an entity from the old backend after moving it (eg MQTT is unreachable), it retries for about half a minute, then again at the next app start. Until then, HA may pick up the old MQTT discovery again and show a duplicate, which goes away once the removal succeeds.
 
 ### Custom entities
 

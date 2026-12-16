@@ -14,6 +14,7 @@ from .const import (
     DATA_ENTITY_LOCKS,
     DATA_ENTRY,
     DATA_FORWARDED_PLATFORMS,
+    DATA_MOVED_DEVICES,
     DATA_PENDING_CALLS,
     DATA_PLATFORM_LOCKS,
     DATA_SERVICES,
@@ -21,6 +22,7 @@ from .const import (
     DATA_WEBHOOKS,
     DOMAIN,
 )
+from .backend_switch import async_track_moved_entities
 from .device_trigger import TriggerStore
 from .locks import KeyedLocks
 from .websocket import register_websocket_handlers, unregister_all
@@ -40,7 +42,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_FORWARDED_PLATFORMS: set(),
         DATA_PLATFORM_LOCKS: KeyedLocks(),
         DATA_ENTITY_LOCKS: KeyedLocks(),
+        DATA_MOVED_DEVICES: {},
     }
+    entry.async_on_unload(async_track_moved_entities(hass))
     register_websocket_handlers(hass)
     return True
 
