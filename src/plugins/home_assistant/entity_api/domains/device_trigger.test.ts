@@ -56,8 +56,8 @@ describe("device trigger websocket encoding", () => {
 describe("device trigger type/subtype clashes", () => {
     it("refuses a second trigger with the same type and subtype on the device", async () => {
         const ctx = fakeWsStore();
-        const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1" });
-        const b = new TDDeviceTrigger("b", { type: "press", subtype: "b1" });
+        const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
+        const b = new TDDeviceTrigger("b", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
         for (const t of [a, b]) (t as any)._bound_store = ctx.store;
         ctx.store.tracked_entities.add(a); ctx.store.tracked_entities.add(b);
         await (a as any)._register_in_ha();
@@ -66,8 +66,8 @@ describe("device trigger type/subtype clashes", () => {
 
     it("allows different subtypes and different devices", async () => {
         const ctx = fakeWsStore();
-        const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1" });
-        const b = new TDDeviceTrigger("b", { type: "press", subtype: "b2" });
+        const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
+        const b = new TDDeviceTrigger("b", { type: "press", subtype: "b2", device: { identifiers: ["app1"], name: "App" } as any });
         const c = new TDDeviceTrigger("c", { type: "press", subtype: "b1", device: { identifiers: ["other"], name: "Other" } } as any);
         for (const t of [a, b, c]) { (t as any)._bound_store = ctx.store; ctx.store.tracked_entities.add(t); }
         for (const t of [a, b, c]) await (t as any)._register_in_ha();
