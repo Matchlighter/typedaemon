@@ -43,6 +43,7 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  *   `ha_properties` (HA entity property names: `name`, `is_on`, ...). The entity is available while it's open.
  *   HA forwards service calls on it as `{call_id, service, data}` events; TD answers each with
  *   `typedaemon/action/response` (`error` is raised to the HA caller).
+ *   Custom entities (`ws_custom_services()`) add `services`: the HA services forwarded by name, with HA's raw arguments.
  * - `typedaemon/entity/update` replaces the `ha_properties` snapshot and/or sets `available`.
  * - `typedaemon/entity/remove` deletes the entity and its registry entry.
  *
@@ -69,6 +70,7 @@ export class WebsocketEntityBackend implements EntityBackend {
 
     private registerMessage(entity: TDAbstractEntity<any>, reg: Registration) {
         const object_id = entity["options"]?.object_id;
+        const services = entity["ws_custom_services"]();
         return {
             type: "typedaemon/entity/register",
             ...this.ident(entity),
@@ -76,6 +78,7 @@ export class WebsocketEntityBackend implements EntityBackend {
             ...(object_id ? { default_entity_id: `${entity.domain}.${object_id}` } : {}),
             available: reg.available,
             ha_properties: entity["ha_properties"](),
+            ...(services ? { services } : {}),
         };
     }
 

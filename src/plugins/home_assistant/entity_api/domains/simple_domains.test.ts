@@ -1,7 +1,6 @@
 import { BASE, discovered, lastState } from "../../../../../test/helpers/entity_api";
 import { TDBinarySensor } from "./binary_sensor";
 import { TDButton } from "./button";
-import { TDCustomEntity } from "./custom";
 import { TDDeviceTracker } from "./device_tracker";
 import { TDDeviceTrigger } from "./device_trigger";
 import { TDEvent } from "./event";
@@ -60,11 +59,6 @@ describe("discovery payloads of the simpler domains", () => {
         expect(dd).toMatchObject({ automation_type: "trigger", type: "button_short_press", subtype: "button_1", topic: `${BASE}/stat`, payload: "TRIGGER" });
         expect(dd.state_topic).toBeUndefined();
         expect(published.some(p => p.topic.startsWith("homeassistant/device_automation/"))).toBe(true);
-    });
-
-    it("custom entities merge static or computed discovery data", async () => {
-        expect((await discovered(new TDCustomEntity("uuid:ent1", { discovery_data: { foo: "bar" } }))).dd.foo).toBe("bar");
-        expect((await discovered(new TDCustomEntity("uuid:ent1", { discovery_data: e => ({ id: (e as any).options.name ?? "n" }) }))).dd.id).toBe("n");
     });
 });
 

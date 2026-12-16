@@ -257,6 +257,15 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     }
 
     /**
+     * Websocket encoding: makes the entity a custom one when set (see `TDCustomEntity`). The integration then builds it
+     * on HA's entity class for the domain, without TypeDaemon's encoding of the domain, and forwards these HA services
+     * (entity method names without `async_`) with HA's raw arguments.
+     */
+    protected ws_custom_services(): string[] | undefined {
+        return undefined;
+    }
+
+    /**
      * Websocket encoding: run HA service `service` (called with `data`) on the entity. Rejecting raises the error to the
      * HA caller. Entities without a websocket encoding support no services.
      */

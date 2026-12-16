@@ -1,5 +1,5 @@
 import { fakeStore, fakeWsStore } from "../../../../../test/helpers/entity_api";
-import { TDCustomEntity } from "../domains/custom";
+import { TDTag } from "../domains/tag";
 import { TDSwitch } from "../domains/switch";
 import { assertEntityBackend, backendKindForOption } from ".";
 
@@ -12,9 +12,9 @@ describe("entity backend selection", () => {
     });
 
     it("refuses entities whose class requires the other backend", () => {
-        const ent = new TDCustomEntity("uuid:raw", { domain: "lawn_mower" } as any);
+        const ent = new TDTag("uuid:raw");
         expect(() => assertEntityBackend(ent, fakeWsStore().store.backend))
-            .toThrow(/TDCustomEntity 'raw' requires the 'mqtt' entity backend, but this Home Assistant plugin uses 'integration'/);
+            .toThrow(/TDTag 'raw' requires the 'mqtt' entity backend, but this Home Assistant plugin uses 'integration'/);
         expect(() => assertEntityBackend(ent, fakeStore().store.backend)).not.toThrow();
     });
 
