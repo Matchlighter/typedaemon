@@ -94,10 +94,13 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
      * domain's optimistic update (see `optimistic_updates()`) so HA reflects the change without the app's involvement.
      * Transport-neutral: backends parse their payloads into `args` and call this.
      *
+     * `service_validators()` checks `args` first; a refused call rejects without reaching the handler.
+     *
      * The handler is called (or the update applied) synchronously; the returned promise settles when the handler's
-     * result does, and rejects with the handler's error, sync or async.
+     * result does, and rejects with the handler's (or validator's) error, sync or async.
      */
     async invoke<K extends keyof S & string>(service: K, args: S[K]): Promise<void> {
+        this.service_validators()[service]?.apply(this, args);
         const handler: ((...args: S[K]) => unknown) | undefined = (this as any)[`on_${service}`];
         if (handler) {
             await handler.apply(this, args);
@@ -112,6 +115,16 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
      * left out do nothing without a handler. Override and extend `super.optimistic_updates()`.
      */
     protected optimistic_updates(): OptimisticUpdates<S> {
+        return {};
+    }
+
+    /**
+     * Per-service argument checks `invoke` runs before the handler or optimistic update; throw to refuse the call.
+     * The error reaches whoever made it: the HA caller over the websocket, the app's log over MQTT. Checks that depend
+     * on options (a preset mode must be one of `preset_modes`, a service needs its feature enabled) belong here, so
+     * every encoding applies them. Override and extend `super.service_validators()`.
+     */
+    protected service_validators(): ServiceValidators<S> {
         return {};
     }
 
@@ -174,6 +187,26 @@ export function definedProperties<P extends Record<string, any>>(props: P): Part
         if (props[k] !== undefined) defined[k] = props[k];
     }
     return defined;
+}
+
+/** Argument checks for the services `S`, keyed by service name (see `EntityClass.service_validators()`) */
+export type ServiceValidators<S extends Record<string, any[]>> = {
+    [K in keyof S & string]?: (...args: S[K]) => void;
+}
+
+/** A service call an entity refuses (see `EntityClass.service_validators()`) */
+export class InvalidServiceCall extends Error {
+    name = "InvalidServiceCall";
+}
+
+/** Refuse the call unless `enabled` (the option enabling the service's feature) */
+export function requireFeature(enabled: unknown, feature: string) {
+    if (!enabled) throw new InvalidServiceCall(`${feature} is not enabled for this entity`);
+}
+
+/** Refuse the call unless `value` is one of `allowed`; `what` names the list in the error */
+export function requireOneOf<V>(value: V, allowed: readonly V[] | undefined, what: string) {
+    if (!allowed?.includes(value)) throw new InvalidServiceCall(`'${value}' is not one of the ${what} (${allowed?.join(", ") ?? "none"})`);
 }
 
 /** Optimistic fallbacks for the services `S`, keyed by service name (see `EntityClass.optimistic_updates()`) */

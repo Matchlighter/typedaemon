@@ -1,5 +1,5 @@
 import { discovered } from "../../../../../test/helpers/entity_api";
-import { CommandHandlers, EntityClass, OptimisticUpdates } from "./base";
+import { CommandHandlers, EntityClass, InvalidServiceCall, OptimisticUpdates, ServiceValidators } from "./base";
 import { TDFan } from "./fan";
 import { TDSwitch } from "./switch";
 
@@ -12,6 +12,9 @@ class DemoEntity extends EntityClass<number, DemoServices> {
     static domain = "demo";
     protected optimistic_updates(): OptimisticUpdates<DemoServices> {
         return { set_level: (level) => { this.state = level } };
+    }
+    protected service_validators(): ServiceValidators<DemoServices> {
+        return { set_level: (level) => { if (level < 0) throw new InvalidServiceCall("level must be >= 0") } };
     }
 }
 interface DemoEntity extends CommandHandlers<DemoServices> { }
@@ -29,6 +32,15 @@ describe("EntityClass.invoke", () => {
         const e = new DemoEntity("uuid:ent1");
         await e.invoke("set_level", [7]);
         expect(e.state).toBe(7);
+    });
+
+    it("refuses calls its validator rejects, before the handler or optimistic update", async () => {
+        const e = new DemoEntity("uuid:ent1");
+        await expect(e.invoke("set_level", [-1])).rejects.toThrow("level must be >= 0");
+        expect(e.state).toBeUndefined();
+        e.on_set_level = vi.fn();
+        await expect(e.invoke("set_level", [-1])).rejects.toThrow(InvalidServiceCall);
+        expect(e.on_set_level).not.toHaveBeenCalled();
     });
 
     it("does nothing for a service without handler or optimistic update", async () => {

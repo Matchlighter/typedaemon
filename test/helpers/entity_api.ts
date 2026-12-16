@@ -130,3 +130,63 @@ export async function discovered(entity: object) {
 
 /** Last JSON payload published to the entity's state topic */
 export const lastState = (published: Published[]) => JSON.parse(published.filter(p => p.topic == `${BASE}/stat`).pop()!.payload);
+
+/** One command from HA as each entity encoding carries it */
+export interface EncodedCommand {
+    /** MQTT messages, in order: `[command key, payload]` (key as for `send`) */
+    mqtt: [key: string, payload: any][];
+    /** Websocket service call: `[service, data]` */
+    ws: [service: string, data?: Record<string, any>];
+}
+
+/** Delivers commands to a registered entity over one encoding; resolves with the errors the encoding reported */
+export type EncodingDriver = (cmd: EncodedCommand) => Promise<string[]>;
+
+const errorMessage = (ex: any) => String(ex?.message ?? ex);
+
+/**
+ * Register an entity with each backend's fake store. Run domain command tests over both with
+ * `describe.each(Object.entries(ENTITY_ENCODINGS))` so both encodings are held to the same `invoke` calls.
+ */
+export const ENTITY_ENCODINGS: Record<"mqtt" | "websocket", (entity: object) => Promise<EncodingDriver>> = {
+    async mqtt(entity) {
+        const { send } = await discovered(entity);
+        return async ({ mqtt }) => {
+            // Without an application, the backend reports a handler's (async) error with console.error
+            const spy = vi.spyOn(console, "error").mockImplementation(() => { });
+            try {
+                for (const [key, payload] of mqtt) send(key, payload);
+                await flush();
+                return spy.mock.calls.map(c => errorMessage(c[0]));
+            } finally {
+                spy.mockRestore();
+            }
+        };
+    },
+    async websocket(entity) {
+        const ctx = await wsRegistered(entity);
+        let n = 0;
+        return async ({ ws: [service, data] }) => {
+            const call_id = `c${++n}`;
+            const spy = vi.spyOn(console, "error").mockImplementation(() => { });
+            try {
+                ctx.subs[0].callback({ call_id, service, data: data ?? {} });
+                await flush();
+            } finally {
+                spy.mockRestore();
+            }
+            const reply = ctx.requests.find(r => r.type == "typedaemon/action/response" && r.call_id == call_id);
+            if (!reply) throw new Error(`No response to ${service}`);
+            return "error" in reply ? [reply.error] : [];
+        };
+    },
+};
+
+/**
+ * Set an `on_<service>` handler for each of `services` on `entity`, recording `[service, args]` per call, in order.
+ */
+export function recordHandlers(entity: object, services: readonly string[]) {
+    const calls: [string, any[]][] = [];
+    for (const s of services) (entity as any)[`on_${s}`] = (...args: any[]) => { calls.push([s, args]) };
+    return calls;
+}
