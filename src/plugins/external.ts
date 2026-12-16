@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-import { createHostRequire } from "../common/daemon_modules";
+import { createHostRequire, releaseHostModules } from "../common/daemon_modules";
 import { HostModuleGraph } from "../common/host_modules";
 import { resolveModuleFile } from "../common/util";
 import type { PluginDefinition } from "./definition";
@@ -53,9 +53,9 @@ const PACKAGE_NAME = /^(@[a-z0-9][\w.~-]*\/)?[a-z0-9][\w.~-]*$/i;
 /**
  * Plugin types loaded from npm packages installed in `<baseDirectory()>/node_modules`: config entries without
  * `source` whose `type` is a package name (and not built in). The package's main export is the definition, as with
- * a local file. It (and everything it imports) runs in the host and loads through Node's module cache, so a new
- * version needs a daemon restart. TypeDaemon imports anywhere in it get the running daemon (see
- * `installDaemonModuleResolution`); packages should declare `typedaemon` as a peerDependency.
+ * a local file. It (and everything it imports) runs in the host and loads through Node's module cache: the package's
+ * own files stay cached until {@link releasePluginPackage}. TypeDaemon imports anywhere in it get the running daemon
+ * (see `installDaemonModuleResolution`); packages should declare `typedaemon` as a peerDependency.
  */
 export function packagePluginSource(baseDirectory: () => string): PluginSource {
     const installedDir = (type: unknown) => {
@@ -85,6 +85,14 @@ export function packagePluginSource(baseDirectory: () => string): PluginSource {
             if (dir) return `no package ${JSON.stringify(type)} is installed in ${path.join(baseDirectory(), "node_modules")} (add it to \`dependencies\`)`;
         },
     };
+}
+
+/**
+ * Forget a plugin package loaded by {@link packagePluginSource} (its own files, not dependencies installed beside
+ * it), so loading it again picks up a new version. For when no plugin uses it any more.
+ */
+export function releasePluginPackage(baseDirectory: string, name: string) {
+    releaseHostModules(path.join(baseDirectory, "node_modules", name));
 }
 
 /** A warning about how a plugin package's `package.json` asks for TypeDaemon, if it's worth one */

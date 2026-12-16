@@ -39,7 +39,7 @@ import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orp
 import { installConfigDependencies } from "./packages";
 import { SharedStorages } from "./persistent_storage";
 import { BUILTIN_PLUGINS, registerPluginManifests } from "../plugins/builtin";
-import { localPluginSource, packagePluginSource } from "../plugins/external";
+import { localPluginSource, packagePluginSource, releasePluginPackage } from "../plugins/external";
 import { PluginResolver } from "../plugins/resolver";
 import { PluginInstance } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
@@ -266,6 +266,11 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         this.logMessage("info", "Starting Plugins");
         this.pluginInstances.on("instance_lifecycle", (instance, levent) => {
             this.emit("plugin_lifecycle", instance, levent);
+            // Hosted while a plugin uses it (see hostedModules); once none does, re-adding one loads the package afresh
+            const pkg = instance.hostedPackage;
+            if (levent == "stopped" && pkg && !this.pluginInstances.listInstances().some(p => p.hostedPackage == pkg)) {
+                releasePluginPackage(this.working_directory, pkg);
+            }
         });
         const proms = this.pluginInstances.sync(this.currentConfig.plugins || {});
 
@@ -599,9 +604,10 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
             // Normalize plugin configs
             for (let [ak, raw_cfg] of Object.entries(cfg.plugins)) {
                 const plcfg = PluginConfigMerger.mergeConfigs(defaultPluginConfig, {
+                    // Plugin code runs unsandboxed, so reloading it is opt-in (`watch.source`), not `daemon.watch.app_source`
                     watch: {
                         config: cfg.daemon.watch?.app_configs,
-                        source: cfg.daemon.watch?.app_source,
+                        source: false,
                     },
                     logging: {
                         level: cfg.logging.system,

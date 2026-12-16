@@ -22,7 +22,7 @@ export interface Configuration {
             config?: boolean;
             /** Default for each app's `watch.config`: restart an app when its config entry changes */
             app_configs?: boolean;
-            /** Default for each app's (and file-loaded plugin's) `watch.source`: restart it when its source files change */
+            /** Default for each app's `watch.source`: restart it when its source files change. Not plugins' (theirs defaults to `false`) */
             app_source?: boolean;
             // app_debounce?: number;
         },

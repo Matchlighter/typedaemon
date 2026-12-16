@@ -43,6 +43,52 @@ describe('plugin types from config `dependencies`', () => {
         expect(t.hv.hostedModules).not.toContain('td-plugin-a');
     });
 
+    describe('the package\'s module cache', () => {
+        /** A plugin package whose instances record the version of the code they ran */
+        const writeVersion = (version: string) => fs.writeFileSync(path.join(t.wd, 'node_modules', 'td-plugin-v', 'index.js'),
+            `module.exports = { load: () => class { initialize() { (globalThis.__versions ??= []).push(${JSON.stringify(version)}) } shutdown() { } } };`);
+        const versions = () => (globalThis as any).__versions;
+        afterEach(() => { delete (globalThis as any).__versions });
+        const deps = { dependencies: { 'td-plugin-v': '1.0.0' } };
+
+        it('is released once no plugin uses the package, so re-adding one loads it afresh', async () => {
+            writeConfig({ ...deps, plugins: {} });
+            await t.hv.start();
+            writeVersion('1');
+            writeConfig({ ...deps, plugins: { v: { type: 'td-plugin-v' } } });
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('v')?.state).toBe('started'));
+
+            writeConfig({ ...deps, plugins: {} });
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('v')).toBeUndefined());
+
+            writeVersion('2');
+            writeConfig({ ...deps, plugins: { v: { type: 'td-plugin-v' } } });
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('v')?.state).toBe('started'));
+            expect(versions()).toEqual(['1', '2']);
+        });
+
+        it('is kept while another plugin still uses the package', async () => {
+            writeConfig({ ...deps, plugins: {} });
+            await t.hv.start();
+            writeVersion('1');
+            writeConfig({ ...deps, plugins: { v1: { type: 'td-plugin-v' }, v2: { type: 'td-plugin-v' } } });
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('v2')?.state).toBe('started'));
+
+            writeVersion('2');
+            writeConfig({ ...deps, plugins: { v2: { type: 'td-plugin-v' } } });
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('v1')).toBeUndefined());
+            writeConfig({ ...deps, plugins: { v2: { type: 'td-plugin-v' }, v3: { type: 'td-plugin-v' } } });
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('v3')?.state).toBe('started'));
+            expect(versions()).toEqual(['1', '1', '1']);
+        });
+    });
+
     it('on reload, a new package and its plugin entry: installs first, then starts the plugin', async () => {
         writeConfig({ plugins: {} });
         await t.hv.start();

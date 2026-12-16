@@ -94,9 +94,18 @@ describe('a plugin loaded from a local file (`source`)', () => {
 describe('a plugin loaded from a local file, with source watching', () => {
     const t = useRealHypervisor({ watching: true });
 
-    it('restarts with the new code when its source (or a local import) changes', async () => {
+    it('is off by default (even with `daemon.watch.app_source`)', async () => {
         writePlugin(t, { 'plugins/echo.ts': pluginSource('v1'), 'plugins/label.ts': `export const label = "L";` });
         plugins(t, { echo: { source: './plugins/echo.ts' } });
+        await t.hv.start();
+        await pluginInState(t, 'echo', 'started');
+        expect(t.hv.getPlugin('echo')!.options.watch).toMatchObject({ source: false });
+        expect([...liveWatchers.values()].filter(f => f.includes(`${path.sep}plugins${path.sep}`))).toEqual([]);
+    });
+
+    it('restarts with the new code when its source (or a local import) changes', async () => {
+        writePlugin(t, { 'plugins/echo.ts': pluginSource('v1'), 'plugins/label.ts': `export const label = "L";` });
+        plugins(t, { echo: { source: './plugins/echo.ts', watch: { source: true } } });
         await t.hv.start();
         const first = await pluginInState(t, 'echo', 'started');
 
@@ -107,7 +116,7 @@ describe('a plugin loaded from a local file, with source watching', () => {
 
     it('a broken source restarts once fixed', async () => {
         writePlugin(t, { 'plugins/echo.ts': `export default {` });
-        plugins(t, { echo: { source: './plugins/echo.ts' } });
+        plugins(t, { echo: { source: './plugins/echo.ts', watch: { source: true } } });
         await t.hv.start();
         const dead = await pluginInState(t, 'echo', 'dead');
 
@@ -124,7 +133,7 @@ describe('plugin source watchers', () => {
         const live = () => [...liveWatchers.values()].filter(f => f.includes(`${path.sep}plugins${path.sep}`)).sort();
 
         writePlugin(t, { 'plugins/echo.ts': `export default {` });
-        plugins(t, { echo: { source: './plugins/echo.ts' } });
+        plugins(t, { echo: { source: './plugins/echo.ts', watch: { source: true } } });
         await t.hv.start();
         let prev = await pluginInState(t, 'echo', 'dead');
         expect(live()).toHaveLength(1);

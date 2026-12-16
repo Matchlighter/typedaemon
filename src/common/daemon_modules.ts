@@ -1,5 +1,7 @@
+import * as fs from "fs";
 import * as Module from "module";
 import { createRequire } from "module";
+import * as path from "path";
 
 import { TYPEDAEMON_PATH, resolveModuleFile } from "./util";
 
@@ -81,4 +83,17 @@ export function installDaemonModuleResolution() {
 export function createHostRequire(fromFile: string) {
     installDaemonModuleResolution();
     return createRequire(fromFile);
+}
+
+/**
+ * Drop the modules Node has cached from files under `dir`, so the next `require` of them loads them afresh. Code
+ * already holding them keeps its copy. CommonJS only: Node can't unload ES modules.
+ */
+export function releaseHostModules(dir: string) {
+    let real: string;
+    try { real = fs.realpathSync(dir) } catch { return }
+    const cache = createRequire(path.join(real, "noop.js")).cache;
+    for (const file of Object.keys(cache)) {
+        if (file.startsWith(real + path.sep)) delete cache[file];
+    }
 }

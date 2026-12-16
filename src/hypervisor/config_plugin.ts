@@ -9,7 +9,7 @@ export interface BasePluginConfig {
     /**
      * Load the plugin type from this TS/JS file (relative to the config directory), which must
      * `export default definePlugin({ ... })` (from `typedaemon/plugin`). Built-in types take precedence over `source`.
-     * The file runs in the daemon, unsandboxed. Edits apply on plugin restart (automatic with `watch.source`).
+     * The file runs in the daemon, unsandboxed. Edits apply on plugin restart (automatic with `watch.source: true`).
      *
      * @experimental
      */
@@ -18,7 +18,11 @@ export interface BasePluginConfig {
     watch?: {
         /** Restart the plugin when its config entry changes (unless the plugin applies the change in place) */
         config?: boolean;
-        /** Restart the plugin when a file it was loaded from (`source` and its local imports) changes */
+        /**
+         * Restart the plugin when a file it was loaded from (`source` and its local imports) changes. Default `false`:
+         * plugin code runs unsandboxed, so a plugin that doesn't release what it holds (see `addCleanup`) leaks on
+         * every reload.
+         */
         source?: boolean;
     }
 
