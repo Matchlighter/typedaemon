@@ -21,7 +21,7 @@ features:
     details: Entity IDs, states and service calls are typed from your own Home Assistant instance.
     link: /guides/home-assistant
   - title: Create entities
-    details: Expose sensors, switches, buttons, cameras and more to Home Assistant over MQTT.
+    details: Expose sensors, switches, buttons, cameras and more to Home Assistant over MQTT or the companion integration.
     link: /guides/entities
   - title: Schedules and resumable scripts
     details: Cron, sun and time-of-day schedules. Long-running scripts can survive a restart.

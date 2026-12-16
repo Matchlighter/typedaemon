@@ -32,7 +32,7 @@ Either it couldn't be saved at shutdown (it was holding something that isn't JSO
 
 ### My entities don't show up in Home Assistant
 
-MQTT entities need the `mqtt` plugin in TypeDaemon and the MQTT integration in HA, both pointed at the same broker. Check that the MQTT plugin is connected on the **Plugins** page. Helpers (`ha.input.*`) don't use MQTT; if they are missing, check the HA plugin instead.
+With the default `entities: mqtt`, entities need the `mqtt` plugin in TypeDaemon and the MQTT integration in HA, both pointed at the same broker. Check that the MQTT plugin is connected on the **Plugins** page. With `entities: integration`, they need the [companion integration](./home-assistant#companion-integration), on the same release as TypeDaemon, and the HA plugin connected. Snapshot cameras use MQTT whatever the option is. Helpers (`ha.input.*`) don't use MQTT; if they are missing, check the HA plugin instead.
 
 ### Entities from an old app are still in Home Assistant
 
@@ -48,7 +48,7 @@ TypeDaemon couldn't find a timezone and guessed one. Set `location.timezone` in 
 
 ### Custom actions or stream cameras don't work
 
-Both need the [companion integration](./home-assistant#companion-integration) installed and added in HA.
+Both need the [companion integration](./home-assistant#companion-integration) installed and added in HA. Stream cameras don't need MQTT. If they stopped registering after an update, the integration and TypeDaemon are on different releases: update both and restart HA.
 
 ### `td` says "Unable to connect to TypeDaemon"
 
