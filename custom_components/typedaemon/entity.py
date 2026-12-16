@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 import contextlib
-from datetime import datetime
+from datetime import date, datetime, time
 from enum import Enum, IntFlag
 import functools
 import importlib
@@ -476,10 +476,20 @@ def _domain_module(domain: str) -> types.ModuleType:
         raise UnsupportedDomain(f"TypeDaemon can't create {domain} entities: {err}") from err
 
 
+# Domains whose `native_value` HA wants as a date/time object (it formats the state with `isoformat()`)
+_NATIVE_VALUE_TYPES: dict[str, Callable[[Any], Any]] = {
+    "date": date.fromisoformat,
+    "datetime": datetime_type,
+    "time": time.fromisoformat,
+}
+
+
 def domain_property_types(module: types.ModuleType) -> dict[str, Callable[[Any], Any]]:
     """Property types for the domain package's enums: `supported_features` as its `*EntityFeature` flags,
-    `device_class` as its `*DeviceClass`."""
+    `device_class` as its `*DeviceClass`. For date/time domains, `native_value` from its ISO 8601 string."""
     property_types: dict[str, Callable[[Any], Any]] = {}
+    if native_value := _NATIVE_VALUE_TYPES.get(module.__name__.rpartition(".")[2]):
+        property_types["native_value"] = native_value
     if features := _domain_enum(module, "EntityFeature", IntFlag):
         property_types["supported_features"] = flags(features)
     if device_class := _domain_enum(module, "DeviceClass", Enum):

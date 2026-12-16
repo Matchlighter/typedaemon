@@ -137,6 +137,31 @@ async def test_invalid_feature_is_rejected(hass: HomeAssistant, ws) -> None:
     assert msg["error"]["code"] == "invalid_format"
 
 
+@pytest.mark.parametrize(
+    ("domain", "value", "state"),
+    [
+        ("date", "2026-12-16", "2026-12-16"),
+        ("time", "07:30:00", "07:30:00"),
+        ("datetime", "2026-12-16T07:30:00+00:00", "2026-12-16T07:30:00+00:00"),
+    ],
+)
+async def test_date_and_time_values_are_parsed(hass: HomeAssistant, ws, domain, value, state) -> None:
+    await register_entity(ws, domain, f"td-app1-{domain}-when", {"name": "When", "native_value": value}, services=["set_value"])
+    await hass.async_block_till_done()
+    assert hass.states.get(f"{domain}.app_device_when").state == state
+    # The entity method's `value` (a date/time object) reaches TypeDaemon as ISO 8601 again
+    event = await forwarded(hass, ws, domain, "set_value", f"{domain}.app_device_when", **{domain: value})
+    assert (event["service"], event["data"]) == ("set_value", {"value": value})
+
+
+async def test_invalid_date_value_is_rejected(hass: HomeAssistant, ws) -> None:
+    msg = await command(
+        ws, "typedaemon/entity/register", unique_id="td-app1-date-when", domain="date",
+        ha_properties={"name": "When", "native_value": "not a date"}, services=[],
+    )
+    assert msg["error"]["code"] == "invalid_format"
+
+
 @pytest.mark.parametrize("domain", ["not_a_domain", "entity", "todo"])
 async def test_unsupported_domain_errors(hass: HomeAssistant, ws, domain) -> None:
     # Not an HA entity platform; a module of the integration that's no platform; no bridge platform

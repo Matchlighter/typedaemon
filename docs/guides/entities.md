@@ -165,8 +165,8 @@ mower.on_dock = () => { mower.state = false; };
 await ha.registerEntity(mower, { auto_clean: true });
 ```
 
-- `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error.
-- `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, and `supported_features` as a list of feature names or a bitmask.
+- `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error. That includes domains whose data HA asks for through methods rather than properties, such as `todo` and `calendar`.
+- `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, and the `native_value` of `date`, `time` and `datetime` entities as an ISO 8601 string.
 - `services` lists the HA services the app handles. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ position: 40 }`). HA's entity class handles any service you leave out, or refuses it.
 
 ## Registration options
