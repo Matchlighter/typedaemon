@@ -41,7 +41,7 @@ import { SharedStorages } from "./persistent_storage";
 import { BUILTIN_PLUGINS, registerPluginManifests } from "../plugins/builtin";
 import { localPluginSource, packagePluginSource, releasePluginPackage } from "../plugins/external";
 import { PluginResolver } from "../plugins/resolver";
-import { PluginInstance } from "./plugin_instance";
+import { PluginInstance, type PluginHandle } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
 
 
@@ -63,7 +63,19 @@ export type HypervisorEvents = {
 /** Log source of the hypervisor itself (what the dashboard calls "system") */
 const HYPERVISOR_LOG_SOURCE: LogSource = { kind: 'system', id: 'hypervisor' };
 
-export class Hypervisor extends TypedEmitter<HypervisorEvents> {
+/**
+ * The daemon, as plugin code sees it (`current.hypervisor`): a way to find other plugins.
+ *
+ * The daemon passes itself; this type only limits what plugins rely on. Don't implement it yourself.
+ */
+export interface HypervisorHandle {
+    /** The plugin running under `id` (in any state, including failed), if any. Not stopped ones */
+    getPlugin(id: string): PluginHandle | undefined;
+    /** Every running plugin, in any state */
+    listPlugins(): PluginHandle[];
+}
+
+export class Hypervisor extends TypedEmitter<HypervisorEvents> implements HypervisorHandle {
     constructor(private options: {
         working_directory: string,
         configFile?: string,

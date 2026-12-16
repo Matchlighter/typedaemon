@@ -32,13 +32,14 @@ export { plgmobx } from "./plugins/mobx";
 export { BaseInstanceClient, HyperWrapper } from "./hypervisor/managed_apps";
 /** Throw from `configuration_updated` when a config change can't be applied in place: the plugin restarts instead */
 export { RequireRestart } from "./hypervisor/managed_config_events";
-/** The app or plugin the calling code runs for, and the hypervisor. Host-side; apps use `current` from `@td` */
+/** The app or plugin the calling code runs for, and the daemon. Host-side; apps use `current` from `@td` */
 export const current: PluginCurrent = hostCurrent;
 export type { PluginCurrent };
 
 export type { AppHandle } from "./hypervisor/application_instance";
 export type { AppLifecycle } from "./common/shared_types";
-export type { PluginInstance } from "./hypervisor/plugin_instance";
+export type { PluginHandle } from "./hypervisor/plugin_instance";
+export type { HypervisorHandle } from "./hypervisor/hypervisor";
 export type {
     BasePluginConfig,
     PluginApiOf,

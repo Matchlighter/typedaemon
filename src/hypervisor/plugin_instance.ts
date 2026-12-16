@@ -2,14 +2,33 @@ import * as path from "path";
 import chalk from "chalk";
 import deepEqual from "deep-eql";
 
+import type { AppLifecycle } from "../common/shared_types";
 import { PluginConfiguration } from "../hypervisor/config_plugin";
 import { BaseInstance, InstanceLogConfig } from "../hypervisor/managed_apps";
 import { Plugin } from "../plugins/base";
 import { registerPluginManifest } from "../plugins/definition";
 import { PluginLoadError, type PluginResolution } from "../plugins/resolver";
+import type { LogLevel } from "./logging";
 import { configChangeHandler } from "./managed_config_events";
 
-export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
+/**
+ * A configured plugin, as plugin code sees it: the one running (`current.plugin`) or a peer
+ * (`current.hypervisor.getPlugin(id)`).
+ *
+ * The daemon passes its own plugin instance; this type only limits what plugins rely on. Don't implement it yourself.
+ */
+export interface PluginHandle {
+    /** The plugin's id: its key in `plugins` in the config */
+    readonly id: string;
+    /** Where the plugin is in its lifecycle. Its `instance` is usable once `'started'` */
+    readonly state: AppLifecycle;
+    /** The `Plugin` object built from the plugin's type. Unset until the plugin starts loading */
+    readonly instance: Plugin | undefined;
+    /** Log to the plugin's log */
+    logMessage(level: LogLevel, ...message: any[]): void;
+}
+
+export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> implements PluginHandle {
     get kind() { return "plugin" as const }
 
     /** The npm package this plugin's type was loaded from, if any (see {@link PluginResolution.hostedPackage}) */

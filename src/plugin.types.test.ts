@@ -24,8 +24,26 @@ describe("typedaemon/plugin typing", () => {
         // @ts-expect-error config type is pinned by the definition
         const bad: PluginDefinitionConfig<typeof def> = { type: "other" };
 
-        const plugin: import("./plugin").PluginInstance = sdk.current.plugin;
-        void config; void bad; void plugin;
+        void config; void bad;
+    });
+
+    typeTest("plugins and the daemon are narrow handles; PluginInstance and Hypervisor stay internal", () => {
+        type PluginHandle = import("./plugin").PluginHandle;
+        type HypervisorHandle = import("./plugin").HypervisorHandle;
+        expectTypeOf<keyof PluginHandle>().toEqualTypeOf<"id" | "state" | "instance" | "logMessage">();
+        expectTypeOf<keyof HypervisorHandle>().toEqualTypeOf<"getPlugin" | "listPlugins">();
+        // null outside a plugin's own call stack, like current.application
+        expectTypeOf(sdk.current.plugin).toEqualTypeOf<PluginHandle | null>();
+        expectTypeOf(sdk.current.hypervisor).toEqualTypeOf<HypervisorHandle>();
+        expectTypeOf(sdk.current.hypervisor.getPlugin("mqtt")).toEqualTypeOf<PluginHandle | undefined>();
+        expectTypeOf(sdk.current.hypervisor.listPlugins()).toEqualTypeOf<PluginHandle[]>();
+        // @ts-expect-error not exported
+        type _PI = import("./plugin").PluginInstance;
+        // @ts-expect-error not exported
+        type _H = import("./plugin").Hypervisor;
+
+        expectTypeOf<import("./hypervisor/plugin_instance").PluginInstance>().toMatchTypeOf<PluginHandle>();
+        expectTypeOf<import("./hypervisor/hypervisor").Hypervisor>().toMatchTypeOf<HypervisorHandle>();
     });
 
     typeTest("the calling app is a narrow AppHandle; the daemon's ApplicationInstance stays internal", () => {

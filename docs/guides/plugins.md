@@ -80,6 +80,8 @@ export default definePlugin<CounterConfig>({
 
 When app code calls into your plugin, `current.application` is that app, as an [`AppHandle`](/api/interfaces/typedaemon_plugin.AppHandle). It has the app's `id` and `uuid`, its lifecycle `state`, `cleanups` for per-app teardown, `invoke` to run code as the app, and the app's log. Outside an app call `current.application` is `null`. `assert_application_context()` returns the app, or throws if no app is calling.
 
+To reach another plugin, use `current.hypervisor.getPlugin(id)` or `listPlugins()`. Each returns a [`PluginHandle`](/api/interfaces/typedaemon_plugin.PluginHandle) with the plugin's `id`, its lifecycle `state`, and its `instance` (your `Plugin` object) once it has started.
+
 `typedaemon/plugin` has helpers for plugins that serve apps:
 
 - `getOrCreateLocalData(plugin, app, key, builder)` keeps per-app state. It is dropped with the app, so it needs no cleanup.

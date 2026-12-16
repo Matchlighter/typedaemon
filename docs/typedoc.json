@@ -31,19 +31,11 @@
     "homeAssistantApi",
     "httpApi",
     "mqttApi",
-    // Daemon internals that `typedaemon/plugin` reaches through PluginInstance and
-    // BaseInstanceClient. Plugin authors get those objects from the daemon and don't construct or extend them
-    "AppNamespace",
+    // Daemon internals the `typedaemon/plugin` types name: Plugin extends BaseInstanceClient<PluginInstance> and
+    // PluginClass constructs from a PluginInstance. Plugin authors see PluginHandle; the daemon makes the instance
     "BaseInstance",
-    "BaseInstanceConfig",
     "Cleaner",
-    "ExtendedLoger",
-    "Hypervisor",
-    "InstanceContext",
-    "InstanceIssue",
-    "InstanceLogConfig",
-    "LifecycleHelper",
-    "StartCause"
+    "PluginInstance"
   ],
   "hideGenerator": true,
   "sourceLinkTemplate": "https://github.com/Matchlighter/typedaemon/blob/{gitRevision}/{path}#L{line}",
