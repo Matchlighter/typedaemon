@@ -98,7 +98,7 @@ export interface TopicMap {
         snapshot: AppResumablesSnapshot;
         delta: AppResumablesDelta;
     };
-    /** One app's HTTP routes and static mounts, keyed by `HttpRouteRow.key`. Rows change when the app restarts */
+    /** One app's HTTP routes, static mounts and websocket routes, keyed by `HttpRouteRow.key`. Rows change when the app restarts */
     appHttp: {
         params: { id: string };
         snapshot: AppHttpSnapshot;
@@ -531,16 +531,16 @@ export interface AppConfigSnapshot {
     line?: number;
 }
 
-/** One route or static mount an app registered on the HTTP plugin */
+/** One route, static mount or websocket route an app registered on the HTTP plugin */
 export interface HttpRouteRow {
     /** Unique for as long as the route is registered (not stable across app restarts) */
     key: string;
-    kind: 'route' | 'static';
+    kind: 'route' | 'static' | 'ws';
     /** Upper case (`ALL` for any); routes only */
     method?: string;
     /** As the app wrote it, relative to the app's URL root */
     path: string;
-    /** Handler function name (routes) or directory served, relative to the working directory (static) */
+    /** Handler function name (routes, ws) or directory served, relative to the working directory (static) */
     handler: string;
     /** Absolute path on the HTTP server (`/app/<uuid>/...`); prefix it with the server's origin */
     url: string;

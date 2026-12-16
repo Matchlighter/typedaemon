@@ -4,6 +4,8 @@ import * as path from 'path';
 import { useRealHypervisor } from '../../../test/helpers/real_hypervisor';
 import type { ApplicationInstance } from '../../hypervisor/application_instance';
 import type { HttpPlugin } from './plugin';
+import { WebSocket } from 'ws';
+import { current } from '../../hypervisor/current';
 
 /** The HTTP plugin serving real requests on an ephemeral port, with apps registering routes */
 describe('HTTP plugin server', () => {
@@ -96,6 +98,8 @@ describe('HTTP plugin server', () => {
             plugin.api.serve_static('/s', '.');
         });
         expect(plugin.statusSummary).toEqual([{ label: 'Routes', value: '2 routes · 1 static mount' }]);
+        asApp(() => plugin.api.ws('/live')(() => { }));
+        expect(plugin.statusSummary).toEqual([{ label: 'Routes', value: '2 routes · 1 static mount · 1 websocket' }]);
     });
 
     it('stops serving, and forgets routes, when the app stops; a restarted app registers again', async () => {
@@ -108,6 +112,197 @@ describe('HTTP plugin server', () => {
 
         fresh.invoke(() => plugin.api.handle.get('/hello')((req, resp) => { resp.send('v2') }));
         expect(await (await fetch(appUrl('/hello'))).text()).toBe('v2');
+    });
+
+    describe('websockets', () => {
+        const wsUrl = (p: string) => appUrl(p).replace(/^http/, 'ws');
+        // Buffers messages from the start: the server may send in the same chunk as the handshake
+        const inbox = new WeakMap<WebSocket, { queue: string[]; waiting?: (m: string) => void }>();
+        const closeCodes = new WeakMap<WebSocket, Promise<number>>();
+        const open = (u: string) => new Promise<WebSocket>((resolve, reject) => {
+            const ws = new WebSocket(u);
+            const box: { queue: string[]; waiting?: (m: string) => void } = { queue: [] };
+            inbox.set(ws, box);
+            closeCodes.set(ws, new Promise(r => ws.once('close', code => r(code))));
+            ws.on('message', d => {
+                const w = box.waiting;
+                if (w) { box.waiting = undefined; w(d.toString()) } else box.queue.push(d.toString());
+            });
+            ws.once('open', () => resolve(ws));
+            ws.once('error', reject);
+        });
+        const nextMessage = (ws: WebSocket) => new Promise<string>(resolve => {
+            const box = inbox.get(ws)!;
+            box.queue.length ? resolve(box.queue.shift()!) : box.waiting = resolve;
+        });
+        const closed = (ws: WebSocket) => closeCodes.get(ws)!;
+
+        it('accepts connections on an app\'s ws route, with Express path params', async () => {
+            asApp(() => plugin.api.ws('/rooms/:room')((socket, req) => {
+                socket.send(`joined ${req.params.room}`);
+                socket.on('message', d => socket.send(`echo ${d}`));
+            }));
+            const ws = await open(wsUrl('/rooms/office'));
+            expect(await nextMessage(ws)).toBe('joined office');
+            ws.send('hi');
+            expect(await nextMessage(ws)).toBe('echo hi');
+            ws.close();
+        });
+
+        it('gives the handler an Express request, as HTTP handlers get', async () => {
+            asApp(() => plugin.api.ws('/rooms/:room')((socket, req) => {
+                socket.send(JSON.stringify({
+                    params: req.params, query: req.query, path: req.path, baseUrl: req.baseUrl,
+                    originalUrl: req.originalUrl, header: req.get('x-test'),
+                }));
+            }));
+            const ws = new WebSocket(wsUrl('/rooms/office?a=1&b=two'), { headers: { 'x-test': 'yes' } });
+            const msg = await new Promise<string>((resolve, reject) => { ws.once('message', d => resolve(d.toString())); ws.once('error', reject) });
+            expect(JSON.parse(msg)).toEqual({
+                params: { room: 'office' }, query: { a: '1', b: 'two' }, path: '/rooms/office', baseUrl: `/app/${app.uuid}`,
+                originalUrl: `/app/${app.uuid}/rooms/office?a=1&b=two`, header: 'yes',
+            });
+            ws.close();
+        });
+
+        it('calls a handler that is an app method with the app as `this` (as decorators register it)', async () => {
+            t.writeApp('web', `export default class Web { greeting = "hello from the app"; greet(socket) { socket.send(this.greeting) } }`);
+            await t.hv.restartApplication('web');
+            app = await t.inState('web', 'started');
+            asApp(() => plugin.api.ws('/greet')((app.instance as any).greet));
+            const ws = await open(wsUrl('/greet'));
+            expect(await nextMessage(ws)).toBe('hello from the app');
+            ws.close();
+        });
+
+        it('runs socket listeners as the app', async () => {
+            asApp(() => plugin.api.ws('/who')((socket) => {
+                socket.on('message', () => socket.send(current.application?.uuid ?? 'none'));
+            }));
+            const ws = await open(wsUrl('/who'));
+            ws.send('?');
+            expect(await nextMessage(ws)).toBe(app.uuid);
+            ws.close();
+        });
+
+        it('refuses upgrades for unknown apps, unknown paths and plain HTTP routes', async () => {
+            asApp(() => {
+                plugin.api.ws('/live')(() => { });
+                plugin.api.handle.get('/plain')((req, resp) => { resp.send('x') });
+            });
+            const status = (u: string) => new Promise<number>(resolve => {
+                const ws = new WebSocket(u);
+                ws.once('unexpected-response', (_req, res) => { resolve(res.statusCode!); ws.terminate() });
+                ws.once('open', () => { resolve(101); ws.close() });
+                ws.once('error', () => { });
+            });
+            expect(await status(url('/app/nobody/live').replace(/^http/, 'ws'))).toBe(404);
+            expect(await status(wsUrl('/nope'))).toBe(404);
+            expect(await status(wsUrl('/plain'))).toBe(404);
+            expect(await status(url('/status').replace(/^http/, 'ws'))).toBe(404);
+            expect(await status(wsUrl('/live'))).toBe(101);
+        });
+
+        it('logs a throwing or rejecting handler to the app and closes its socket with 1011', async () => {
+            const log = vi.spyOn(app, 'logClientMessage');
+            asApp(() => {
+                plugin.api.ws('/boom')(() => { throw new Error('ws handler failed') });
+                plugin.api.ws('/reject')(async () => { throw new Error('ws async failed') });
+                plugin.api.ws('/listener')((socket) => {
+                    socket.on('message', () => { throw new Error('listener failed') });
+                    socket.on('message', () => socket.send('still here'));
+                });
+            });
+            expect(await closed(await open(wsUrl('/boom')))).toBe(1011);
+            expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'ws handler failed' }));
+            expect(await closed(await open(wsUrl('/reject')))).toBe(1011);
+            expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'ws async failed' }));
+
+        });
+
+        it('logs a throwing listener to the app and closes its socket with 1011, after the event\'s other listeners ran', async () => {
+            const log = vi.spyOn(app, 'logClientMessage');
+            asApp(() => plugin.api.ws('/listener')((socket) => {
+                socket.on('message', () => { throw new Error('listener failed') });
+                socket.on('message', () => socket.send('still here'));
+            }));
+            const ws = await open(wsUrl('/listener'));
+            ws.send('x');
+            expect(await nextMessage(ws)).toBe('still here');
+            expect(await closed(ws)).toBe(1011);
+            expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'listener failed' }));
+        });
+
+        it('only logs a throwing \'close\' listener', async () => {
+            const log = vi.spyOn(app, 'logClientMessage');
+            let serverCode: number | undefined;
+            asApp(() => plugin.api.ws('/bye')((socket) => {
+                socket.on('close', () => { throw new Error('close listener failed') });
+                socket.on('close', (code) => { serverCode = code });
+            }));
+            const ws = await open(wsUrl('/bye'));
+            ws.close(4000);
+            expect(await closed(ws)).toBe(4000);
+            await vi.waitFor(() => expect(log).toHaveBeenCalledWith('error', expect.objectContaining({ message: 'close listener failed' })));
+            expect(serverCode).toBe(4000);
+        });
+
+        /** Registers `/live`, resolving with each server-side socket it accepts */
+        const liveRoute = () => {
+            const accepted: WebSocket[] = [];
+            asApp(() => plugin.api.ws('/live')((socket) => { accepted.push(socket) }));
+            return accepted;
+        };
+
+        it('closes the app\'s sockets with 1001, awaiting the handshake, and forgets its ws routes when the app stops', async () => {
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            const uuid = app.uuid;
+            await t.hv.restartApplication('web');
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(await closed(ws)).toBe(1001);
+            await t.inState('web', 'started');
+            expect(plugin.routes.list(uuid)).toEqual([]);
+        });
+
+        it('drops a socket from the server\'s clients when it closes during app teardown (ws\'s own listeners still run)', async () => {
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            const wss = (Object.values((plugin as any).app_stores)[0] as any).wss;
+            expect(wss.clients.size).toBe(1);
+            await t.hv.restartApplication('web');
+            expect(await closed(ws)).toBe(1001);
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(wss.clients.size).toBe(0);
+        });
+
+        it('closes open sockets with 1001 when the server re-listens on a new port', async () => {
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            await plugin.configuration_updated({ type: 'http', port: 0 }, { type: 'http', port: 1 });
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(await closed(ws)).toBe(1001);
+        });
+
+        it('closes open sockets with 1001 on shutdown', async () => {
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            await plugin.shutdown();
+            expect(accepted[0].readyState).toBe(WebSocket.CLOSED);
+            expect(await closed(ws)).toBe(1001);
+        });
+
+        it('terminates a socket whose client never answers the close', async () => {
+            (plugin as any).wsCloseTimeoutMs = 50;
+            const accepted = liveRoute();
+            const ws = await open(wsUrl('/live'));
+            (ws as any)._socket.pause(); // the client stops reading, so never sees (or answers) the close frame
+            const started = Date.now();
+            await plugin.configuration_updated({ type: 'http', port: 0 }, { type: 'http', port: 1 });
+            expect(Date.now() - started).toBeLessThan(1000);
+            await vi.waitFor(() => expect(accepted[0].readyState).toBe(WebSocket.CLOSED));
+            ws.terminate();
+        });
     });
 
     it('refuses a second route store for the same app', () => {

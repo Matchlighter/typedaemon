@@ -52,7 +52,7 @@ export type * from "./plugins/home_assistant/entity_api/domains/water_heater"
 
 export type { MqttApi, SubscribeOptions, PublishOptions, MqttMessageHandler, Unsubscriber } from "./plugins/mqtt/api"
 export type { MQTTPluginConfig } from "./plugins/mqtt/plugin"
-export type { HttpApi, RequestHandler } from "./plugins/http/api"
+export type { HttpApi, RequestHandler, WebSocketHandler, WebSocketRequest } from "./plugins/http/api"
 export type { HttpPluginConfig } from "./plugins/http/plugin"
 export type { PluginConfiguration, BasePluginConfig, OtherPluginConfig } from "./hypervisor/config_plugin"
 export type { Annotable } from "./plugins/base"

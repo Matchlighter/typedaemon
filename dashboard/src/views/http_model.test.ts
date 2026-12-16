@@ -21,6 +21,8 @@ describe('http model', () => {
         const here = { protocol: 'https:', hostname: 'homeassistant.local' };
         expect(fullUrl(row('1', { url: '/app/lights/api/scenes' }), 9000, here)).toBe('https://homeassistant.local:9000/app/lights/api/scenes');
         expect(fullUrl(row('1', { kind: 'static', url: '/app/lights/ui' }), 9000, here)).toBe('https://homeassistant.local:9000/app/lights/ui/');
+        expect(fullUrl(row('1', { kind: 'ws', url: '/app/lights/live' }), 9000, here)).toBe('wss://homeassistant.local:9000/app/lights/live');
+        expect(fullUrl(row('1', { kind: 'ws', url: '/app/lights/live' }), 9000, { protocol: 'http:', hostname: 'h' })).toBe('ws://h:9000/app/lights/live');
         expect(fullUrl(row('1', { url: '/app/l/x' }), undefined, here)).toBe('/app/l/x');
     });
 });
