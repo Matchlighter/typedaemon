@@ -90,3 +90,12 @@ async def test_invalid_enum_values_rejected(hass: HomeAssistant, ws, props) -> N
     await register(hass, ws)
     msg = await command(ws, "typedaemon/entity/update", unique_id=UID, domain="update", ha_properties={**FULL, **props})
     assert msg["error"]["code"] == "invalid_format"
+
+
+async def test_version_and_backup_are_forwarded_with_the_features(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, supported_features=["progress", "install", "specific_version", "backup"])
+    state = hass.states.get(ENTITY_ID)
+    features = UpdateEntityFeature.PROGRESS | UpdateEntityFeature.INSTALL | UpdateEntityFeature.SPECIFIC_VERSION | UpdateEntityFeature.BACKUP
+    assert state.attributes[ATTR_SUPPORTED_FEATURES] == features
+    event = await forwarded(hass, ws, "update", "install", ENTITY_ID, version="1.0.5", backup=True)
+    assert event["data"] == {"version": "1.0.5", "backup": True}

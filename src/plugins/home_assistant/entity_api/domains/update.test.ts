@@ -55,6 +55,38 @@ describe.each(Object.entries(ENTITY_ENCODINGS))("TDUpdate install over %s", (_na
     });
 });
 
+describe("TDUpdate install options", () => {
+    it("websocket passes version/backup when the features are enabled", async () => {
+        const e = new TDUpdate("uuid:ent1", { specific_version: true, backup: true });
+        const calls = recordHandlers(e, ["install"]);
+        const run = await ENTITY_ENCODINGS.websocket(e);
+        expect(await run({ mqtt: [], ws: ["install", { version: "1.2", backup: true }] })).toEqual([]);
+        expect(await run({ mqtt: [], ws: ["install", { version: null, backup: false }] })).toEqual([]);
+        expect(calls).toEqual([["install", [{ version: "1.2", backup: true }]], ["install", [{ backup: false }]]]);
+    });
+
+    it("websocket ignores them when the features are off", async () => {
+        const e = new TDUpdate("uuid:ent1");
+        const calls = recordHandlers(e, ["install"]);
+        await (await ENTITY_ENCODINGS.websocket(e))({ mqtt: [], ws: ["install", { version: "1.2", backup: true }] });
+        expect(calls).toEqual([["install", []]]);
+    });
+
+    it("MQTT ignores the options: no options argument, nothing advertised", async () => {
+        const e = new TDUpdate("uuid:ent1", { specific_version: true, backup: true });
+        const calls = recordHandlers(e, ["install"]);
+        await (await ENTITY_ENCODINGS.mqtt(e))({ mqtt: [["command", "INSTALL"]], ws: ["install"] });
+        expect(calls).toEqual([["install", []]]);
+    });
+
+    it("advertises the features over the websocket", async () => {
+        const { subs } = await wsRegistered(new TDUpdate("ent1", { specific_version: true, backup: true }));
+        expect(subs[0].msg.ha_properties.supported_features).toEqual(["progress", "install", "specific_version", "backup"]);
+        const off = await wsRegistered(new TDUpdate("ent1", { specific_version: true, installable: false }));
+        expect(off.subs[0].msg.ha_properties.supported_features).toEqual(["progress"]);
+    });
+});
+
 describe("TDUpdate service validation", () => {
     it("refuses install when not installable", async () => {
         const e = new TDUpdate("uuid:ent1", { installable: false });

@@ -17,6 +17,18 @@ export interface UpdateOptions extends EntityOptionsCommon, EntityOptionsCommonW
     display_precision?: number;
     /** If `false`, no command topic is advertised and HA will not offer installation. Default: true */
     installable?: boolean;
+    /** Let HA's install dialog pick a version, passed to `on_install` as `version`. Websocket backend only: HA's MQTT update can't carry it. Default: false */
+    specific_version?: boolean;
+    /** Let HA's install dialog offer a backup first, passed to `on_install` as `backup`. Websocket backend only. Default: false */
+    backup?: boolean;
+}
+
+/** Argument of `on_install`. Fields are only set when the entity's option enables them (and the backend is websocket) */
+export interface UpdateInstallOptions {
+    /** The version picked in HA (default: the latest) */
+    version?: string;
+    /** Whether the user asked for a backup first */
+    backup?: boolean;
 }
 
 /** Fields of HA's JSON update state payload (all optional) */
@@ -37,12 +49,12 @@ const INFO_KEYS = ["latest_version", "title", "release_summary", "release_url", 
 const PAYLOAD_INSTALL = "INSTALL";
 
 type UpdateServices = {
-    install: [];
+    install: [options?: UpdateInstallOptions];
 }
 
 /**
  * Update. Works with both entity backends. State is the installed version; the remaining `UpdateInfo` fields live in the
- * attributes. Install requests call `on_install`.
+ * attributes. Install requests call `on_install(options?)`; with the `specific_version` / `backup` options (websocket backend only) `options` carries HA's chosen `version` / `backup`.
  * Over MQTT the `UpdateInfo` fields are published as top-level fields of the JSON state payload (HA reads them directly).
  */
 export class TDUpdate extends EntityClass<string | undefined, UpdateServices, UpdateOptions> {
@@ -117,14 +129,24 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
             update_percentage: attrs.update_percentage ?? null,
             // Like HA's MQTT update: progress follows `update_percentage` unless `in_progress` is given
             in_progress: attrs.in_progress ?? attrs.update_percentage != null,
-            supported_features: o?.installable === false ? ["progress"] : ["progress", "install"],
+            supported_features: [
+                "progress",
+                ...(o?.installable === false ? [] : ["install"]),
+                ...(o?.specific_version && o?.installable !== false ? ["specific_version"] : []),
+                ...(o?.backup && o?.installable !== false ? ["backup"] : []),
+            ],
         };
     }
 
     protected ws_services(): WsServiceDecoders<UpdateServices> {
         return {
-            // HA's `version` / `backup` arguments aren't passed on: MQTT can't carry them
-            install: () => [],
+            // HA only sends `version` / `backup` when the matching feature is advertised
+            install: ({ version, backup }) => {
+                const options: UpdateInstallOptions = {};
+                if (this.options?.specific_version && version != null) options.version = String(version);
+                if (this.options?.backup && backup != null) options.backup = !!backup;
+                return Object.keys(options).length ? [options] : [];
+            },
         };
     }
 
