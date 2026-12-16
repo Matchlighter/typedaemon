@@ -38,9 +38,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
 from .backend_switch import async_adopt_mqtt_entity
 from .calls import CallForwarder
-from .convert import date_type, datetime_type, json_type, needs_conversion, time_type, to_json, type_hints
 from .const import (
     CONF_DEVICE,
     CONF_SERVICES,
@@ -53,6 +53,7 @@ from .const import (
     DATA_PLATFORM_LOCKS,
     DOMAIN,
 )
+from .convert import date_type, datetime_type, json_type, needs_conversion, time_type, to_json, type_hints
 
 _LOGGER = logging.getLogger(__name__)
 
