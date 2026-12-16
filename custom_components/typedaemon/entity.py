@@ -160,7 +160,7 @@ class Registration:
     """One `typedaemon/entity/register` subscription of a TypeDaemon connection: owns what it registered (an entity or
     a device trigger) while it's open and carries the entity's service calls.
 
-    `owner_key` is the registering TypeDaemon app's key, the same in each of its sessions (see `managed_by`)."""
+    `owner_key` is the registering TypeDaemon instance's key, the same in each of its sessions (see `managed_by`)."""
 
     def __init__(self, connection: ActiveConnection, forwarder: CallForwarder, owner_key: str | None = None) -> None:
         self.connection = connection
@@ -192,7 +192,7 @@ class Registration:
 def managed_by(owner: Registration | None, connection: ActiveConnection, owner_key: str | None = None) -> bool:
     """Whether `connection` (presenting `owner_key`) may change or remove what `owner` registered: its own, what a closed
     registration left (eg autoclean in a new TypeDaemon session), or what was registered with the same owner key: a new
-    session of the same app while HA hasn't yet noticed the old connection died. Taking over by registering again is
+    session of the same TypeDaemon while HA hasn't yet noticed the old connection died. Taking over by registering again is
     always allowed (reconnects)."""
     if owner is None or owner.connection is connection:
         return True

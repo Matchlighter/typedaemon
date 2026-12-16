@@ -75,7 +75,7 @@ export function fakeWsConnection() {
 
 /**
  * In-memory entity store with a websocket backend recording subscriptions, one-shot requests and log messages.
- * `ownerKey`: the app's owner key the backend sends (none by default)
+ * `ownerKey`: the instance's owner key the backend sends (none by default)
  */
 export function fakeWsStore({ ownerKey }: { ownerKey?: string } = {}) {
     const { conn, subs } = fakeWsConnection();

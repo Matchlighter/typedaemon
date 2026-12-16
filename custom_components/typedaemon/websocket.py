@@ -329,7 +329,7 @@ HA_PROPERTIES = vol.Schema({_property_name: object})
 ENTITY_IDENT = {
     vol.Required(CONF_UNIQUE_ID): cv.string,
     vol.Required(CONF_DOMAIN): cv.string,
-    # The TypeDaemon app's key, the same in each of its sessions (see `managed_by`)
+    # The TypeDaemon instance's key, the same in each of its sessions (see `managed_by`)
     vol.Optional(CONF_OWNER_KEY): vol.All(cv.string, vol.Length(min=1)),
 }
 
@@ -396,7 +396,7 @@ def _require_manager(hass: HomeAssistant, connection: ActiveConnection, msg: dic
     connection.send_error(
         msg[CONF_ID],
         websocket_api.ERR_UNAUTHORIZED,
-        f"{domain} {unique_id} is registered by another TypeDaemon connection or app",
+        f"{domain} {unique_id} is registered by another TypeDaemon connection",
     )
     return False
 
@@ -423,7 +423,7 @@ async def websocket_register_entity(
 
     HA's service calls on the entity are sent as `{call_id, service, data}` events, answered with
     `typedaemon/action/response`. Re-registering an existing entity (eg after a reconnect) replaces its properties
-    and moves ownership to the new registration, also from another connection. `owner_key` lets the app's later
+    and moves ownership to the new registration, also from another connection. `owner_key` lets the instance's later
     sessions manage (eg autoclean) what this registers while this connection lingers (see `managed_by`).
 
     The domain's platform is set up first if needed; `unsupported_domain` when it can't be.

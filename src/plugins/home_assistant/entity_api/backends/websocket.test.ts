@@ -1,5 +1,9 @@
 import { fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
-import { appOwnerKey, reregisterDelay } from "./websocket";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+import { pluginOwnerKey, reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { TDSwitch } from "../domains/switch";
 import { HyperWrapper } from "../../../../hypervisor/managed_apps";
@@ -230,7 +234,7 @@ describe("websocket entity backend", () => {
         expect(requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch" }]);
     });
 
-    it("sends the app's owner key, so its next session can autoclean while HA keeps the old connection", async () => {
+    it("sends the instance's owner key, so its next session can autoclean while HA keeps the old connection", async () => {
         const sw = new TDSwitch("ent1");
         const ctx = fakeWsStore({ ownerKey: "key1" });
         (sw as any)._bound_store = ctx.store;
@@ -242,20 +246,19 @@ describe("websocket entity backend", () => {
         expect(next.requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch", owner_key: "key1" }]);
     });
 
-    it("keeps one owner key per app and plugin, across sessions", () => {
-        const storage = () => {
-            const kv: Record<string, any> = {};
-            return { getValue: (k: string) => kv[k], setValue: vi.fn((k: string, v: any) => { kv[k] = v }) };
-        };
-        const app1 = { persistedStorage: storage() }, app2 = { persistedStorage: storage() };
-        const plugin = (id: string) => ({ [HyperWrapper]: { id } }) as any;
+    it("keeps one owner key per plugin and instance, across sessions", () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "td-ownerkey-"));
+        try {
+            const plugin = (id: string, dir = tmp) => ({ [HyperWrapper]: { id, hypervisor: { operations_directory: dir } } }) as any;
 
-        const key = appOwnerKey(plugin("ha"), app1 as any);
-        expect(key).toMatch(/^[0-9a-f-]{36}$/);
-        expect(appOwnerKey(plugin("ha"), app1 as any)).toBe(key);
-        expect(app1.persistedStorage.setValue).toHaveBeenCalledTimes(1);
-        expect(appOwnerKey(plugin("ha"), app2 as any)).not.toBe(key);
-        expect(appOwnerKey(plugin("ha2"), app1 as any)).not.toBe(key);
+            const key = pluginOwnerKey(plugin("ha"));
+            expect(key).toMatch(/^[0-9a-f-]{36}$/);
+            expect(pluginOwnerKey(plugin("ha"))).toBe(key);
+            expect(pluginOwnerKey(plugin("ha2"))).not.toBe(key);
+            expect(pluginOwnerKey(plugin("ha", path.join(tmp, "other")))).not.toBe(key);
+        } finally {
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
     });
 
     it("retries a failed re-registration until it succeeds", async () => {

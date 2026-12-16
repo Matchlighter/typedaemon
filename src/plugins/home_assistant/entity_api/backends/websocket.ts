@@ -3,12 +3,11 @@ import { comparer } from "mobx";
 
 import type { LogLevel } from "../../../../hypervisor/logging";
 import { logPluginClientMessage } from "../../../../hypervisor/logging";
-import type { ApplicationInstance } from "../../../../hypervisor/application_instance";
+import { instanceKey } from "../../../../common/instance_key";
 import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 import { handle_client_error } from "../../../base";
 import { plgmobx } from "../../../mobx";
 import type { HomeAssistantPlugin, SubCountingConnection } from "../../plugin";
-import { HA_PLUGIN_KEY_PREFIX } from "../../storage_keys";
 import { backoffDelay } from "../../../../util";
 import type { TDAbstractEntity } from "../general";
 import type { EntityBackend, EntityBackendKind } from ".";
@@ -18,23 +17,18 @@ export interface WebsocketEntityTransport {
     connection(): Pick<SubCountingConnection, "subscribeMessage" | "addEventListener" | "removeEventListener" | "connected">;
     request(type: string, params: any): Promise<unknown>;
     log(level: LogLevel, ...args: any[]): void;
-    /** The entity's app's owner key (see `appOwnerKey`), if any */
-    ownerKey(entity: TDAbstractEntity<any>): string | undefined;
+    /** The instance's owner key (see `pluginOwnerKey`), if any */
+    ownerKey(): string | undefined;
 }
 
 /**
- * The app's key for owning entities in HA through this plugin: random, kept in the app's storage, so the same in each
- * session. HA lets a connection presenting it manage (eg autoclean) what an earlier session registered, even while
- * HA hasn't yet noticed that session's connection died; other TypeDaemon apps and clients can't.
+ * This TypeDaemon instance's key for owning entities in HA through `plugin`: random, kept in the operations directory, so
+ * the same in each session (and available when autocleaning a deleted app's entities). HA lets a connection presenting it
+ * manage (eg autoclean) what an earlier session registered, even while HA hasn't yet noticed that session's connection
+ * died; other clients can't.
  */
-export function appOwnerKey(plugin: HomeAssistantPlugin, app: Pick<ApplicationInstance, "persistedStorage">): string {
-    const storageKey = `${HA_PLUGIN_KEY_PREFIX}${plugin[HyperWrapper].id}].owner_key`;
-    let key: string | undefined = app.persistedStorage.getValue(storageKey);
-    if (!key) {
-        key = randomUUID();
-        app.persistedStorage.setValue(storageKey, key, { min_time_to_disk: 0, max_time_to_disk: 0 });
-    }
-    return key;
+export function pluginOwnerKey(plugin: HomeAssistantPlugin): string {
+    return instanceKey(plugin[HyperWrapper].hypervisor.operations_directory, `home_assistant-${plugin[HyperWrapper].id}`);
 }
 
 /** A service call HA forwards on an entity's register subscription */
@@ -105,7 +99,7 @@ const isMqttOnlyOption = (key: string) => MQTT_ONLY_OPTIONS.includes(key) || key
  * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
  *
  * Only the registering connection may update/fire/remove/release what it registered, or one sending the same
- * `owner_key` (`appOwnerKey`): the app's next session, eg autocleaning before HA noticed the old connection died.
+ * `owner_key` (`pluginOwnerKey`): the instance's next session, eg autocleaning before HA noticed the old connection died.
  */
 export class WebsocketEntityBackend implements EntityBackend {
     readonly kind = "websocket";
@@ -117,15 +111,15 @@ export class WebsocketEntityBackend implements EntityBackend {
             connection: () => plugin._ha_api,
             request: (type, params) => plugin.request(type, params),
             log: (level, ...args) => logPluginClientMessage(plugin, level, ...args),
-            ownerKey: (entity) => appOwnerKey(plugin, entity["application"]),
+            ownerKey: () => pluginOwnerKey(plugin),
         });
     }
 
     private readonly registrations = new WeakMap<TDAbstractEntity<any>, Registration>();
 
-    /** Names the entity in `typedaemon/entity/*` commands, as owned by its app */
+    /** Names the entity in `typedaemon/entity/*` commands, with the instance's owner key */
     private ident(entity: TDAbstractEntity<any>) {
-        const owner_key = this.transport.ownerKey(entity);
+        const owner_key = this.transport.ownerKey();
         return { unique_id: entity.uuid, domain: entity.domain, ...(owner_key ? { owner_key } : {}) };
     }
 
