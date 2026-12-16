@@ -1,7 +1,154 @@
-import { BASE, discovered, lastState } from "../../../../../test/helpers/entity_api";
-import { TDClimate } from "./climate";
+import { BASE, ENTITY_ENCODINGS, EncodedCommand, discovered, flush, lastState, recordHandlers, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { ClimateOptions, TDClimate } from "./climate";
 
-describe("TDClimate", () => {
+const SERVICES = ["turn_on", "turn_off", "set_mode", "set_target_temperature", "set_target_temperature_range", "set_target_humidity", "set_fan_mode", "set_swing_mode", "set_preset_mode"] as const;
+const ALL: ClimateOptions = {
+    modes: ["off", "heat", "heat_cool"], min_temp: 10, max_temp: 30, high_low: true, target_humidity: true, min_humidity: 20, max_humidity: 80,
+    fan_modes: ["auto", "low"], swing_modes: ["on", "off"], preset_modes: ["eco"],
+};
+
+interface CommandCase {
+    title: string;
+    options?: ClimateOptions;
+    cmd: EncodedCommand;
+    invokes: [string, any[]][];
+    optimistic: Partial<TDClimate>;
+    error?: RegExp;
+}
+
+const CASES: CommandCase[] = [
+    { title: "turn on", cmd: { mqtt: [["power_command", "ON"]], ws: ["turn_on"] }, invokes: [["turn_on", []]], optimistic: { state: undefined } },
+    { title: "turn off", cmd: { mqtt: [["power_command", "OFF"]], ws: ["turn_off"] }, invokes: [["turn_off", []]], optimistic: { state: undefined } },
+    { title: "set mode", cmd: { mqtt: [["mode_command", "heat"]], ws: ["set_mode", { hvac_mode: "heat" }] }, invokes: [["set_mode", ["heat"]]], optimistic: { state: "heat" } },
+    {
+        title: "refuses a mode that isn't in modes", cmd: { mqtt: [["mode_command", "cool"]], ws: ["set_mode", { hvac_mode: "cool" }] },
+        invokes: [], optimistic: { state: undefined }, error: /'cool' is not one of the HVAC modes/,
+    },
+    {
+        title: "default modes", options: {}, cmd: { mqtt: [["mode_command", "dry"]], ws: ["set_mode", { hvac_mode: "dry" }] },
+        invokes: [["set_mode", ["dry"]]], optimistic: { state: "dry" },
+    },
+    {
+        title: "set temperature", cmd: { mqtt: [["temperature_command", "21.5"]], ws: ["set_temperature", { temperature: 21.5 }] },
+        invokes: [["set_target_temperature", [21.5]]], optimistic: { target_temperature: 21.5 },
+    },
+    {
+        title: "refuses a temperature outside min/max", cmd: { mqtt: [["temperature_command", "31"]], ws: ["set_temperature", { temperature: 31 }] },
+        invokes: [], optimistic: { target_temperature: undefined }, error: /temperature must be in 10\.\.30/,
+    },
+    {
+        title: "set range bounds one at a time",
+        cmd: { mqtt: [["temperature_low_command", "18"], ["temperature_high_command", "25"]], ws: ["set_temperature", { target_temp_low: 18, target_temp_high: 25 }] },
+        invokes: [["set_target_temperature_range", [{ low: 18 }]], ["set_target_temperature_range", [{ high: 25 }]]],
+        optimistic: { target_temperature_low: 18, target_temperature_high: 25 },
+    },
+    {
+        title: "set_temperature with a mode sets the mode first",
+        cmd: { mqtt: [["mode_command", "heat"], ["temperature_command", "22"]], ws: ["set_temperature", { temperature: 22, hvac_mode: "heat" }] },
+        invokes: [["set_mode", ["heat"]], ["set_target_temperature", [22]]], optimistic: { state: "heat", target_temperature: 22 },
+    },
+    {
+        title: "set_temperature sends temperature, low, high in order",
+        cmd: {
+            mqtt: [["temperature_command", "22"], ["temperature_low_command", "18"], ["temperature_high_command", "25"]],
+            ws: ["set_temperature", { target_temp_high: 25, target_temp_low: 18, temperature: 22 }],
+        },
+        invokes: [["set_target_temperature", [22]], ["set_target_temperature_range", [{ low: 18 }]], ["set_target_temperature_range", [{ high: 25 }]]],
+        optimistic: { target_temperature: 22 },
+    },
+    {
+        title: "set target humidity", cmd: { mqtt: [["target_humidity_command", "45"]], ws: ["set_target_humidity", { humidity: 45 }] },
+        invokes: [["set_target_humidity", [45]]], optimistic: { target_humidity: 45 },
+    },
+    {
+        title: "refuses a humidity outside min/max", cmd: { mqtt: [["target_humidity_command", "90"]], ws: ["set_target_humidity", { humidity: 90 }] },
+        invokes: [], optimistic: { target_humidity: undefined }, error: /humidity must be in 20\.\.80/,
+    },
+    { title: "set fan mode", cmd: { mqtt: [["fan_mode_command", "low"]], ws: ["set_fan_mode", { fan_mode: "low" }] }, invokes: [["set_fan_mode", ["low"]]], optimistic: { fan_mode: "low" } },
+    {
+        title: "refuses an unknown fan mode", cmd: { mqtt: [["fan_mode_command", "turbo"]], ws: ["set_fan_mode", { fan_mode: "turbo" }] },
+        invokes: [], optimistic: { fan_mode: undefined }, error: /'turbo' is not one of the fan modes/,
+    },
+    { title: "set swing mode", cmd: { mqtt: [["swing_mode_command", "on"]], ws: ["set_swing_mode", { swing_mode: "on" }] }, invokes: [["set_swing_mode", ["on"]]], optimistic: { swing_mode: "on" } },
+    { title: "set preset mode", cmd: { mqtt: [["preset_mode_command", "eco"]], ws: ["set_preset_mode", { preset_mode: "eco" }] }, invokes: [["set_preset_mode", ["eco"]]], optimistic: { preset_mode: "eco" } },
+    {
+        title: "refuses an unknown preset mode", cmd: { mqtt: [["preset_mode_command", "away"]], ws: ["set_preset_mode", { preset_mode: "away" }] },
+        invokes: [], optimistic: { preset_mode: undefined }, error: /'away' is not one of the preset modes/,
+    },
+];
+
+describe.each(Object.entries(ENTITY_ENCODINGS))("TDClimate commands over %s", (_name, connect) => {
+    it.each(CASES)("$title", async ({ options, cmd, invokes, optimistic, error }) => {
+        const handled = new TDClimate("uuid:ent1", options ?? ALL);
+        const calls = recordHandlers(handled, SERVICES);
+        const errors = await (await connect(handled))(cmd);
+        expect(calls).toEqual(invokes);
+        expect(errors).toEqual(error ? [expect.stringMatching(error)] : []);
+
+        const optimisticClimate = new TDClimate("uuid:ent1", options ?? ALL);
+        await (await connect(optimisticClimate))(cmd);
+        expect(optimisticClimate).toMatchObject(optimistic);
+    });
+});
+
+describe("TDClimate service validation", () => {
+    it.each([
+        ["set_target_temperature_range", [{ high: 20 }]],
+        ["set_target_humidity", [50]],
+        ["set_fan_mode", ["auto"]],
+        ["set_swing_mode", ["on"]],
+        ["set_preset_mode", ["eco"]],
+    ] as const)("refuses %s when its option is off", async (service, args) => {
+        const climate = new TDClimate("uuid:ent1");
+        climate[`on_${service}`] = vi.fn();
+        await expect(climate.invoke(service, args as any)).rejects.toThrow();
+        expect(climate[`on_${service}`]).not.toHaveBeenCalled();
+    });
+});
+
+describe("TDClimate websocket encoding", () => {
+    it("sends a minimal climate", async () => {
+        const { subs } = await wsRegistered(new TDClimate("ent1"));
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {},
+            hvac_mode: null, hvac_modes: ["auto", "off", "cool", "heat", "dry", "fan_only"],
+            target_temperature: null, target_temperature_step: 1,
+            supported_features: ["target_temperature", "turn_on", "turn_off"],
+        });
+    });
+
+    it("derives features and properties from options and state", async () => {
+        const climate = new TDClimate("ent1", {
+            ...ALL, temperature_unit: "F", precision: 0.5, temp_step: 0.5, current_temperature: true, current_humidity: true, action: true,
+        });
+        climate.state = "heat";
+        climate.target_temperature = 21;
+        climate.action = "heating";
+        const { subs, requests } = await wsRegistered(climate);
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {},
+            temperature_unit: "F", min_temp: 10, max_temp: 30, precision: 0.5, target_temperature_step: 0.5,
+            hvac_mode: "heat", hvac_modes: ["off", "heat", "heat_cool"], hvac_action: "heating",
+            target_temperature: 21, target_temperature_high: null, target_temperature_low: null,
+            current_temperature: null, current_humidity: null,
+            target_humidity: null, min_humidity: 20, max_humidity: 80,
+            fan_modes: ["auto", "low"], fan_mode: null, swing_modes: ["on", "off"], swing_mode: null, preset_modes: ["eco"], preset_mode: null,
+            supported_features: ["target_temperature", "turn_on", "turn_off", "target_temperature_range", "target_humidity", "fan_mode", "swing_mode", "preset_mode"],
+        });
+        climate.state = "off";
+        climate.current_temperature = 19.5;
+        await flush();
+        expect(requests.pop().ha_properties).toMatchObject({ hvac_mode: "off", current_temperature: 19.5 });
+    });
+
+    it("refuses services HA has but TypeDaemon doesn't", async () => {
+        const climate = new TDClimate("ent1");
+        const errors = await (await ENTITY_ENCODINGS.websocket(climate))({ mqtt: [], ws: ["set_swing_horizontal_mode", { swing_horizontal_mode: "on" }] });
+        expect(errors).toEqual([expect.stringMatching(/does not support service/)]);
+    });
+});
+
+describe("TDClimate MQTT encoding", () => {
     it("discovers minimal: mode, power and temperature topics only", async () => {
         const { dd, subscriptions } = await discovered(new TDClimate("uuid:ent1"));
         expect(dd).toMatchObject({

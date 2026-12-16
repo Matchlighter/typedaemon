@@ -1,6 +1,6 @@
-import { action, observable } from "mobx";
+import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
+import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireInRange, requireOneOf } from "./base";
 
 /** Kind of `humidifier` */
 export type HumidifierDeviceClass = "humidifier" | "dehumidifier";
@@ -34,9 +34,9 @@ type HumidifierServices = {
 }
 
 /**
- * MQTT Humidifier. State is boolean (on/off). Commands from HA call the matching `on_*` handler; when a handler isn't
+ * Humidifier. Works with both entity backends. State is boolean (on/off). Commands from HA call the matching `on_*` handler; when a handler isn't
  * set the command is applied optimistically.
- * `target_humidity`, `mode`, `current_humidity` and `action` are published as fields of the JSON state payload.
+ * Over MQTT `target_humidity`, `mode`, `current_humidity` and `action` are published as fields of the JSON state payload.
  */
 export class TDHumidifier extends BooleanEntityClass<HumidifierServices, HumidifierOptions> {
     /** The HA domain */
@@ -83,20 +83,60 @@ export class TDHumidifier extends BooleanEntityClass<HumidifierServices, Humidif
         return dd;
     }
 
-    @action
+    protected optimistic_updates(): OptimisticUpdates<HumidifierServices> {
+        return {
+            ...super.optimistic_updates(),
+            turn_on: () => { this.state = true },
+            turn_off: () => { this.state = false },
+            set_target_humidity: (h) => { this.target_humidity = h },
+            set_mode: (m) => { this.mode = m },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<HumidifierServices> {
+        return {
+            ...super.service_validators(),
+            set_target_humidity: (h) => requireInRange(h, "humidity",
+                this.options?.min_humidity ?? DEFAULT_MIN_HUMIDITY, this.options?.max_humidity ?? DEFAULT_MAX_HUMIDITY),
+            set_mode: (m) => requireOneOf(m, this.options?.modes, "modes"),
+        };
+    }
+
+    protected ha_properties() {
+        const o = this.options;
+        const props: Record<string, any> = {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: o?.device_class, min_humidity: o?.min_humidity, max_humidity: o?.max_humidity }),
+            is_on: this.state ?? null,
+            target_humidity: this.target_humidity ?? null,
+            supported_features: this.has_modes ? ["modes"] : [],
+        };
+        if (this.has_modes) Object.assign(props, { available_modes: o!.modes, mode: this.mode ?? null });
+        if (o?.current_humidity) props.current_humidity = this.current_humidity ?? null;
+        if (o?.action) props.action = this.action ?? null;
+        return props;
+    }
+
+    protected ws_services(): WsServiceDecoders<HumidifierServices> {
+        return {
+            turn_on: () => [],
+            turn_off: () => [],
+            set_target_humidity: ({ humidity }) => [humidity],
+            set_mode: ({ mode }) => [mode],
+        };
+    }
+
     handle_command(payload: any, key?: string) {
         if (key == "command") {
             const on = parseOnOff(payload);
             if (on == null) return;
-            this.dispatch(on ? this.on_turn_on : this.on_turn_off, [], () => { this.state = on });
+            return this.invoke(on ? "turn_on" : "turn_off", []);
         } else if (key == "target_humidity_command") {
-            const h = parseNumberPayload(payload,
-                this.options?.min_humidity ?? DEFAULT_MIN_HUMIDITY, this.options?.max_humidity ?? DEFAULT_MAX_HUMIDITY);
+            const h = parseNumberPayload(payload);
             if (h == null) return;
-            this.dispatch(this.on_set_target_humidity, [h], () => { this.target_humidity = h });
+            return this.invoke("set_target_humidity", [h]);
         } else if (key == "mode_command") {
-            if (!this.options?.modes?.includes(payload)) return;
-            this.dispatch(this.on_set_mode, [payload], () => { this.mode = payload });
+            return this.invoke("set_mode", [payload]);
         }
     }
 }

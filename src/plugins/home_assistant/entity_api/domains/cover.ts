@@ -1,5 +1,5 @@
 import { observable } from "mobx";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, pyRound, requireFeature } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, pyRound, requireFeature, requireInRange } from "./base";
 
 /** State of a `cover` */
 export type CoverState = "open" | "opening" | "closed" | "closing" | "stopped";
@@ -110,11 +110,7 @@ export class TDCover extends EntityClass<CoverState, CoverServices, CoverOptions
     }
 
     protected service_validators(): ServiceValidators<CoverServices> {
-        const inRange = (what: string, v: number, a: number, b: number) => {
-            if (!(v >= Math.min(a, b) && v <= Math.max(a, b))) {
-                throw new InvalidServiceCall(`${what} must be in ${Math.min(a, b)}..${Math.max(a, b)}, got ${v}`);
-            }
-        };
+        const inRange = (what: string, v: number, a: number, b: number) => requireInRange(v, what, Math.min(a, b), Math.max(a, b));
         return {
             ...super.service_validators(),
             set_position: (pos) => {

@@ -30,7 +30,7 @@ from typing import Any, ClassVar
 
 from homeassistant import loader
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import Platform, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -91,6 +91,31 @@ def flags(enum_class: type[IntFlag]) -> Callable[[Any], IntFlag]:
         return result
 
     return coerce
+
+
+def enum_list(enum_class: type[Enum]) -> Callable[[Any], list[Enum]]:
+    """Property type for a list of enum members (eg climate's `hvac_modes`), given as their values."""
+
+    def coerce(value: Any) -> list[Enum]:
+        if isinstance(value, str) or not isinstance(value, list):
+            raise ValueError(f"expected a list of {enum_class.__name__} values, got {value!r}")
+        return [enum_class(item) for item in value]
+
+    return coerce
+
+
+def temperature_unit_type(value: Any) -> UnitOfTemperature:
+    """Property type for a temperature unit: TypeDaemon sends `C` or `F` (HA's own `°C`/`°F` work too)."""
+    return {"C": UnitOfTemperature.CELSIUS, "F": UnitOfTemperature.FAHRENHEIT}.get(value) or UnitOfTemperature(value)
+
+
+class SystemTemperatureUnit:
+    """Mixin (pass in `mixins`) for entities whose `temperature_unit` falls back to HA's system unit when TypeDaemon
+    sets none, like HA's MQTT entities (HA's own class has no default)."""
+
+    @property
+    def temperature_unit(self) -> str:
+        return getattr(self, "_attr_temperature_unit", None) or self.hass.config.units.temperature_unit
 
 
 def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
@@ -220,7 +245,7 @@ class TypeDaemonEntity(Entity):
 def _forward_service(method: str, td_service: str, ha_method: Callable[..., Any]):
     """An implementation of HA entity method `method` that runs `td_service` in TypeDaemon.
 
-    The method's arguments (bound against HA's signature, `**kwargs` flattened, None left out) become the service data.
+    The method's arguments (bound against HA's signature, `**kwargs` flattened without `entity_id`, None left out) become the service data.
     """
     signature = inspect.signature(ha_method)
 
@@ -231,7 +256,8 @@ def _forward_service(method: str, td_service: str, ha_method: Callable[..., Any]
         data: dict[str, Any] = {}
         for name, value in list(bound.arguments.items())[1:]:
             if signature.parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
-                data.update(value)
+                # HA's service helpers leave the target (`entity_id`) in methods taking **kwargs (climate's set_temperature)
+                data.update({k: v for k, v in value.items() if k != "entity_id"})
             else:
                 data[name] = value
         await self.async_call_td(td_service, {k: v for k, v in data.items() if v is not None})

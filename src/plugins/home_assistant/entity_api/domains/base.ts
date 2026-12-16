@@ -209,6 +209,14 @@ export function requireOneOf<V>(value: V, allowed: readonly V[] | undefined, wha
     if (!allowed?.includes(value)) throw new InvalidServiceCall(`'${value}' is not one of the ${what} (${allowed?.join(", ") ?? "none"})`);
 }
 
+/** Refuse the call unless `value` is within the (optional, inclusive) bounds; `what` names the value in the error */
+export function requireInRange(value: number, what: string, min?: number, max?: number) {
+    if (min == null && max == null) return;
+    if (!(value >= (min ?? -Infinity) && value <= (max ?? Infinity))) {
+        throw new InvalidServiceCall(`${what} must be in ${min ?? "-inf"}..${max ?? "inf"}, got ${value}`);
+    }
+}
+
 /** Optimistic fallbacks for the services `S`, keyed by service name (see `EntityClass.optimistic_updates()`) */
 export type OptimisticUpdates<S extends Record<string, any[]>> = {
     [K in keyof S & string]?: (...args: S[K]) => void;
