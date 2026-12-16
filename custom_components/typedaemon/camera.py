@@ -13,7 +13,6 @@ from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.httpx_client import get_async_client
 
@@ -27,13 +26,11 @@ from .const import (
     DATA_CAMERAS,
     DOMAIN,
 )
+from .entity import device_info_from_td
 
 _LOGGER = logging.getLogger(__name__)
 
 GET_IMAGE_TIMEOUT = 10
-
-# Keys of TypeDaemon's device description passed through to DeviceInfo verbatim
-_DEVICE_PASSTHROUGH = ("name", "manufacturer", "model", "sw_version", "configuration_url")
 
 
 async def async_setup_entry(
@@ -43,30 +40,6 @@ async def async_setup_entry(
 ) -> None:
     """Set up the camera platform; cameras are added later as TypeDaemon registers them."""
     hass.data[DOMAIN][DATA_ADD_CAMERAS] = async_add_entities
-
-
-def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
-    """Convert TypeDaemon's (MQTT-discovery style) device description to DeviceInfo.
-
-    Devices belong to a single config entry (HA >= 2026.x), so this yields a TypeDaemon-integration device mirroring the
-    app's MQTT device (same name/identifiers/connections) rather than the MQTT device itself.
-    """
-    if not device:
-        return None
-    info = DeviceInfo()
-    identifiers = device.get("identifiers")
-    if isinstance(identifiers, str):
-        identifiers = [identifiers]
-    if identifiers:
-        info["identifiers"] = {(DOMAIN, str(i)) for i in identifiers}
-    if connections := device.get("connections"):
-        info["connections"] = {(str(c[0]), str(c[1])) for c in connections}
-    for key in _DEVICE_PASSTHROUGH:
-        if device.get(key) is not None:
-            info[key] = device[key]
-    if "identifiers" not in info and "connections" not in info:
-        return None
-    return info
 
 
 class TypeDaemonCamera(Camera):
