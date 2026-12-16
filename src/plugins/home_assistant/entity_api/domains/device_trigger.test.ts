@@ -59,8 +59,9 @@ describe("device trigger type/subtype clashes", () => {
         const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
         const b = new TDDeviceTrigger("b", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
         for (const t of [a, b]) (t as any)._bound_store = ctx.store;
-        ctx.store.tracked_entities.add(a); ctx.store.tracked_entities.add(b);
+        ctx.store.tracked_entities.add(a);
         await (a as any)._register_in_ha();
+        ctx.store.tracked_entities.add(b);
         await expect((b as any)._register_in_ha()).rejects.toThrow(/clashes with .*-a.*press.*b1/);
     });
 
