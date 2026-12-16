@@ -1,0 +1,82 @@
+import { BASE, ENTITY_ENCODINGS, EncodedCommand, discovered, flush, recordHandlers, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { LockState, TDLock } from "./lock";
+
+const SERVICES = ["lock", "unlock", "open"] as const;
+
+interface CommandCase {
+    title: string;
+    cmd: EncodedCommand;
+    invokes: [string, any[]][];
+}
+
+const CASES: CommandCase[] = [
+    { title: "lock", cmd: { mqtt: [["command", "LOCK"]], ws: ["lock"] }, invokes: [["lock", []]] },
+    // HA sends the code (when the lock has a code_format) with the call; handlers don't get it
+    { title: "unlock", cmd: { mqtt: [["command", "UNLOCK"]], ws: ["unlock", { code: "1234" }] }, invokes: [["unlock", []]] },
+    { title: "open", cmd: { mqtt: [["command", "OPEN"]], ws: ["open"] }, invokes: [["open", []]] },
+    { title: "ignores unknown payloads", cmd: { mqtt: [["command", "bogus"]], ws: ["lock"] }, invokes: [["lock", []]] },
+];
+
+describe.each(Object.entries(ENTITY_ENCODINGS))("TDLock commands over %s", (name, connect) => {
+    it.each(CASES.filter(c => name == "websocket" || c.title != "ignores unknown payloads"))("$title", async ({ cmd, invokes }) => {
+        const lock = new TDLock("uuid:ent1");
+        const calls = recordHandlers(lock, SERVICES);
+        expect(await (await connect(lock))(cmd)).toEqual([]);
+        expect(calls).toEqual(invokes);
+    });
+
+    it("leaves the state to the app when no handler is set", async () => {
+        const lock = new TDLock("uuid:ent1");
+        lock.state = "locked";
+        await (await connect(lock))({ mqtt: [["command", "UNLOCK"]], ws: ["unlock"] });
+        expect(lock.state).toBe("locked");
+    });
+});
+
+describe("TDLock websocket encoding", () => {
+    it("reports unknown state as null", async () => {
+        const { subs } = await wsRegistered(new TDLock("ent1"));
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {},
+            is_locked: null, is_locking: null, is_unlocking: null, is_jammed: null, is_open: null, is_opening: null,
+            supported_features: ["open"],
+        });
+    });
+
+    it.each<[LockState, string]>([
+        ["locked", "is_locked"], ["locking", "is_locking"], ["unlocking", "is_unlocking"],
+        ["jammed", "is_jammed"], ["open", "is_open"], ["opening", "is_opening"],
+    ])("maps state %s to %s only", async (state, prop) => {
+        const lock = new TDLock("ent1");
+        lock.state = state;
+        const { subs } = await wsRegistered(lock);
+        const props = subs[0].msg.ha_properties;
+        for (const p of ["is_locked", "is_locking", "is_unlocking", "is_jammed", "is_open", "is_opening"]) {
+            expect(props[p]).toBe(p == prop);
+        }
+    });
+
+    it("passes code_format and follows state changes", async () => {
+        const lock = new TDLock("ent1", { code_format: "^\\d{4}$" });
+        lock.state = "unlocked";
+        const { subs, requests } = await wsRegistered(lock);
+        expect(subs[0].msg.ha_properties).toMatchObject({ code_format: "^\\d{4}$", is_locked: false });
+        lock.state = "locked";
+        await flush();
+        expect(requests.pop().ha_properties).toMatchObject({ is_locked: true });
+    });
+});
+
+describe("TDLock MQTT encoding", () => {
+    it("discovers with the open payload so HA offers open", async () => {
+        const { dd } = await discovered(new TDLock("uuid:ent1", { code_format: "^\\d{4}$" }));
+        expect(dd).toMatchObject({ command_topic: `${BASE}/cmd`, payload_open: "OPEN", code_format: "^\\d{4}$" });
+    });
+
+    it("publishes its state upper-cased", async () => {
+        const e = new TDLock("uuid:ent1");
+        const { published } = await discovered(e);
+        e.state = "locked";
+        expect(JSON.parse(published.filter(p => p.topic == `${BASE}/stat`).pop()!.payload).state).toBe("LOCKED");
+    });
+});

@@ -223,6 +223,12 @@ export class BooleanEntityClass<S extends Record<string, any[]>, O = {}> extends
     }
 }
 
+/** Round like Python's `round` (halves to even), as HA does when it scales values for MQTT */
+export function pyRound(n: number): number {
+    const r = Math.round(n);
+    return Math.abs(n % 1) == 0.5 && r % 2 != 0 ? r - 1 : r;
+}
+
 /** Parse an `ON`/`OFF` (or custom) command payload; `undefined` for anything else */
 export function parseOnOff(payload: unknown, on = "ON", off = "OFF"): boolean | undefined {
     if (payload == on) return true;

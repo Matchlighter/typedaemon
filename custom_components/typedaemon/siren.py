@@ -1,5 +1,13 @@
-"""Custom siren entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Sirens created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.siren import SirenEntity, SirenEntityFeature
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform, flags
+
+async_setup_entry = bridge_platform(
+    Platform.SIREN,
+    SirenEntity,
+    services={"async_turn_on": "turn_on", "async_turn_off": "turn_off"},
+    property_types={"supported_features": flags(SirenEntityFeature)},
+)

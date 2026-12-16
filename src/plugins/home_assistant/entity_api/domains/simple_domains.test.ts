@@ -5,7 +5,6 @@ import { TDDeviceTracker } from "./device_tracker";
 import { TDDeviceTrigger } from "./device_trigger";
 import { TDEvent } from "./event";
 import { TDImage } from "./image";
-import { TDLock } from "./lock";
 import { TDNumber } from "./number";
 import { TDSelect } from "./select";
 import { TDText } from "./text";
@@ -33,8 +32,7 @@ describe("discovery payloads of the simpler domains", () => {
         expect(dd).toMatchObject({ min: 1, max: 8, mode: "password", pattern: "^[a-z]+$" });
     });
 
-    it("lock passes code_format through; button its device_class", async () => {
-        expect((await discovered(new TDLock("uuid:ent1", { code_format: "^\\d{4}$" }))).dd.code_format).toBe("^\\d{4}$");
+    it("button passes its device_class through", async () => {
         expect((await discovered(new TDButton("uuid:ent1", { device_class: "restart" }))).dd.device_class).toBe("restart");
     });
 
@@ -63,23 +61,6 @@ describe("discovery payloads of the simpler domains", () => {
 });
 
 describe("command handling of the simpler domains", () => {
-    it("lock routes LOCK/UNLOCK/OPEN to its handlers and ignores others", async () => {
-        const e = new TDLock("uuid:ent1");
-        e.on_lock = vi.fn(); e.on_unlock = vi.fn(); e.on_open = vi.fn();
-        const { subscriptions } = await discovered(e);
-        for (const p of ["LOCK", "UNLOCK", "OPEN", "bogus"]) subscriptions[cmd](cmd, p);
-        expect(e.on_lock).toHaveBeenCalledTimes(1);
-        expect(e.on_unlock).toHaveBeenCalledTimes(1);
-        expect(e.on_open).toHaveBeenCalledTimes(1);
-    });
-
-    it("lock publishes its state upper-cased", async () => {
-        const e = new TDLock("uuid:ent1");
-        const { published } = await discovered(e);
-        e.state = "locked";
-        expect(lastState(published).state).toBe("LOCKED");
-    });
-
     it("button fires on_pressed for PRESS only", async () => {
         const e = new TDButton("uuid:ent1");
         e.on_pressed = vi.fn();
