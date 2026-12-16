@@ -24,6 +24,7 @@ from homeassistant.helpers.service import async_set_service_schema
 
 from .calls import CallForwarder
 from .entity import (
+    InvalidServices,
     Registration,
     UnsupportedDomain,
     async_remove_entity,
@@ -45,6 +46,7 @@ from .const import (
     CONF_LOCAL_ONLY,
     CONF_RESPONSE,
     CONF_SERVICE,
+    CONF_SERVICES,
     CONF_UNIQUE_ID,
     CONF_WEBHOOK_ID,
     DATA_ENTITIES,
@@ -299,6 +301,8 @@ def _property_name(value: Any) -> str:
 # types HA wants (enums, ...) by the domain's entity class (`TypeDaemonEntity.coerce_properties`).
 HA_PROPERTIES = vol.Schema({_property_name: object})
 
+_SERVICE_NAME = vol.Match(r"^[a-z][a-z0-9_]*$")
+
 ENTITY_IDENT = {
     vol.Required(CONF_UNIQUE_ID): cv.string,
     vol.Required(CONF_DOMAIN): cv.string,
@@ -314,10 +318,12 @@ ENTITY_IDENT = {
         vol.Optional(CONF_DEVICE): vol.Any(dict, None),
         vol.Optional(CONF_DEFAULT_ENTITY_ID): cv.entity_id,
         vol.Optional(CONF_AVAILABLE, default=True): cv.boolean,
+        # Custom entity: HA entity services (method names without `async_`) TypeDaemon handles (see entity.py)
+        vol.Optional(CONF_SERVICES): [_SERVICE_NAME],
     }
 )
-@callback
-def websocket_register_entity(
+@websocket_api.async_response
+async def websocket_register_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create or take over a bridge entity. It's available until this subscription ends (or the connection closes).
@@ -325,6 +331,8 @@ def websocket_register_entity(
     HA's service calls on the entity are sent as `{call_id, service, data}` events, answered with
     `typedaemon/action/response`. Re-registering an existing entity (eg after a reconnect) replaces its properties
     and moves ownership to the new registration.
+
+    The domain's platform is set up first if needed; `unsupported_domain` when it can't be.
     """
     if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
         return
@@ -333,11 +341,11 @@ def websocket_register_entity(
     forwarder = CallForwarder(hass, connection, msg[CONF_ID])
     owner = Registration(forwarder)
     try:
-        async_upsert_entity(hass, domain, _message_config(msg), owner)
+        await async_upsert_entity(hass, domain, _message_config(msg), owner)
     except UnsupportedDomain as err:
         connection.send_error(msg[CONF_ID], "unsupported_domain", str(err))
         return
-    except InvalidProperties as err:
+    except (InvalidProperties, InvalidServices) as err:
         connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
         return
 

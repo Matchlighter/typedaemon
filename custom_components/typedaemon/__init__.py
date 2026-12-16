@@ -6,21 +6,20 @@ TypeDaemon handles (entity bridge, see entity.py).
 """
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
 from .const import (
     DATA_BRIDGE_PLATFORMS,
     DATA_ENTITIES,
+    DATA_ENTRY,
+    DATA_FORWARDED_PLATFORMS,
     DATA_PENDING_CALLS,
+    DATA_PLATFORM_LOCKS,
     DATA_SERVICES,
     DATA_WEBHOOKS,
     DOMAIN,
 )
 from .websocket import register_websocket_handlers, unregister_all
-
-# Entity bridge platforms (see entity.py)
-PLATFORMS = [Platform.CAMERA, Platform.FAN, Platform.SWITCH]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -30,17 +29,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_PENDING_CALLS: {},
         DATA_WEBHOOKS: {},
         DATA_ENTITIES: {},
+        DATA_ENTRY: entry,
+        # Entity bridge platforms are set up when TypeDaemon first registers an entity of their domain (see entity.py)
         DATA_BRIDGE_PLATFORMS: {},
+        DATA_FORWARDED_PLATFORMS: set(),
+        DATA_PLATFORM_LOCKS: {},
     }
-    # Platforms first so entities can be added as soon as TypeDaemon can register them
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     register_websocket_handlers(hass)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unload_ok = await hass.config_entries.async_unload_platforms(
+        entry, hass.data[DOMAIN][DATA_FORWARDED_PLATFORMS]
+    )
     unregister_all(hass)
     hass.data.pop(DOMAIN, None)
     return unload_ok

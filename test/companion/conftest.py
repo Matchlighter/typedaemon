@@ -42,6 +42,15 @@ def lazy_base_components():
 
 
 @pytest.fixture(autouse=True)
+def unfrozen_router():
+    """The bridge sets up entity platforms (eg camera, whose component adds HTTP views) when TypeDaemon first registers
+    an entity of the domain, after HA started. HA's HTTP server keeps its router from freezing for this
+    (`HomeAssistantHTTP.start`); the test client's app doesn't, so do the same."""
+    with patch("aiohttp.web_urldispatcher.UrlDispatcher.freeze", lambda self: None):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Load custom_components/ from the repo root."""
     yield
