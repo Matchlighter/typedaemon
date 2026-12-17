@@ -57,6 +57,10 @@ interface Registration {
     /** Failed re-registrations in a row, and the pending retry */
     failures: number;
     retry?: ReturnType<typeof setTimeout>;
+    /** The last re-registration was too large to send: retried on the next property change, not on a timer */
+    too_large?: boolean;
+    /** The `ha_properties` HA last took, while registered: retained properties unchanged since are left out of updates */
+    sent?: Record<string, any>;
 }
 
 /**
@@ -77,11 +81,14 @@ export const HA_WS_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 /** Room left for what the websocket client adds to each message (its `id`) */
 const MESSAGE_ID_ROOM = 64;
 
+/** A message HA would drop the whole connection over: sending the same again won't help */
+export class MessageTooLargeError extends Error { }
+
 /** Throw instead of sending a message HA would drop the whole connection over (eg a camera's large image) */
 function assertMessageFits(msg: object) {
     const bytes = Buffer.byteLength(JSON.stringify(msg));
     if (bytes > HA_WS_MAX_MESSAGE_BYTES - MESSAGE_ID_ROOM) {
-        throw new Error(`Message too large for Home Assistant's websocket (${bytes} bytes; it takes up to ${HA_WS_MAX_MESSAGE_BYTES / 1024 / 1024} MiB)`);
+        throw new MessageTooLargeError(`Message too large for Home Assistant's websocket (${bytes} bytes; it takes up to ${HA_WS_MAX_MESSAGE_BYTES / 1024 / 1024} MiB)`);
     }
 }
 
@@ -97,7 +104,8 @@ export const reregisterDelay = (failures: number) => backoffDelay(failures);
  *   HA forwards service calls on it as `{call_id, service, data}` events; TD answers each with
  *   `typedaemon/action/response` (`error` is raised to the HA caller).
  *   Custom entities (`ws_custom_services()`) add `services`: the HA services forwarded by name, with HA's raw arguments.
- * - `typedaemon/entity/update` replaces the `ha_properties` snapshot and/or sets `available`.
+ * - `typedaemon/entity/update` replaces the `ha_properties` snapshot and/or sets `available`. Retained properties
+ *   (`ws_retained_properties`, eg a camera's image) are left out while unchanged, and HA keeps them.
  * - `typedaemon/entity/fire` fires a device trigger (domain `device_automation`, which is no entity: HA lists it on the
  *   device and runs the automations attached to it) or an event entity (`event_type`, `event_attributes?`).
  * - `typedaemon/tag/scan` reports a tag scan to HA's tag component (tags aren't entities, nothing is registered).
@@ -108,7 +116,8 @@ export const reregisterDelay = (failures: number) => backoffDelay(failures);
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config
  * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
  *
- * HA closes the connection on a message over `HA_WS_MAX_MESSAGE_BYTES`, so a larger one fails instead of being sent.
+ * HA closes the connection on a message over `HA_WS_MAX_MESSAGE_BYTES`, so a larger one fails instead of being sent. A
+ * re-registration too large to send is tried again on the entity's next property change, not on a timer.
  *
  * Only the registering connection may update/fire/remove/release what it registered, or one sending the same
  * `owner_key` (`pluginOwnerKey`): the instance's next session, eg autocleaning before HA noticed the old connection died.
@@ -178,6 +187,7 @@ export class WebsocketEntityBackend implements EntityBackend {
             if (generation != reg.generation) return;
             reg.unsubscribe = unsubscribe;
             reg.registered = true;
+            reg.sent = msg.ha_properties;
             // Changes made while registering
             const props = entity["ha_properties"]();
             if (!comparer.structural(props, msg.ha_properties)) this.pushState(entity, props);
@@ -192,9 +202,16 @@ export class WebsocketEntityBackend implements EntityBackend {
                 return;
             }
             clearTimeout(reg.retry);
+            reg.too_large = false;
             reg.subscribing = subscribe().then(() => {
                 reg.failures = 0;
             }, (err) => {
+                if (err instanceof MessageTooLargeError) {
+                    // The same payload would fail again: wait for it to change
+                    reg.too_large = true;
+                    this.logError(entity, "re-registering (again on its next change)", err);
+                    return;
+                }
                 reg.failures++;
                 const delay = reregisterDelay(reg.failures);
                 this.logError(entity, `re-registering (retrying in ${delay / 1000} s)`, err);
@@ -220,6 +237,7 @@ export class WebsocketEntityBackend implements EntityBackend {
         const on_disconnected = () => {
             reg.generation++;
             reg.registered = false;
+            reg.sent = undefined;
             reg.unsubscribe = undefined; // HA dropped it with the connection
             clearTimeout(reg.retry);
             reg.failures = 0;
@@ -236,7 +254,10 @@ export class WebsocketEntityBackend implements EntityBackend {
 
         entity["_disposers"].append(plgmobx.reaction(app, () => entity["ha_properties"](), (props) => {
             // Until (re-)registered, the registration carries the change
-            if (!reg.registered) return;
+            if (!reg.registered) {
+                if (reg.too_large) reregister();
+                return;
+            }
             this.pushState(entity, props);
         }, { equals: comparer.structural }));
     }
@@ -264,11 +285,24 @@ export class WebsocketEntityBackend implements EntityBackend {
     }
 
     async reconfigure(entity: TDAbstractEntity<any>) {
-        await this.update(entity, { ha_properties: entity["ha_properties"]() });
+        await this.updateProperties(entity, entity["ha_properties"]());
     }
 
     pushState(entity: TDAbstractEntity<any>, snapshot: Record<string, any>) {
-        this.update(entity, { ha_properties: snapshot }).catch(err => this.logError(entity, "updating", err));
+        this.updateProperties(entity, snapshot).catch(err => this.logError(entity, "updating", err));
+    }
+
+    /** Send `snapshot`, without the retained properties HA already has */
+    private async updateProperties(entity: TDAbstractEntity<any>, snapshot: Record<string, any>) {
+        const reg = this.registrations.get(entity);
+        const sent = reg?.sent;
+        const ha_properties = { ...snapshot };
+        for (const key of (entity.constructor as typeof TDAbstractEntity).ws_retained_properties ?? []) {
+            if (sent && key in sent && comparer.structural(sent[key], snapshot[key])) delete ha_properties[key];
+        }
+        await this.update(entity, { ha_properties });
+        // Only once HA has it, so a failed update doesn't hide a retained property's change from the next
+        if (reg?.registered) reg.sent = snapshot;
     }
 
     async markAvailable(entity: TDAbstractEntity<any>) {

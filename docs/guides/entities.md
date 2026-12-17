@@ -220,12 +220,13 @@ Each entity belongs to a device in HA. By default that is a device for the app i
 
 `ha.entity.camera`'s state is a still image: the image bytes (a `Buffer` or `Uint8Array`), or a base64 string with `image_encoding: "b64"`. HA shows the last image pushed. This works over both backends.
 
-With the integration backend (`entities: "integration"`), a camera can also have a live stream:
+With the integration backend (`entities: "integration"`), a camera also takes these options, including a live stream:
 
 - `stream_source`: a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Pass a function to have a URL that changes: it is read again whenever an observable it reads changes.
 - `still_image_url`: a URL HA fetches stills from.
+- `content_type`: the MIME type of the stills, eg `"image/png"`. Default `"image/jpeg"`.
 
-Stills come from the pushed image if there is one, then from `still_image_url`, then from the stream. Over MQTT these two options are ignored, with a warning in the app's log. Setting the state to `undefined` clears the image over the integration; over MQTT HA keeps showing the last one.
+Stills come from the pushed image if there is one, then from `still_image_url`, then from the stream. Over MQTT these options are ignored, with a warning in the app's log. Setting the state to `undefined` clears the image over the integration; over MQTT HA keeps showing the last one.
 
 ```ts
 @ha.entity.camera({ id: "front_door", name: "Front Door", stream_source: "rtsp://cam.lan:554/main" })

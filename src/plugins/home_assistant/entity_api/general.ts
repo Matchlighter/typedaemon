@@ -124,6 +124,12 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     /** Options of the class only the websocket backend carries: setting them on an MQTT entity logs a warning */
     static websocket_only_options?: readonly string[];
 
+    /**
+     * Websocket encoding: `ha_properties()` keys HA keeps when an update leaves them out (`null` clears them). The backend
+     * leaves them out of updates while they're unchanged, so a large one (eg a camera's image) isn't re-sent on every change
+     */
+    static ws_retained_properties?: readonly string[];
+
     /** Set on entities rebuilt by autoclean and on registration: the backend that created the entity, which may not be the store's default */
     private _backend?: EntityBackend;
 

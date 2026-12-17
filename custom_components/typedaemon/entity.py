@@ -200,6 +200,9 @@ class TypeDaemonEntity(Entity):
     # Properties HA wants as enums (or other types) rather than the JSON values TypeDaemon sends: name -> converter
     property_types: ClassVar[Mapping[str, Callable[[Any], Any]]] = {"entity_category": EntityCategory}
 
+    # Properties an update keeps when it leaves them out (TypeDaemon sends them only when they change; null clears them)
+    retained_properties: ClassVar[frozenset[str]] = frozenset()
+
     @classmethod
     def coerce_properties(cls, properties: dict[str, Any]) -> dict[str, Any]:
         """Convert property values per `property_types`. Raises InvalidProperties for values HA can't take."""
@@ -237,14 +240,16 @@ class TypeDaemonEntity(Entity):
 
     @callback
     def apply_properties(self, properties: dict[str, Any]) -> None:
-        """Replace the HA property snapshot. Properties left out fall back to the entity class's defaults."""
-        for key in self._property_keys - properties.keys():
+        """Replace the HA property snapshot. Properties left out fall back to the entity class's defaults, except
+        `retained_properties`, which keep their value."""
+        kept = (self._property_keys & self.retained_properties) - properties.keys()
+        for key in self._property_keys - properties.keys() - kept:
             # Deleting (not popping __dict__) goes through HA's cached-property descriptors
             with contextlib.suppress(AttributeError):
                 delattr(self, f"_attr_{key}")
         for key, value in properties.items():
             setattr(self, f"_attr_{key}", value)
-        self._property_keys = set(properties)
+        self._property_keys = set(properties) | kept
         self.on_properties_applied()
 
     @callback

@@ -254,6 +254,33 @@ describe("websocket entity backend", () => {
             expect(reply).toEqual({ type: "typedaemon/action/response", call_id: "c1", error: expect.stringMatching(/too large/) });
         });
 
+        it("retries an oversize re-registration on the next change, not on a timer", async () => {
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                const sw = new TDSwitch("ent1");
+                const ctx = await wsRegistered(sw);
+                ctx.conn.connected = false;
+                ctx.conn.fire("disconnected");
+                sw.state_attrs = { blob: huge() };
+                await flush();
+                ctx.conn.connected = true;
+                ctx.conn.fire("ready");
+                await flush();
+                expect(ctx.logs).toEqual([{ level: "error", message: expect.stringMatching(/re-registering \(again on its next change\).*too large/) }]);
+
+                await vi.advanceTimersByTimeAsync(reregisterDelay(10));
+                expect(ctx.subs).toHaveLength(1);
+                expect(ctx.logs).toHaveLength(1);
+
+                sw.state_attrs = { blob: "small" };
+                await flush();
+                expect(ctx.subs).toHaveLength(2);
+                expect(ctx.subs[1].msg.ha_properties.extra_state_attributes).toEqual({ blob: "small" });
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it("fails an oversize registration without sending it", async () => {
             const sw = new TDSwitch("ent1");
             sw.state_attrs = { blob: huge() };

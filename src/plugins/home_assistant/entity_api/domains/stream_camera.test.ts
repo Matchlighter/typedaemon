@@ -32,6 +32,7 @@ describe("TDStreamCamera", () => {
                 image: null,
                 stream_source: "rtsp://cam/stream",
                 still_image_url: "http://cam/still.jpg",
+                content_type: null,
                 supported_features: ["stream"],
             },
         });
@@ -61,6 +62,7 @@ describe("TDStreamCamera", () => {
                 image: null,
                 stream_source: "http://cam/live.m3u8",
                 still_image_url: null,
+                content_type: null,
                 supported_features: ["stream"],
             },
         }]);

@@ -55,6 +55,7 @@ describe("TDCamera over the integration (websocket backend)", () => {
             image: JPEG.toString("base64"),
             stream_source: "rtsp://cam/main",
             still_image_url: "http://cam/still.jpg",
+            content_type: null,
             supported_features: ["stream"],
         });
     });
@@ -81,6 +82,40 @@ describe("TDCamera over the integration (websocket backend)", () => {
         ent.setState(JPEG);
         await flush();
         expect(requests).toEqual([expect.objectContaining({ type: "typedaemon/entity/update", ha_properties: expect.objectContaining({ image: JPEG.toString("base64") }) })]);
+    });
+
+    it("sends the image only when it changes (HA keeps it), and null when cleared", async () => {
+        const ent = new TDCamera("ent1");
+        ent.setState(JPEG);
+        const { conn, subs, requests } = await wsRegistered(ent);
+
+        ent.setState(JPEG, { fps: 5 });
+        await flush();
+        expect(requests.pop().ha_properties).not.toHaveProperty("image");
+
+        const PNG = Buffer.from([0x89, 0x50]);
+        ent.setState(PNG, { fps: 5 });
+        await flush();
+        expect(requests.pop().ha_properties.image).toBe(PNG.toString("base64"));
+
+        ent.setState(undefined, { fps: 5 });
+        await flush();
+        expect(requests.pop().ha_properties.image).toBeNull();
+
+        // A re-registration (HA may have lost it) carries the image again
+        ent.setState(PNG, { fps: 5 });
+        await flush();
+        conn.connected = false;
+        conn.fire("disconnected");
+        conn.connected = true;
+        conn.fire("ready");
+        await flush();
+        expect(subs[1].msg.ha_properties.image).toBe(PNG.toString("base64"));
+    });
+
+    it("passes content_type", async () => {
+        const { subs } = await wsRegistered(new TDCamera("ent1", { content_type: "image/png" }));
+        expect(subs[0].msg.ha_properties.content_type).toBe("image/png");
     });
 
     it("takes the stream source from a function, and pushes its changes", async () => {

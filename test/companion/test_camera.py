@@ -139,6 +139,26 @@ async def test_pushed_image_is_served_as_the_still(hass: HomeAssistant, ws) -> N
     assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG2"
 
 
+async def test_update_without_image_keeps_it_and_null_clears_it(hass: HomeAssistant, ws) -> None:
+    # TypeDaemon sends the image only when it changes
+    await register(hass, ws, image=base64.b64encode(b"JPEG1").decode())
+    await update(hass, ws, extra_state_attributes={"fps": 15})
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG1"
+    assert hass.states.get(ENTITY_ID).attributes["fps"] == 15
+
+    await update(hass, ws, image=None)
+    assert camera_entity(hass)._attr_image is None
+    assert camera_entity(hass).use_stream_for_stills
+
+
+async def test_content_type_is_served_with_stills(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, image=base64.b64encode(b"PNG").decode(), content_type="image/png")
+    assert (await async_get_image(hass, ENTITY_ID)).content_type == "image/png"
+
+    await update(hass, ws, content_type=None)
+    assert camera_entity(hass).content_type == "image/jpeg"
+
+
 @respx.mock
 async def test_pushed_image_beats_the_still_image_url(hass: HomeAssistant, ws) -> None:
     route = respx.get("http://cam/still.jpg").mock(return_value=httpx.Response(200, content=b"URL"))
