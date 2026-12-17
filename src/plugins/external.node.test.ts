@@ -68,7 +68,6 @@ describe('a local plugin file, in a real daemon', () => {
                         sameSdk: plugin.seen.sdk === sdk,
                         sameTd: plugin.seen.td === td,
                         sameCurrent: plugin.seen.sdk.current === sdk.current,
-                        wrapper: plugin[sdk.HyperWrapper] === inst,
                         bumped: plugin.bump(),
                     };
                 };
@@ -81,7 +80,6 @@ describe('a local plugin file, in a real daemon', () => {
             sameSdk: true,
             sameTd: true,
             sameCurrent: true,
-            wrapper: true,
             bumped: 5,
         });
     }, 40000);
@@ -155,7 +153,6 @@ describe('a plugin package, in a real daemon', () => {
                         sameSdk: plugin.seen.sdk === sdk,
                         sameSdkInDependency: baseSdk === sdk,
                         sameTd: plugin.seen.td === td,
-                        wrapper: plugin[sdk.HyperWrapper] === inst,
                         appSharesPackage: app?.instance?.shared === shared,
                         bumped: plugin.bump(),
                     };
@@ -170,7 +167,6 @@ describe('a plugin package, in a real daemon', () => {
             sameSdk: true,
             sameSdkInDependency: true,
             sameTd: true,
-            wrapper: true,
             appSharesPackage: true,
             bumped: 5,
         });

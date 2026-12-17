@@ -8,7 +8,7 @@ import { TYPEDAEMON_PATH } from "./common/util";
 import * as sdk from "./plugin";
 
 import { current } from "./hypervisor/current";
-import { BaseInstanceClient, HyperWrapper } from "./hypervisor/managed_apps";
+import { BaseInstanceClient } from "./hypervisor/managed_apps";
 import { Plugin, getOrCreateLocalData, makeApiExport } from "./plugins/base";
 import { definePlugin } from "./plugins/definition";
 import { plgmobx } from "./plugins/mobx";
@@ -17,7 +17,6 @@ describe("typedaemon/plugin", () => {
     test("exports the plugin SDK", () => {
         expect(Object.keys(sdk).sort()).toEqual([
             "BaseInstanceClient",
-            "HyperWrapper",
             "Plugin",
             "RequireRestart",
             "assert_application_context",
@@ -37,7 +36,6 @@ describe("typedaemon/plugin", () => {
     test("re-exports the daemon's own objects, not copies", () => {
         expect(sdk.Plugin).toBe(Plugin);
         expect(sdk.BaseInstanceClient).toBe(BaseInstanceClient);
-        expect(sdk.HyperWrapper).toBe(HyperWrapper);
         expect(sdk.current).toBe(current);
         expect(sdk.getOrCreateLocalData).toBe(getOrCreateLocalData);
         expect(sdk.makeApiExport).toBe(makeApiExport);
