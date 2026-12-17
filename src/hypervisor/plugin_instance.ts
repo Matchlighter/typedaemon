@@ -24,7 +24,7 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
     retryAfterInstall(installed: ReadonlySet<string>) {
         if (this.state != "dead" || !this._failedPackage || !installed.has(this._failedPackage)) return;
         this.logMessage("info", `Plugin package ${JSON.stringify(this._failedPackage)} was installed. Retrying`);
-        this.namespace.reinitializeInstance(this, "source_change")
+        this.namespace.reinitializeInstance(this, "dependency_change")
             .catch(ex => this.logMessage("error", "Failed to restart", ex));
     }
 

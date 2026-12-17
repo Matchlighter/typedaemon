@@ -146,6 +146,7 @@ const CAUSES: Record<LifecycleCause, string> = {
     source_change: 'after source change',
     config_change: 'after config change',
     plugin_started: 'after a plugin it needs started',
+    dependency_change: 'after its package was reinstalled',
 };
 export const causeLabel = (c: LifecycleCause | undefined): string | undefined => c && CAUSES[c];
 

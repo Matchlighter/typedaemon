@@ -105,6 +105,15 @@ export function releasePluginPackage(baseDirectory: string, name: string) {
     releaseHostModules(path.join(baseDirectory, "node_modules", name));
 }
 
+/** The `version` of package `name` installed in `<baseDirectory>/node_modules`; undefined if it isn't installed (or has none) */
+export function installedPackageVersion(baseDirectory: string, name: string): string | undefined {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(baseDirectory, "node_modules", name, "package.json"), "utf8")).version;
+    } catch {
+        return undefined;
+    }
+}
+
 /** A warning about how a plugin package's `package.json` asks for TypeDaemon, if it's worth one */
 function peerWarning(name: string, pkg: any): string | undefined {
     if (pkg?.dependencies?.typedaemon) {

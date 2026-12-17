@@ -114,14 +114,23 @@ describe('plugin types from config `dependencies`', () => {
     });
 
     describe('a plugin whose package failed', () => {
-        /** Installs (re)write only packages whose version changed. `broken` versions throw when loaded */
-        const installing = (broken: Record<string, string>) => install.mockImplementation(async (wd, deps) => {
-            for (const [name, version] of Object.entries(deps ?? {})) {
+        /** A broken package's entry: throws when loaded, or from its plugin's `initialize()` */
+        const BROKEN = {
+            load: `throw new Error("broken")`,
+            initialize: `module.exports = { load: () => class { initialize() { throw new Error("broken") } shutdown() { } } };`,
+        };
+        /**
+         * Installs (re)write only packages whose version changed; `resolve` maps a spec to the version it installs (a
+         * range may resolve to a newer one). `broken` versions fail where `failIn` says
+         */
+        const installing = (broken: Record<string, string>, { failIn = 'load' as keyof typeof BROKEN, resolve = (spec: string) => spec } = {}) => install.mockImplementation(async (wd, deps) => {
+            for (const [name, spec] of Object.entries(deps ?? {})) {
+                const version = resolve(spec);
                 const manifest = path.join(wd, 'node_modules', name, 'package.json');
                 if (fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, 'utf8')).version == version) continue;
                 fakeInstall(wd, name);
                 fs.writeFileSync(manifest, JSON.stringify({ name, version, main: 'index.js' }));
-                if (broken[name] == version) fs.writeFileSync(path.join(wd, 'node_modules', name, 'index.js'), `throw new Error("broken")`);
+                if (broken[name] == version) fs.writeFileSync(path.join(wd, 'node_modules', name, 'index.js'), BROKEN[failIn]);
             }
         });
         const config = (versions: Record<string, string>) => ({ dependencies: versions, plugins: { e: { type: 'td-plugin-e' } } });
@@ -137,6 +146,33 @@ describe('plugin types from config `dependencies`', () => {
             await t.hv.reloadConfig();
             await vi.waitFor(() => expect(t.hv.getPlugin('e')?.state).toBe('started'));
             expect(t.hv.getPlugin('e')!.failedPackage).toBeUndefined();
+        });
+
+        it('starts once an install of a new version fixes its failing initialize()', async () => {
+            installing({ 'td-plugin-e': '1.0.0' }, { failIn: 'initialize' });
+            writeConfig(config({ 'td-plugin-e': '1.0.0' }));
+            await t.hv.start();
+            expect(t.hv.getPlugin('e')!.state).toBe('dead');
+            expect(t.hv.getPlugin('e')!.failedPackage).toBe('td-plugin-e');
+
+            writeConfig(config({ 'td-plugin-e': '1.0.1' }));
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('e')?.state).toBe('started'));
+            expect(t.hv.getPlugin('e')!.startCause).toBe('dependency_change');
+        });
+
+        it('is retried when an install resolves its unchanged range to a new version', async () => {
+            let latest = '1.0.0';
+            installing({ 'td-plugin-e': '1.0.0' }, { resolve: spec => spec == '^1.0.0' ? latest : spec });
+            writeConfig(config({ 'td-plugin-e': '^1.0.0', 'other': '1.0.0' }));
+            await t.hv.start();
+            expect(t.hv.getPlugin('e')!.state).toBe('dead');
+
+            // Another package's change runs the install, which picks up the fixed release in the same range
+            latest = '1.0.1';
+            writeConfig(config({ 'td-plugin-e': '^1.0.0', 'other': '1.0.1' }));
+            await t.hv.reloadConfig();
+            await vi.waitFor(() => expect(t.hv.getPlugin('e')?.state).toBe('started'));
         });
 
         it('is not retried when the install changed other packages only', async () => {
