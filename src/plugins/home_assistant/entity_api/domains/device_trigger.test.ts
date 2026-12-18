@@ -52,3 +52,25 @@ describe("device trigger websocket encoding", () => {
         expect(ctx.requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: "td-app1-device_automation-press", domain: "device_automation" }]);
     });
 });
+
+describe("device trigger type/subtype clashes", () => {
+    it("refuses a second trigger with the same type and subtype on the device", async () => {
+        const ctx = fakeWsStore();
+        const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
+        const b = new TDDeviceTrigger("b", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
+        for (const t of [a, b]) (t as any)._bound_store = ctx.store;
+        ctx.store.tracked_entities.add(a);
+        await (a as any)._register_in_ha();
+        ctx.store.tracked_entities.add(b);
+        await expect((b as any)._register_in_ha()).rejects.toThrow(/clashes with .*-a.*press.*b1/);
+    });
+
+    it("allows different subtypes and different devices", async () => {
+        const ctx = fakeWsStore();
+        const a = new TDDeviceTrigger("a", { type: "press", subtype: "b1", device: { identifiers: ["app1"], name: "App" } as any });
+        const b = new TDDeviceTrigger("b", { type: "press", subtype: "b2", device: { identifiers: ["app1"], name: "App" } as any });
+        const c = new TDDeviceTrigger("c", { type: "press", subtype: "b1", device: { identifiers: ["other"], name: "Other" } } as any);
+        for (const t of [a, b, c]) { (t as any)._bound_store = ctx.store; ctx.store.tracked_entities.add(t); }
+        for (const t of [a, b, c]) await (t as any)._register_in_ha();
+    });
+});

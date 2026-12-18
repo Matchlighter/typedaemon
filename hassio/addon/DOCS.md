@@ -42,8 +42,8 @@ The admin dashboard listens on port `8099` and is only reachable through Home As
 
 ## MQTT
 
-An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery, and snapshot cameras always are. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by snapshot cameras and the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and stream cameras work without it.
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it.
 
 ## Companion integration
 
-Custom actions and stream cameras, and entities if you set `entities: integration`, need the TypeDaemon integration in Home Assistant (Home Assistant 2024.6 or newer). Install it with the Marketplace: add `https://github.com/Matchlighter/typedaemon` as a custom repository of type *Integration*, download *TypeDaemon*, restart Home Assistant, then add it under Settings > Devices & Services.
+Custom actions and camera streams, and entities if you set `entities: integration`, need the TypeDaemon integration in Home Assistant (Home Assistant 2024.6 or newer). Install it with the Marketplace: add `https://github.com/Matchlighter/typedaemon` as a custom repository of type *Integration*, download *TypeDaemon*, restart Home Assistant, then add it under Settings > Devices & Services.

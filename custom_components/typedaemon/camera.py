@@ -1,14 +1,17 @@
-"""Stream cameras created by TypeDaemon through the entity bridge (see entity.py).
+"""Cameras created by TypeDaemon through the entity bridge (see entity.py).
 
-MQTT cameras can only carry still images, so TypeDaemon creates cameras with a stream URL here instead. HA's `stream`
-integration turns the URL into HLS/WebRTC. TypeDaemon sends `stream_source` and `still_image_url` as properties.
+TypeDaemon sends `image` (the pushed still, base64), `stream_source`, `still_image_url` and `content_type` (of the
+stills) as properties. `image` is sent only when it changes: an update without it keeps the last one. HA's `stream`
+integration turns the stream URL into HLS/WebRTC (MQTT cameras can't carry a stream). Stills come from the pushed image,
+else the still image URL, else the stream.
 """
 
 from __future__ import annotations
 
+import base64
 import logging
 
-from homeassistant.components.camera import Camera
+from homeassistant.components.camera import DEFAULT_CONTENT_TYPE, Camera
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.helpers.httpx_client import get_async_client
@@ -20,17 +23,27 @@ _LOGGER = logging.getLogger(__name__)
 GET_IMAGE_TIMEOUT = 10
 
 
-class StreamCameraMixin:
-    """The camera behaviour of TypeDaemon's stream cameras, on top of HA's `Camera`."""
+def decode_image(value: str) -> bytes:
+    """Property type of `image`: base64 from TypeDaemon, kept decoded."""
+    return base64.b64decode(value, validate=True)
 
+
+class CameraMixin:
+    """The camera behaviour of TypeDaemon's cameras, on top of HA's `Camera`."""
+
+    retained_properties = frozenset({"image"})
+
+    _attr_image: bytes | None = None
     _attr_stream_source: str | None = None
     _attr_still_image_url: str | None = None
+    _attr_content_type: str | None = None
     _last_image: bytes | None = None
     _applied_stream_source: str | None = None
 
     @callback
     def on_properties_applied(self) -> None:
-        """Hand a changed stream source to a running stream, or stop it when the source is gone."""
+        """Take the stills' content type. Hand a changed stream source to a running stream, or stop it when the source is gone."""
+        self.content_type = self._attr_content_type or DEFAULT_CONTENT_TYPE
         source = self._attr_stream_source or None
         if source == self._applied_stream_source:
             return
@@ -45,8 +58,8 @@ class StreamCameraMixin:
 
     @property
     def use_stream_for_stills(self) -> bool:
-        """Grab stills from the stream unless TypeDaemon gave a still image URL."""
-        return not self._attr_still_image_url and bool(self._attr_stream_source)
+        """Grab stills from the stream unless TypeDaemon pushed an image or gave a still image URL."""
+        return self._attr_image is None and not self._attr_still_image_url and bool(self._attr_stream_source)
 
     async def stream_source(self) -> str | None:
         """Return the stream URL pushed by TypeDaemon."""
@@ -55,7 +68,9 @@ class StreamCameraMixin:
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
     ) -> bytes | None:
-        """Fetch a still from the still image URL, if one was given."""
+        """The pushed image, else a still fetched from the still image URL, if one was given."""
+        if self._attr_image is not None:
+            return self._attr_image
         if not self._attr_still_image_url:
             return None
         try:
@@ -75,5 +90,6 @@ async_setup_entry = bridge_platform(
     Platform.CAMERA,
     Camera,
     services={},
-    mixins=(StreamCameraMixin,),
+    property_types={"image": decode_image},
+    mixins=(CameraMixin,),
 )

@@ -1,3 +1,4 @@
+import type { LogLevel } from "../../../../hypervisor/logging";
 import type { TDAbstractEntity } from "../general";
 
 /** Name of an entity transport. Persisted in autoclean entries; entries without one predate backends and are `"mqtt"` */
@@ -40,6 +41,33 @@ export interface EntityBackend {
      * entity is then removed from this backend (autoclean entry) once registered on `to`.
      */
     handOver?(entity: TDAbstractEntity<any>, to: EntityBackendKind): Promise<void>;
+}
+
+/** Options of the MQTT encoding that mean nothing on other backends */
+const MQTT_ONLY_OPTIONS = ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"];
+
+/**
+ * Whether an entity option only means something on that backend (the others ignore it). MQTT's apply to any entity; an
+ * entity class names its websocket-only ones in `static websocket_only_options`.
+ */
+const BACKEND_ONLY_OPTION: Record<EntityBackendKind, (key: string, entity: TDAbstractEntity<any>) => boolean> = {
+    mqtt: key => MQTT_ONLY_OPTIONS.includes(key) || key.endsWith("_template") || key.endsWith("_topic"),
+    websocket: (key, entity) => (entity.constructor as typeof TDAbstractEntity).websocket_only_options?.includes(key) ?? false,
+};
+
+/** Backend names as the user knows them (the `entities` option) */
+const BACKEND_LABEL: Record<EntityBackendKind, string> = { mqtt: "MQTT", websocket: "integration" };
+
+/** Warn about the entity's options that backend `kind` ignores: those only another backend uses */
+export function warnIgnoredOptions(kind: EntityBackendKind, entity: TDAbstractEntity<any>, log: (level: LogLevel, ...args: any[]) => void) {
+    const options = entity["options"] ?? {};
+    for (const other of Object.keys(BACKEND_ONLY_OPTION) as EntityBackendKind[]) {
+        if (other == kind) continue;
+        const ignored = Object.keys(options).filter(k => options[k] !== undefined && BACKEND_ONLY_OPTION[other](k, entity));
+        if (ignored.length) {
+            log("warn", `Entity '${entity.uuid}' has ${BACKEND_LABEL[other]}-only options, ignored by the ${BACKEND_LABEL[kind]} entity backend: ${ignored.join(", ")}`);
+        }
+    }
 }
 
 /** Values of the HA plugin's `entities` option */

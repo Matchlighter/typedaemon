@@ -1,5 +1,6 @@
 import type { EntityBackendKind } from "../backends";
 import { EntityClass } from "./base";
+import { cameraProperties } from "./camera";
 
 /** Options of `ha.entity.stream_camera` */
 export interface StreamCameraOptions {
@@ -12,7 +13,11 @@ export interface StreamCameraOptions {
  * (`custom_components/typedaemon`) because MQTT cameras can't carry a stream. State is the stream URL (HA's `stream`
  * component handles HLS/WebRTC); attributes become the camera's extra state attributes.
  *
- * Needs the `integration` entity backend (the HA plugin's `entities` option). See `TDCamera` for an MQTT snapshot camera.
+ * Always uses the `integration` entity backend, whatever the HA plugin's `entities` option says.
+ *
+ * @deprecated Use `ha.entity.camera` with the `stream_source` option (a function for a URL that changes) on the
+ * integration entity backend. Its state is a still image instead of the stream URL, and its HA unique id differs
+ * (`td-<app>-camera-<id>` instead of `td-<app>-stream_camera-<id>`).
  */
 export class TDStreamCamera extends EntityClass<string | undefined, {}, StreamCameraOptions> {
     /** The HA domain */
@@ -25,12 +30,9 @@ export class TDStreamCamera extends EntityClass<string | undefined, {}, StreamCa
     static { this._defaultAutocleaner(); }
 
     protected ha_properties() {
-        const stream_source = this.getState() || null;
         return {
             ...super.ha_properties(),
-            stream_source,
-            still_image_url: this.options?.still_image_url ?? null,
-            supported_features: stream_source ? ["stream"] : [],
+            ...cameraProperties({ image: null, stream_source: this.getState() || null, still_image_url: this.options?.still_image_url ?? null }),
         };
     }
 }

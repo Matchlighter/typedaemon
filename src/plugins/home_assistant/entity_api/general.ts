@@ -105,8 +105,8 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     }
 
     /**
-     * Identifies the entity implementation when several classes back the same HA domain (e.g. MQTT `camera` vs the
-     * companion-integration stream camera). Namespaces the uuid and autoclean entries so they can't collide.
+     * Identifies the entity implementation when several classes back the same HA domain (e.g. `camera` vs the
+     * deprecated `stream_camera`). Namespaces the uuid and autoclean entries so they can't collide.
      * Set `static entity_kind` to override; defaults to `domain`.
      */
     get entity_kind(): string {
@@ -120,6 +120,15 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /** Backend the class needs, if it only has that backend's encoding. The entity registers on it whatever the `entities` option says */
     static backend?: EntityBackendKind;
+
+    /** Options of the class only the websocket backend carries: setting them on an MQTT entity logs a warning */
+    static websocket_only_options?: readonly string[];
+
+    /**
+     * Websocket encoding: `ha_properties()` keys HA keeps when an update leaves them out (`null` clears them). The backend
+     * leaves them out of updates while they're unchanged, so a large one (eg a camera's image) isn't re-sent on every change
+     */
+    static ws_retained_properties?: readonly string[];
 
     /** Set on entities rebuilt by autoclean and on registration: the backend that created the entity, which may not be the store's default */
     private _backend?: EntityBackend;
@@ -310,9 +319,10 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /**
      * Websocket encoding: run HA service `service` (called with `data`) on the entity. Rejecting raises the error to the
-     * HA caller. Entities without a websocket encoding support no services.
+     * HA caller. The resolved value (JSON) is the result of HA entity methods that return data (custom entities, e.g. a
+     * calendar's `get_events`); HA ignores it for the rest. Entities without a websocket encoding support no services.
      */
-    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<void> {
+    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<unknown> {
         throw new Error(`${this.constructor.name} '${this.uuid}' does not support service '${service}'`);
     }
 

@@ -20,8 +20,9 @@ EVENT = "td-app1-event-doorbell"
 IDENT = {"unique_id": UID, "domain": "switch"}
 
 
-async def register(ws, **props):
-    return await register_entity(ws, "switch", UID, {"name": "Pump", "is_on": False, **props})
+async def register(ws, owner_key: str | None = None, **props):
+    extra = {"owner_key": owner_key} if owner_key else {}
+    return await register_entity(ws, "switch", UID, {"name": "Pump", "is_on": False, **props}, **extra)
 
 
 def turn_on(hass: HomeAssistant):
@@ -71,6 +72,42 @@ async def test_entity_of_a_disconnected_session_can_be_removed(hass: HomeAssista
     assert (await command(other, "typedaemon/entity/remove", **IDENT))["success"]
     await hass.async_block_till_done()
     assert hass.states.get(ENTITY_ID) is None
+
+
+async def test_same_owner_key_manages_while_its_old_connection_lingers(hass: HomeAssistant, ws, other) -> None:
+    # A new session of the same app (autoclean) before HA noticed the old socket died
+    await register(ws, owner_key="instance-key")
+    await hass.async_block_till_done()
+
+    msg = await command(other, "typedaemon/entity/update", **IDENT, owner_key="instance-key", available=True)
+    assert msg["success"], msg
+    assert (await command(other, "typedaemon/entity/remove", **IDENT, owner_key="instance-key"))["success"]
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY_ID) is None
+    assert er.async_get(hass).async_get(ENTITY_ID) is None
+
+
+async def test_same_owner_key_manages_a_lingering_trigger(hass: HomeAssistant, ws, other) -> None:
+    await register_entity(ws, "device_automation", TRIGGER, {"type": "press"}, owner_key="instance-key")
+    ident = {"unique_id": TRIGGER, "domain": "device_automation"}
+    assert (await command(other, "typedaemon/entity/remove", **ident, owner_key="instance-key"))["success"]
+
+
+async def test_other_owner_key_cant_manage_an_owned_entity(hass: HomeAssistant, ws, other) -> None:
+    await register(ws, owner_key="instance-key")
+    await hass.async_block_till_done()
+
+    for key in ("app2-key", None):
+        extra = {"owner_key": key} if key else {}
+        msg = await command(other, "typedaemon/entity/remove", **IDENT, **extra)
+        assert msg["error"]["code"] == "unauthorized", (key, msg)
+    assert hass.states.get(ENTITY_ID).state == STATE_OFF
+
+
+async def test_owner_key_doesnt_match_a_registration_without_one(hass: HomeAssistant, ws, other) -> None:
+    await register(ws)
+    msg = await command(other, "typedaemon/entity/remove", **IDENT, owner_key="instance-key")
+    assert msg["error"]["code"] == "unauthorized"
 
 
 async def test_reregistering_takes_over_from_a_lingering_connection(hass: HomeAssistant, ws, other) -> None:

@@ -45,20 +45,23 @@ def discover_mqtt(hass: HomeAssistant) -> None:
 
 
 def customize(hass: HomeAssistant, **extra) -> str:
-    """User customizations of the entity; returns the area id. The area is set on the entity's device."""
+    """User customizations of the entity and its device; returns the area id. The area is set on the device."""
     registry = er.async_get(hass)
     area = ar.async_get(hass).async_create("Pool house")
     entry = registry.async_get(ENTITY_ID)
-    dr.async_get(hass).async_update_device(entry.device_id, area_id=area.id)
+    dr.async_get(hass).async_update_device(entry.device_id, area_id=area.id, name_by_user="Pool pumps", labels={"outdoor"})
     registry.async_update_entity(ENTITY_ID, name="My pump", labels={"pool"}, **extra)
     return area.id
 
 
-def assert_customized(entry: er.RegistryEntry, area_id: str) -> None:
+def assert_customized(hass: HomeAssistant, entry: er.RegistryEntry, area_id: str) -> None:
     assert entry.entity_id == ENTITY_ID
     assert entry.name == "My pump"
     assert entry.labels == {"pool"}
-    assert entry.area_id == area_id  # Kept on the entity: it moves to another device
+    # The device customizations are copied onto the entity's new device, whose area it follows
+    assert entry.area_id is None
+    device = dr.async_get(hass).async_get(entry.device_id)
+    assert (device.name_by_user, device.area_id, device.labels) == ("Pool pumps", area_id, {"outdoor"})
 
 
 def entity_ids(hass: HomeAssistant) -> list[str]:
@@ -77,7 +80,7 @@ async def test_mqtt_entity_moves_to_the_integration(hass: HomeAssistant, mqtt, w
     entry = er.async_get(hass).async_get(ENTITY_ID)
     assert entry.platform == DOMAIN
     assert entry.config_entry_id == hass.config_entries.async_entries(DOMAIN)[0].entry_id
-    assert_customized(entry, area_id)
+    assert_customized(hass, entry, area_id)
     assert hass.states.get(ENTITY_ID).state == STATE_ON
     assert entity_ids(hass) == [ENTITY_ID]
     # The emptied MQTT device is gone; the entity is on the integration's
@@ -104,13 +107,57 @@ async def test_disabled_mqtt_entity_moves_disabled(hass: HomeAssistant, mqtt, ws
     entry = er.async_get(hass).async_get(ENTITY_ID)
     assert entry.platform == DOMAIN
     assert entry.disabled_by is er.RegistryEntryDisabler.USER
-    assert_customized(entry, area_id)
+    assert_customized(hass, entry, area_id)
     assert hass.states.get(ENTITY_ID) is None
     assert entity_ids(hass) == [ENTITY_ID]
 
     async_fire_mqtt_message(hass, DISCOVERY_TOPIC, "", retain=True)
     await hass.async_block_till_done()
     assert er.async_get(hass).async_get(ENTITY_ID).platform == DOMAIN
+
+
+async def test_entity_of_a_disabled_mqtt_device_moves_to_a_disabled_device(hass: HomeAssistant, mqtt, ws) -> None:
+    discover_mqtt(hass)
+    await hass.async_block_till_done()
+    devices = dr.async_get(hass)
+    old_device_id = er.async_get(hass).async_get(ENTITY_ID).device_id
+    devices.async_update_device(old_device_id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get(ENTITY_ID).disabled_by is er.RegistryEntryDisabler.DEVICE
+
+    await register_entity(ws, "switch", UID, {"name": "Pump", "is_on": True})
+    await hass.async_block_till_done()
+
+    entry = er.async_get(hass).async_get(ENTITY_ID)
+    assert entry.platform == DOMAIN
+    assert devices.async_get(entry.device_id).disabled_by is dr.DeviceEntryDisabler.USER
+    # Still disabled by its device: a later device update doesn't enable it (and reload the integration)
+    devices.async_update_device(entry.device_id, sw_version="2")
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get(ENTITY_ID).disabled_by is er.RegistryEntryDisabler.DEVICE
+    assert hass.states.get(ENTITY_ID) is None
+
+
+async def test_device_customizations_dont_replace_the_new_devices_own(hass: HomeAssistant, mqtt, ws) -> None:
+    """The new device already exists (another entity of the app's device is on the integration) and has its own area"""
+    await register_entity(ws, "switch", "td-app1-switch-heater", {"name": "Heater"})
+    await hass.async_block_till_done()
+    devices = dr.async_get(hass)
+    (new_device,) = devices.async_get_devices(identifiers={(DOMAIN, "td-app1")})
+    garage = ar.async_get(hass).async_create("Garage")
+    devices.async_update_device(new_device.id, area_id=garage.id)
+    discover_mqtt(hass)
+    await hass.async_block_till_done()
+    area_id = customize(hass)
+
+    await register_entity(ws, "switch", UID, {"name": "Pump", "is_on": True})
+    await hass.async_block_till_done()
+
+    entry = er.async_get(hass).async_get(ENTITY_ID)
+    assert entry.device_id == new_device.id
+    assert entry.area_id == area_id  # Kept where it was
+    device = devices.async_get(new_device.id)
+    assert (device.name_by_user, device.area_id, device.labels) == ("Pool pumps", garage.id, {"outdoor"})
 
 
 async def test_integration_entity_released_to_mqtt(hass: HomeAssistant, mqtt, ws) -> None:
@@ -127,7 +174,7 @@ async def test_integration_entity_released_to_mqtt(hass: HomeAssistant, mqtt, ws
 
     entry = er.async_get(hass).async_get(ENTITY_ID)
     assert entry.platform == "mqtt"
-    assert_customized(entry, area_id)
+    assert_customized(hass, entry, area_id)
     assert entity_ids(hass) == [ENTITY_ID]
 
     # Autoclean of the old integration entity then leaves the MQTT one alone

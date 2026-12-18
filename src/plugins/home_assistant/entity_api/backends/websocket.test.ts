@@ -1,7 +1,13 @@
 import { fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
-import { reregisterDelay } from "./websocket";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+import { HA_WS_MAX_MESSAGE_BYTES, pluginOwnerKey, reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
 import { TDSwitch } from "../domains/switch";
+import { TDCustomEntity } from "../domains/custom";
+import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 
 const UID = "td-app1-switch-ent1";
 const cleaner = (): Autocleaner => (TDSwitch as any)[SymbolAutocleaner];
@@ -95,6 +101,33 @@ describe("websocket entity backend", () => {
         await call(ctx, "turn_off");
         expect(sw.state).toBe(false);
         expect(ctx.requests.filter(r => r.type == "typedaemon/entity/update").map(r => r.ha_properties.is_on)).toEqual([true, false]);
+    });
+
+    it("answers with a custom entity handler's result as JSON", async () => {
+        const cal = new TDCustomEntity("ent1", { domain: "calendar", services: ["get_events"] });
+        cal.on_get_events = async ({ start_date }) => [{ summary: "Bins", start: new Date(start_date), end: "2026-12-18" }];
+        const ctx = await wsRegistered(cal);
+
+        expect(await call(ctx, "get_events", { start_date: "2026-12-17T07:00:00.000Z" })).toEqual({
+            type: "typedaemon/action/response", call_id: "c1",
+            response: [{ summary: "Bins", start: "2026-12-17T07:00:00.000Z", end: "2026-12-18" }],
+        });
+    });
+
+    it("fails the call when a handler's result isn't JSON", async () => {
+        const cal = new TDCustomEntity("ent1", { domain: "calendar", services: ["get_events"] });
+        cal.on_get_events = () => 10n;
+        const ctx = await wsRegistered(cal);
+
+        expect(await call(ctx, "get_events")).toMatchObject({ call_id: "c1", error: expect.stringMatching(/BigInt/) });
+    });
+
+    it("doesn't answer with what a domain entity's handler returns", async () => {
+        const sw = new TDSwitch("ent1");
+        sw.on_turn_on = () => { return true as any };
+        const ctx = await wsRegistered(sw);
+
+        expect(await call(ctx, "turn_on")).toEqual({ type: "typedaemon/action/response", call_id: "c1", response: null });
     });
 
     it("returns a handler's error to the HA caller", async () => {
@@ -202,6 +235,62 @@ describe("websocket entity backend", () => {
         await expect((sw as any)._register_in_ha()).rejects.toMatchObject({ code, message: expect.stringMatching(hint) });
     });
 
+    describe("messages over HA's websocket limit (HA closes the connection on one)", () => {
+        const huge = () => "x".repeat(HA_WS_MAX_MESSAGE_BYTES);
+
+        it("doesn't send an oversize update, and logs why", async () => {
+            const sw = new TDSwitch("ent1");
+            const ctx = await wsRegistered(sw);
+            sw.state_attrs = { blob: huge() };
+            await flush();
+            expect(ctx.requests).toEqual([]);
+            expect(ctx.logs).toEqual([{ level: "error", message: expect.stringMatching(/Error updating entity 'td-app1-switch-ent1'.*too large.*4 MiB/) }]);
+        });
+
+        it("fails the HA call when a handler's result is too large to send", async () => {
+            const cal = new TDCustomEntity("ent1", { domain: "calendar", services: ["get_events"] });
+            cal.on_get_events = () => huge();
+            const reply = await call(await wsRegistered(cal), "get_events");
+            expect(reply).toEqual({ type: "typedaemon/action/response", call_id: "c1", error: expect.stringMatching(/too large/) });
+        });
+
+        it("retries an oversize re-registration on the next change, not on a timer", async () => {
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            try {
+                const sw = new TDSwitch("ent1");
+                const ctx = await wsRegistered(sw);
+                ctx.conn.connected = false;
+                ctx.conn.fire("disconnected");
+                sw.state_attrs = { blob: huge() };
+                await flush();
+                ctx.conn.connected = true;
+                ctx.conn.fire("ready");
+                await flush();
+                expect(ctx.logs).toEqual([{ level: "error", message: expect.stringMatching(/re-registering \(again on its next change\).*too large/) }]);
+
+                await vi.advanceTimersByTimeAsync(reregisterDelay(10));
+                expect(ctx.subs).toHaveLength(1);
+                expect(ctx.logs).toHaveLength(1);
+
+                sw.state_attrs = { blob: "small" };
+                await flush();
+                expect(ctx.subs).toHaveLength(2);
+                expect(ctx.subs[1].msg.ha_properties.extra_state_attributes).toEqual({ blob: "small" });
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("fails an oversize registration without sending it", async () => {
+            const sw = new TDSwitch("ent1");
+            sw.state_attrs = { blob: huge() };
+            const ctx = fakeWsStore();
+            (sw as any)._bound_store = ctx.store;
+            await expect((sw as any)._register_in_ha()).rejects.toThrow(/too large/);
+            expect(ctx.subs).toEqual([]);
+        });
+    });
+
     it("warns about MQTT-only options, which it ignores", async () => {
         const sw = new TDSwitch("ent1", { qos: 1, retain: true, optimistic: true, encoding: "utf-8", icon: "mdi:x", value_template: "{{ x }}" } as any);
         const { logs } = await wsRegistered(sw);
@@ -227,6 +316,33 @@ describe("websocket entity backend", () => {
         const { store, requests } = fakeWsStore();
         await cleaner().destroy_entity(entry, store as any);
         expect(requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch" }]);
+    });
+
+    it("sends the instance's owner key, so its next session can autoclean while HA keeps the old connection", async () => {
+        const sw = new TDSwitch("ent1");
+        const ctx = fakeWsStore({ ownerKey: "key1" });
+        (sw as any)._bound_store = ctx.store;
+        await (sw as any)._register_in_ha();
+        expect(ctx.subs[0].msg).toMatchObject({ type: "typedaemon/entity/register", owner_key: "key1" });
+
+        const next = fakeWsStore({ ownerKey: "key1" });
+        await cleaner().destroy_entity(cleaner().make_entry(sw), next.store as any);
+        expect(next.requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: UID, domain: "switch", owner_key: "key1" }]);
+    });
+
+    it("keeps one owner key per plugin and instance, across sessions", () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "td-ownerkey-"));
+        try {
+            const plugin = (id: string, dir = tmp) => ({ [HyperWrapper]: { id, hypervisor: { operations_directory: dir } } }) as any;
+
+            const key = pluginOwnerKey(plugin("ha"));
+            expect(key).toMatch(/^[0-9a-f-]{36}$/);
+            expect(pluginOwnerKey(plugin("ha"))).toBe(key);
+            expect(pluginOwnerKey(plugin("ha2"))).not.toBe(key);
+            expect(pluginOwnerKey(plugin("ha", path.join(tmp, "other")))).not.toBe(key);
+        } finally {
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
     });
 
     it("retries a failed re-registration until it succeeds", async () => {

@@ -8,6 +8,7 @@ TypeDaemon handles (entity bridge, see entity.py).
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .backend_switch import async_track_moved_entities
 from .const import (
     DATA_BRIDGE_PLATFORMS,
     DATA_ENTITIES,
@@ -41,6 +42,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_PLATFORM_LOCKS: KeyedLocks(),
         DATA_ENTITY_LOCKS: KeyedLocks(),
     }
+    entry.async_on_unload(async_track_moved_entities(hass))
     register_websocket_handlers(hass)
     return True
 

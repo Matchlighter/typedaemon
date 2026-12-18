@@ -1,5 +1,6 @@
-"""Stream cameras through the entity bridge: stream and still image properties in, HA's camera behaviour out."""
+"""Cameras through the entity bridge: image, stream and still image properties in, HA's camera behaviour out."""
 
+import base64
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -126,3 +127,55 @@ async def test_invalid_supported_features_rejected(hass: HomeAssistant, ws, feat
     assert msg["error"]["code"] == "invalid_format"
     assert hass.states.get(ENTITY_ID) is None
 
+
+
+async def test_pushed_image_is_served_as_the_still(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, image=base64.b64encode(b"JPEG1").decode())
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG1"
+    # A pushed image beats grabbing stills from the stream
+    assert not camera_entity(hass).use_stream_for_stills
+
+    await update(hass, ws, image=base64.b64encode(b"JPEG2").decode())
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG2"
+
+
+async def test_update_without_image_keeps_it_and_null_clears_it(hass: HomeAssistant, ws) -> None:
+    # TypeDaemon sends the image only when it changes
+    await register(hass, ws, image=base64.b64encode(b"JPEG1").decode())
+    await update(hass, ws, extra_state_attributes={"fps": 15})
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG1"
+    assert hass.states.get(ENTITY_ID).attributes["fps"] == 15
+
+    await update(hass, ws, image=None)
+    assert camera_entity(hass)._attr_image is None
+    assert camera_entity(hass).use_stream_for_stills
+
+
+async def test_content_type_is_served_with_stills(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, image=base64.b64encode(b"PNG").decode(), content_type="image/png")
+    assert (await async_get_image(hass, ENTITY_ID)).content_type == "image/png"
+
+    await update(hass, ws, content_type=None)
+    assert camera_entity(hass).content_type == "image/jpeg"
+
+
+@respx.mock
+async def test_pushed_image_beats_the_still_image_url(hass: HomeAssistant, ws) -> None:
+    route = respx.get("http://cam/still.jpg").mock(return_value=httpx.Response(200, content=b"URL"))
+    await register(hass, ws, image=base64.b64encode(b"PUSHED").decode(), still_image_url="http://cam/still.jpg")
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"PUSHED"
+    assert not route.called
+
+
+async def test_snapshot_camera_without_a_stream(hass: HomeAssistant, ws) -> None:
+    await register(hass, ws, image=base64.b64encode(b"JPEG").decode(), stream_source=None, supported_features=[])
+    assert hass.states.get(ENTITY_ID).attributes[ATTR_SUPPORTED_FEATURES] == 0
+    assert (await async_get_image(hass, ENTITY_ID)).content == b"JPEG"
+
+
+async def test_invalid_image_rejected(hass: HomeAssistant, ws) -> None:
+    msg = await command(
+        ws, "typedaemon/entity/register", unique_id=UID, domain="camera",
+        ha_properties=props(image="not base64!"),
+    )
+    assert msg["error"]["code"] == "invalid_format"

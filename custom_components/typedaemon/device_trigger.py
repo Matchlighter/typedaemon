@@ -81,6 +81,19 @@ def _prune_device(hass: HomeAssistant, device_id: str) -> None:
         registry.async_update_device(device_id, remove_config_entry_id=hass.data[DOMAIN][DATA_ENTRY].entry_id)
 
 
+def _check_unique(store: TriggerStore, unique_id: str, key: _Key) -> None:
+    """HA tells a device's triggers apart by type/subtype only (automations reference nothing else), so a second one
+    with the same pair would fire together with the first. Raises InvalidProperties."""
+    for other in store.triggers.values():
+        if other.key == key and other.unique_id != unique_id:
+            _, trigger_type, subtype = key
+            label = f"{trigger_type} {subtype}" if subtype else trigger_type
+            raise InvalidProperties(
+                f"Device trigger '{unique_id}' clashes with '{other.unique_id}': both are '{label}' on the same device. "
+                "HA can't tell them apart, so give each a distinct type/subtype"
+            )
+
+
 def get_trigger(hass: HomeAssistant, unique_id: str) -> DeviceTrigger | None:
     """A registered trigger."""
     return _store(hass).triggers.get(unique_id)
@@ -95,9 +108,15 @@ def async_upsert_trigger(hass: HomeAssistant, config: dict[str, Any], owner: Reg
     if device_info is None:
         raise InvalidProperties("A device trigger needs a device with identifiers or connections")
     entry = hass.data[DOMAIN][DATA_ENTRY]
-    device = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info)
-
     store = _store(hass)
+    registry = dr.async_get(hass)
+    existing = registry.async_get_device(
+        identifiers=device_info.get("identifiers"), connections=device_info.get("connections")
+    )
+    if existing is not None:
+        _check_unique(store, config[CONF_UNIQUE_ID], (existing.id, trigger_type, subtype))
+    device = registry.async_get_or_create(config_entry_id=entry.entry_id, **device_info)
+
     previous = store.triggers.get(config[CONF_UNIQUE_ID])
     trigger = DeviceTrigger(config[CONF_UNIQUE_ID], device.id, trigger_type, subtype, owner)
     store.triggers[trigger.unique_id] = trigger
@@ -120,7 +139,9 @@ def async_update_trigger(hass: HomeAssistant, unique_id: str, properties: dict[s
     trigger = store.triggers.get(unique_id)
     if trigger is None:
         return False
-    trigger.type, trigger.subtype = _properties(properties)
+    trigger_type, subtype = _properties(properties)
+    _check_unique(store, unique_id, (trigger.device_id, trigger_type, subtype))
+    trigger.type, trigger.subtype = trigger_type, subtype
     return True
 
 

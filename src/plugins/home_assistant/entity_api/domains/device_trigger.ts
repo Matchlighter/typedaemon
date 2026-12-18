@@ -30,6 +30,29 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
         }
     }
 
+    /**
+     * HA can't tell apart the triggers of one device that share type and subtype (automations reference only that pair,
+     * so both would fire together), over MQTT as over the integration. Refuse the second one here so the clash is
+     * reported to the app instead of surfacing as a log line in HA (MQTT) or as a double fire.
+     */
+    protected async _register_in_ha() {
+        const other = this.clashingTrigger();
+        if (other) {
+            throw new Error(`Device trigger '${this.uuid}' clashes with '${other.uuid}': both are '${this.options.type}'${this.options.subtype != null ? ` '${this.options.subtype}'` : ""} on the same device. HA can't tell them apart, so give each a distinct type/subtype`);
+        }
+        await super._register_in_ha();
+    }
+
+    private clashingTrigger() {
+        const mine = deviceKeys(this.device);
+        for (const ent of this._bound_store?.tracked_entities ?? []) {
+            if (ent === this || !(ent instanceof TDDeviceTrigger)) continue;
+            if (ent.options.type !== this.options.type || (ent.options.subtype ?? null) !== (this.options.subtype ?? null)) continue;
+            if (deviceKeys(ent.device).some(k => mine.includes(k))) return ent;
+        }
+        return null;
+    }
+
     // #region MQTT encoding
 
     protected discovery_data() {
@@ -64,4 +87,11 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
     }
 
     // #endregion
+}
+
+/** Identity keys of a device (an overlap in any means the same HA device) */
+function deviceKeys(device: Readonly<{ identifiers?: string | string[], connections?: [string, string][] }>) {
+    const ids = [device.identifiers ?? []].flat().map(i => `id:${i}`);
+    const conns = (device.connections ?? []).map(c => `conn:${c[0]}:${c[1]}`);
+    return [...ids, ...conns];
 }

@@ -52,6 +52,13 @@ export const registerAutocleaner = (cleaner: Autocleaner | { [SymbolAutocleaner]
     autocleaners[cleaner.key] = cleaner;
 }
 
+const makeEntry = (entity: TDEntity<any>, cleaner: Autocleaner): AutoCleanEntry => ({
+    uuid: entity.uuid,
+    name: (entity as any).name,
+    cleaner_opts: cleaner.make_entry(entity),
+    cleaner_key: cleaner.key,
+});
+
 export const trackAutocleanEntity = (store: EntityStore, entity: TDEntity<any>) => {
     const cleaner: Autocleaner = entity.constructor[SymbolAutocleaner];
     if (!cleaner) return;
@@ -59,27 +66,114 @@ export const trackAutocleanEntity = (store: EntityStore, entity: TDEntity<any>) 
     logPluginClientMessage(store.plugin, "debug", `Adding '${entity.uuid}' to autocleans`);
 
     const { application, plugin } = store;
-
-    const autocleanKey = autoCleanEntitiesKey(plugin);
-    const entry: AutoCleanEntry = {
-        uuid: entity.uuid,
-        name: (entity as any).name,
-        cleaner_opts: cleaner.make_entry(entity),
-        cleaner_key: cleaner.key,
-    }
-    application.persistedStorage.objectSet(autocleanKey, cleanerUUID(entity), entry, { min_time_to_disk: 5000, max_time_to_disk: 15_000 });
+    application.persistedStorage.objectSet(autoCleanEntitiesKey(plugin), cleanerUUID(entity), makeEntry(entity, cleaner), { min_time_to_disk: 5000, max_time_to_disk: 15_000 });
 }
 
-/** The entity's autoclean entry, from its last registration with `auto_clean` (possibly on another backend), and its cleaner */
-export const autocleanEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
-    const entry: AutoCleanEntry | undefined = store.application.persistedStorage.getValue(autoCleanEntitiesKey(store.plugin))?.[cleanerUUID(entity)];
+const entryIn = (store: EntityStore, key: string, cuid: string) => {
+    const entry: AutoCleanEntry | undefined = store.application.persistedStorage.getValue(key)?.[cuid];
     const cleaner = entry && getAutocleaner(entry.cleaner_key);
     return cleaner ? { entry, cleaner } : undefined;
 }
 
+/** The entity's autoclean entry, from its last registration with `auto_clean` (possibly on another backend), and its cleaner */
+export const autocleanEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
+    return entryIn(store, autoCleanEntitiesKey(store.plugin), cleanerUUID(entity));
+}
+
 /**
- * Remove from HA every autoclean entry the app does not track. An entry whose removal fails stays in the registry (retried
- * next time) and is returned; callers that must not proceed past a failure (orphan cleanup) check the result.
+ * Backend registry: where every entity of the app was last created, `auto_clean` or not, as an autoclean-style entry
+ * (`Autocleaner.backend_of`, `destroy_entity`). A backend switch reads it to move the entity and remove it from its old
+ * backend. Autoclean never reads it, so it removes only entities the app registered with `auto_clean`.
+ */
+export const entityBackendsKey = (plg: HomeAssistantPlugin) => {
+    return `${HA_PLUGIN_KEY_PREFIX}${plg[HyperWrapper].id}].entities.backends`;
+}
+
+/** Record the backend the entity is registered on (entities of classes whose autoclean entries name one) */
+export const recordEntityBackend = (store: EntityStore, entity: TDEntity<any>) => {
+    const cleaner: Autocleaner = entity.constructor[SymbolAutocleaner];
+    if (!cleaner?.backend_of) return;
+    store.application.persistedStorage.objectSet(entityBackendsKey(store.plugin), cleanerUUID(entity), makeEntry(entity, cleaner), { min_time_to_disk: 5000, max_time_to_disk: 15_000 });
+}
+
+const forgetEntityBackend = (store: EntityStore, cuid: string) => {
+    if (!store.application.persistedStorage.getValue(entityBackendsKey(store.plugin))?.[cuid]) return;
+    store.application.persistedStorage.objectSet(entityBackendsKey(store.plugin), cuid, undefined, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+}
+
+/**
+ * Where the entity was last created, and the cleaner that removes it from there: its backend registry entry, else (not
+ * registered since the registry was added) its autoclean entry
+ */
+export const lastEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
+    return entryIn(store, entityBackendsKey(store.plugin), cleanerUUID(entity)) ?? autocleanEntryOf(store, entity);
+}
+
+/**
+ * Leftovers: the copies of an entity on backends the app switched it away from, until removed from there. By the entity's
+ * cuid, then backend (`EntityBackendKind`): autoclean-style entries that remove the copy.
+ */
+export const entityLeftoversKey = (plg: HomeAssistantPlugin) => {
+    return `${HA_PLUGIN_KEY_PREFIX}${plg[HyperWrapper].id}].entities.leftovers`;
+}
+
+type Leftovers = Record<string, AutoCleanEntry>;
+
+const leftoversIn = (store: EntityStore, cuid: string): Leftovers => {
+    return store.application.persistedStorage.getValue(entityLeftoversKey(store.plugin))?.[cuid] ?? {};
+}
+
+const setLeftovers = (store: EntityStore, cuid: string, leftovers: Leftovers) => {
+    const value = Object.keys(leftovers).length ? leftovers : undefined;
+    store.application.persistedStorage.objectSet(entityLeftoversKey(store.plugin), cuid, value, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+}
+
+/** Remember that the entity's copy on backend `kind` (removed by `entry`) is left to remove */
+export const addLeftover = (store: EntityStore, entity: TDEntity<any>, kind: string, entry: AutoCleanEntry) => {
+    const cuid = cleanerUUID(entity);
+    setLeftovers(store, cuid, { ...leftoversIn(store, cuid), [kind]: entry });
+}
+
+/** The copies left of the entity (cuid) on backends it was switched away from, each with the cleaner that removes it */
+export const leftoversOf = (store: EntityStore, cuid: string) => {
+    return Object.entries(leftoversIn(store, cuid)).flatMap(([kind, entry]) => {
+        const cleaner = getAutocleaner(entry.cleaner_key);
+        return cleaner ? [{ kind, entry, cleaner }] : [];
+    });
+}
+
+/** Forget the entity's (cuid) copy on backend `kind`: removed, or its live copy again */
+export const forgetLeftover = (store: EntityStore, cuid: string, kind: string) => {
+    const leftovers = { ...leftoversIn(store, cuid) };
+    if (!(kind in leftovers)) return;
+    delete leftovers[kind];
+    setLeftovers(store, cuid, leftovers);
+}
+
+/** Remove the leftovers of entities the app doesn't track (those of tracked ones are removed when they register) */
+const removeUntrackedLeftovers = async (store: EntityStore) => {
+    const failures: { uuid: string; error: Error }[] = [];
+    const tracked = new Set([...store.tracked_entities].map(cleanerUUID));
+    const all: Record<string, Leftovers> = store.application.persistedStorage.getValue(entityLeftoversKey(store.plugin)) ?? {};
+    for (const cuid of Object.keys(all)) {
+        if (tracked.has(cuid)) continue;
+        for (const { kind, entry, cleaner } of leftoversOf(store, cuid)) {
+            try {
+                logPluginClientMessage(store.plugin, "debug", `Removing '${entry.uuid}' from the ${kind} backend (left after switching backends)`);
+                await cleaner.destroy_entity(entry.cleaner_opts, store);
+                forgetLeftover(store, cuid, kind);
+            } catch (ex) {
+                logPluginClientMessage(store.plugin, "warn", `Failed to remove entity '${entry.uuid}' from the ${kind} backend:`, ex);
+                failures.push({ uuid: entry.uuid, error: ex });
+            }
+        }
+    }
+    return failures;
+}
+
+/**
+ * Remove from HA every autoclean entry the app does not track, and the leftovers (see `entityLeftoversKey`) of entities
+ * it does not track. An entry whose removal fails stays in the registry (retried next time) and is returned; callers that must not proceed past a failure (orphan cleanup) check the result.
  */
 export const autocleanEntities = async (store: EntityStore) => {
     const failures: { uuid: string; error: Error }[] = [];
@@ -106,6 +200,7 @@ export const autocleanEntities = async (store: EntityStore) => {
                 const cleaner = getAutocleaner(ent.cleaner_key);
                 // TODO Should this hold up the thread, or occur totally asynchronously?
                 await cleaner.destroy_entity(ent.cleaner_opts, store);
+                forgetEntityBackend(store, cuid);
             } catch (ex) {
                 logPluginClientMessage(plugin, "warn", `Failed to autoclean entity '${ent.uuid}':`, ex)
                 // Forgetting it would leave the entity in HA for good
@@ -115,6 +210,7 @@ export const autocleanEntities = async (store: EntityStore) => {
         }
     }
     application.persistedStorage.setValue(autocleanKey, keepEntriesByCUID, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+    failures.push(...await removeUntrackedLeftovers(store));
     return failures;
 }
 
@@ -132,6 +228,7 @@ export const destroyUnlinkedEntity = async (store: EntityStore, cuid: string) =>
     logPluginClientMessage(plugin, "debug", `Deleting unlinked entity '${entry.uuid}'`);
     await getAutocleaner(entry.cleaner_key).destroy_entity(entry.cleaner_opts, store);
     application.persistedStorage.objectSet(autocleanKey, cuid, undefined, { min_time_to_disk: 0, max_time_to_disk: 10_000 });
+    forgetEntityBackend(store, cuid);
     plugin.entityEvents.emit('change', application);
 }
 
