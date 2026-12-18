@@ -39,7 +39,7 @@ import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orp
 import { installConfigDependencies } from "./packages";
 import { SharedStorages } from "./persistent_storage";
 import { BUILTIN_PLUGINS, registerPluginManifests } from "../plugins/builtin";
-import { localPluginSource, packagePluginSource, releasePluginPackage } from "../plugins/external";
+import { installedPackageVersion, localPluginSource, packagePluginSource, releasePluginPackage } from "../plugins/external";
 import { PluginResolver } from "../plugins/resolver";
 import { PluginInstance, type PluginHandle } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
@@ -345,8 +345,8 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> implements Hyperv
     }
 
     private dependenciesSync?: { key: string, done: Promise<void>, failed: boolean };
-    /** `dependencies` as last installed successfully */
-    private installedDependencies: Record<string, string> = {};
+    /** `dependencies` as last installed successfully: each one's spec and the version that install left */
+    private installedDependencies: Record<string, { spec: string, version: string | undefined }> = {};
     /**
      * Install pre-installed packages (`dependencies` config) into the config root's node_modules. Resolves once the
      * current `dependencies` are installed (or failed to). Installs run one at a time; a value installed (or
@@ -362,10 +362,15 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> implements Hyperv
         sync.done = (last?.done ?? Promise.resolve()).then(async () => {
             try {
                 await installConfigDependencies(this.working_directory, dependencies);
-                // Only packages whose version changed can have been fixed by the install
-                const changed = new Set(Object.entries(dependencies ?? {})
-                    .filter(([name, version]) => this.installedDependencies[name] !== version).map(([name]) => name));
-                this.installedDependencies = { ...dependencies };
+                // Only packages the install changed can have been fixed by it: a new spec, or a new version under the
+                // same one (eg a range resolving to a newer release)
+                const installed = Object.fromEntries(Object.entries(dependencies ?? {}).map(([name, spec]) =>
+                    [name, { spec, version: installedPackageVersion(this.working_directory, name) }]));
+                const changed = new Set(Object.keys(installed).filter(name => {
+                    const last = this.installedDependencies[name];
+                    return last?.spec !== installed[name].spec || last.version !== installed[name].version;
+                }));
+                this.installedDependencies = installed;
                 for (const plugin of this.pluginInstances.listInstances()) plugin.retryAfterInstall(changed);
             } catch (ex) {
                 sync.failed = true;
