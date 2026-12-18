@@ -21,6 +21,9 @@ export default defineConfig({
     lastUpdated: true,
     // Design briefs are internal working docs, not user documentation
     srcExclude: ["design/**"],
+    // Brand icons come straight from the repo's icon/ sources, served at the site root
+    vite: { publicDir: path.resolve(__dirname, "../../icon") },
+    head: [["link", { rel: "icon", type: "image/svg+xml", href: "/typedaemon/typedaemon-o3-upright-bg.svg" }]],
 
     markdown: {
         config(md) {
@@ -34,6 +37,7 @@ export default defineConfig({
     },
 
     themeConfig: {
+        logo: "/typedaemon-o3-upright-bg.svg",
         nav: [
             { text: "Guides", link: "/guides/getting-started", activeMatch: "^/guides/" },
             { text: "API", link: "/api/", activeMatch: "^/api/" },

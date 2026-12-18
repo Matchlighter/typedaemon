@@ -3,6 +3,7 @@ import type { ScheduleRow, ServerMessage } from '@protocol';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeSocket } from '../test/fake_socket';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,7 +26,7 @@ const rowEls = () => [...host.querySelectorAll('.sched-row:not(.sched-head)')];
 async function mount() {
     const { AppSchedulesTab } = await import('./AppSchedulesTab');
     await act(async () => { root.render(<AppSchedulesTab appId="lights" />) });
-    act(() => sock.current.onopen());
+    act(() => sock.current.open());
 }
 
 beforeEach(async () => {
@@ -33,7 +34,7 @@ beforeEach(async () => {
     const { ConnectionStore } = await import('../stores/connection_store');
     sock.connection = new ConnectionStore({
         url: 'ws://x/ws',
-        createSocket: () => (sock.current = { sent: [] as any[], send(r: string) { this.sent.push(JSON.parse(r)) }, close() { }, onopen: null, onclose: null, onmessage: null }),
+        createSocket: () => (sock.current = new FakeSocket()),
     });
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });

@@ -656,8 +656,12 @@ export type ClientMessage =
     | { type: 'unsubscribe'; id: number }
     | { type: 'call'; id: number; action: string; params?: unknown };
 
-/** server -> client. `id` is the client-chosen subscription id. */
+/**
+ * server -> client. `id` is the client-chosen subscription id. `hello` is sent first on every connection: a proxy
+ * (HA Ingress) completes the websocket handshake before reaching TypeDaemon, so an open socket alone proves nothing.
+ */
 export type ServerMessage =
+    | { type: 'hello' }
     | { type: 'snapshot'; id: number; data: unknown }
     | { type: 'delta'; id: number; data: unknown }
     | { type: 'error'; id: number; message: string }

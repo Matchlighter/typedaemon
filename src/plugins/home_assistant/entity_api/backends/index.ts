@@ -1,0 +1,83 @@
+import type { LogLevel } from "../../../../hypervisor/logging";
+import type { TDAbstractEntity } from "../general";
+
+/** Name of an entity transport. Persisted in autoclean entries; entries without one predate backends and are `"mqtt"` */
+export type EntityBackendKind = "mqtt" | "websocket";
+
+/** Backend assumed for autoclean entries persisted before entries recorded one (unless the class has a fixed backend) */
+export const LEGACY_ENTITY_BACKEND: EntityBackendKind = "mqtt";
+
+/**
+ * Transport that creates an entity in HA and keeps it in sync. Owned by the app's `EntityStore`; the entity holds the
+ * transport-neutral model and its per-backend encoding, the backend moves it over the wire.
+ */
+export interface EntityBackend {
+    readonly kind: EntityBackendKind;
+
+    /**
+     * Create the entity in HA (or take over an existing one), route HA's commands to it, mark it available and push
+     * state changes until the entity's disposers run.
+     */
+    register(entity: TDAbstractEntity<any>): Promise<void>;
+
+    /** Send the entity's config to HA again (eg after changing options) */
+    reconfigure(entity: TDAbstractEntity<any>): Promise<void>;
+
+    /** Send a state snapshot (in the backend's encoding) to HA */
+    pushState(entity: TDAbstractEntity<any>, snapshot: any): void | Promise<void>;
+
+    markAvailable(entity: TDAbstractEntity<any>): Promise<void>;
+    markUnavailable(entity: TDAbstractEntity<any>): Promise<void>;
+
+    /**
+     * Remove the entity from HA. Also used by autoclean with an unregistered entity rebuilt from its autoclean entry,
+     * so it may only rely on the entity's identity (uuid, domain) and encoding, not on live state or a registration.
+     */
+    destroy(entity: TDAbstractEntity<any>): Promise<void>;
+
+    /**
+     * The app switched the entity from this backend to `to`: before it registers there, hand its HA registry entry
+     * (entity_id, user customizations) over to `to`'s HA platform, unless that platform takes it over by itself. The
+     * entity is then removed from this backend (autoclean entry) once registered on `to`.
+     */
+    handOver?(entity: TDAbstractEntity<any>, to: EntityBackendKind): Promise<void>;
+}
+
+/** Options of the MQTT encoding that mean nothing on other backends */
+const MQTT_ONLY_OPTIONS = ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"];
+
+/**
+ * Whether an entity option only means something on that backend (the others ignore it). MQTT's apply to any entity; an
+ * entity class names its websocket-only ones in `static websocket_only_options`.
+ */
+const BACKEND_ONLY_OPTION: Record<EntityBackendKind, (key: string, entity: TDAbstractEntity<any>) => boolean> = {
+    mqtt: key => MQTT_ONLY_OPTIONS.includes(key) || key.endsWith("_template") || key.endsWith("_topic"),
+    websocket: (key, entity) => (entity.constructor as typeof TDAbstractEntity).websocket_only_options?.includes(key) ?? false,
+};
+
+/** Backend names as the user knows them (the `entities` option) */
+const BACKEND_LABEL: Record<EntityBackendKind, string> = { mqtt: "MQTT", websocket: "integration" };
+
+/** Warn about the entity's options that backend `kind` ignores: those only another backend uses */
+export function warnIgnoredOptions(kind: EntityBackendKind, entity: TDAbstractEntity<any>, log: (level: LogLevel, ...args: any[]) => void) {
+    const options = entity["options"] ?? {};
+    for (const other of Object.keys(BACKEND_ONLY_OPTION) as EntityBackendKind[]) {
+        if (other == kind) continue;
+        const ignored = Object.keys(options).filter(k => options[k] !== undefined && BACKEND_ONLY_OPTION[other](k, entity));
+        if (ignored.length) {
+            log("warn", `Entity '${entity.uuid}' has ${BACKEND_LABEL[other]}-only options, ignored by the ${BACKEND_LABEL[kind]} entity backend: ${ignored.join(", ")}`);
+        }
+    }
+}
+
+/** Values of the HA plugin's `entities` option */
+export type EntitiesOption = "mqtt" | "integration";
+
+/** The backend the HA plugin's `entities` option selects (default MQTT) */
+export function backendKindForOption(option: EntitiesOption | undefined): EntityBackendKind {
+    switch (option ?? "mqtt") {
+        case "mqtt": return "mqtt";
+        case "integration": return "websocket";
+        default: throw new Error(`Unknown 'entities' option '${option}' of the Home Assistant plugin; expected 'mqtt' or 'integration'`);
+    }
+}

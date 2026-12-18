@@ -90,3 +90,5 @@ The plugin listens on port **9000** by default (`port` in the plugin config chan
 Routes are removed when the app stops, and open connections to it are closed.
 
 `http.fetch` is the standard `fetch`, for making requests of your own.
+
+To add a plugin type of your own, see [Writing plugins](./plugins).

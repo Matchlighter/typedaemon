@@ -1,6 +1,6 @@
-import { action, observable } from "mobx";
+import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireInRange, requireOneOf } from "./base";
 
 /** Operation mode of a `water_heater` */
 export type WaterHeaterMode = "off" | "eco" | "electric" | "gas" | "heat_pump" | "high_demand" | "performance";
@@ -34,9 +34,9 @@ type WaterHeaterServices = {
 }
 
 /**
- * MQTT Water Heater. The entity `state` is the current mode (HA has no separate power state: power is command-only,
+ * Water Heater. Works with both entity backends. The entity `state` is the current mode (HA has no separate power state: power is command-only,
  * and `turn_on`/`turn_off` are never applied optimistically - report the result via `state`).
- * `target_temperature` and `current_temperature` are published as fields of the JSON state payload.
+ * Over MQTT `target_temperature` and `current_temperature` are published as fields of the JSON state payload.
  * Commands call the matching `on_*` handler; mode/temperature are applied optimistically when no handler is set.
  */
 export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterServices, WaterHeaterOptions> {
@@ -47,6 +47,25 @@ export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterSe
 
     @observable accessor target_temperature: number | undefined;
     @observable accessor current_temperature: number | undefined;
+
+    protected optimistic_updates(): OptimisticUpdates<WaterHeaterServices> {
+        // turn_on/turn_off: never optimistic, HA has no power state
+        return {
+            ...super.optimistic_updates(),
+            set_mode: (mode) => { this.state = mode },
+            set_target_temperature: (t) => { this.target_temperature = t },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<WaterHeaterServices> {
+        return {
+            ...super.service_validators(),
+            set_mode: (mode) => requireOneOf(mode, this.options?.modes ?? DEFAULT_MODES, "modes"),
+            set_target_temperature: (t) => requireInRange(t, "temperature", this.options?.min_temp, this.options?.max_temp),
+        };
+    }
+
+    // #region MQTT encoding
 
     // No primary `command_topic` in HA's water_heater schema
     protected command_keys(): string[] {
@@ -73,23 +92,61 @@ export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterSe
         return dd;
     }
 
-    @action
     handle_command(payload: any, key?: string) {
-        const o = this.options;
         if (key == "power_command") {
-            // Never optimistic: HA has no power state
-            const on = parseOnOff(payload, o?.payload_on, o?.payload_off);
+            const on = parseOnOff(payload, this.options?.payload_on, this.options?.payload_off);
             if (on == null) return;
-            this.dispatch(on ? this.on_turn_on : this.on_turn_off, []);
+            return this.invoke(on ? "turn_on" : "turn_off", []);
         } else if (key == "mode_command") {
-            if (!(o?.modes ?? DEFAULT_MODES).includes(payload)) return;
-            this.dispatch(this.on_set_mode, [payload], () => { this.state = payload });
+            return this.invoke("set_mode", [payload]);
         } else if (key == "temperature_command") {
-            const t = parseNumberPayload(payload, o?.min_temp, o?.max_temp);
+            const t = parseNumberPayload(payload);
             if (t == null) return;
-            this.dispatch(this.on_set_target_temperature, [t], () => { this.target_temperature = t });
+            return this.invoke("set_target_temperature", [t]);
         }
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        const o = this.options;
+        const props: Record<string, any> = {
+            ...super.ha_properties(),
+            ...definedProperties({
+                temperature_unit: o?.temperature_unit,
+                min_temp: o?.min_temp,
+                max_temp: o?.max_temp,
+                precision: o?.precision,
+            }),
+            current_operation: this.state ?? null,
+            operation_list: o?.modes ?? DEFAULT_MODES,
+            target_temperature: this.target_temperature ?? null,
+            // No away mode: TypeDaemon has no service for it
+            supported_features: ["target_temperature", "operation_mode", "on_off"],
+        };
+        if (o?.current_temperature) props.current_temperature = this.current_temperature ?? null;
+        return props;
+    }
+
+    protected ws_services(): WsServiceDecoders<WaterHeaterServices> {
+        return {
+            turn_on: () => [],
+            turn_off: () => [],
+            set_mode: ({ operation_mode }) => [operation_mode],
+        };
+    }
+
+    protected async ws_handle_service(service: string, data: Record<string, any>) {
+        if (service != "set_temperature") return super.ws_handle_service(service, data);
+        // HA's set_temperature may carry a mode too; MQTT sends the mode first, then the temperature
+        const { operation_mode, temperature } = data;
+        if (operation_mode != null) await this.invoke("set_mode", [operation_mode]);
+        await this.invoke("set_target_temperature", [temperature]);
+    }
+
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

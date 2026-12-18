@@ -1,6 +1,6 @@
-import { action, observable } from "mobx";
+import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireFeature, requireInRange, requireOneOf } from "./base";
 
 /** An HVAC mode of a `climate` entity */
 export type ClimateMode = "auto" | "off" | "cool" | "heat" | "dry" | "fan_only" | "heat_cool";
@@ -21,7 +21,7 @@ export interface ClimateOptions extends EntityOptionsCommon, EntityOptionsCommon
     max_temp?: number;
     /** `0.1`, `0.5` or `1.0`. HA default: 0.1 (C), 1.0 (F) */
     precision?: 0.1 | 0.5 | 1;
-    /** Setpoint step size. HA default: 1 */
+    /** Setpoint step size. Default: 1 (HA's MQTT default) */
     temp_step?: number;
     /** `C` or `F`. HA default: system unit */
     temperature_unit?: "C" | "F";
@@ -64,9 +64,9 @@ type ClimateServices = {
 }
 
 /**
- * MQTT Climate (HVAC). The entity `state` is the HVAC mode (HA has no separate power state: power is command-only,
+ * Climate (HVAC). Works with both entity backends. The entity `state` is the HVAC mode (HA has no separate power state: power is command-only,
  * and `turn_on`/`turn_off` are never applied optimistically - report the result via `state`).
- * All other values are published as fields of the JSON state payload.
+ * Over MQTT all other values are published as fields of the JSON state payload.
  * Commands call the matching `on_*` handler; when a handler isn't set the command is applied optimistically.
  * Dual-setpoint commands call `on_set_target_temperature_range({ high })` / `({ low })` with the one changed bound.
  */
@@ -88,6 +88,47 @@ export class TDClimate extends EntityClass<string | undefined, ClimateServices, 
     @observable accessor action: ClimateAction | undefined;
 
     private has(list: "fan_modes" | "swing_modes" | "preset_modes") { return !!this.options?.[list]?.length }
+
+    protected optimistic_updates(): OptimisticUpdates<ClimateServices> {
+        // turn_on/turn_off: never optimistic, HA has no power state
+        return {
+            ...super.optimistic_updates(),
+            set_mode: (mode) => { this.state = mode },
+            set_target_temperature: (t) => { this.target_temperature = t },
+            set_target_temperature_range: ({ high, low }) => {
+                if (high != null) this.target_temperature_high = high;
+                if (low != null) this.target_temperature_low = low;
+            },
+            set_target_humidity: (h) => { this.target_humidity = h },
+            set_fan_mode: (m) => { this.fan_mode = m },
+            set_swing_mode: (m) => { this.swing_mode = m },
+            set_preset_mode: (m) => { this.preset_mode = m },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<ClimateServices> {
+        const o = this.options;
+        const temperature = (t: number) => requireInRange(t, "temperature", o?.min_temp, o?.max_temp);
+        return {
+            ...super.service_validators(),
+            set_mode: (mode) => requireOneOf(mode, o?.modes ?? DEFAULT_MODES, "HVAC modes"),
+            set_target_temperature: temperature,
+            set_target_temperature_range: ({ high, low }) => {
+                requireFeature(o?.high_low, "high_low");
+                if (high != null) temperature(high);
+                if (low != null) temperature(low);
+            },
+            set_target_humidity: (h) => {
+                requireFeature(o?.target_humidity, "target_humidity");
+                requireInRange(h, "humidity", o?.min_humidity ?? DEFAULT_MIN_HUMIDITY, o?.max_humidity ?? DEFAULT_MAX_HUMIDITY);
+            },
+            set_fan_mode: (m) => requireOneOf(m, o?.fan_modes, "fan modes"),
+            set_swing_mode: (m) => requireOneOf(m, o?.swing_modes, "swing modes"),
+            set_preset_mode: (m) => requireOneOf(m, o?.preset_modes, "preset modes"),
+        };
+    }
+
+    // #region MQTT encoding
 
     // No primary `command_topic` in HA's climate schema
     protected command_keys(): string[] {
@@ -146,46 +187,109 @@ export class TDClimate extends EntityClass<string | undefined, ClimateServices, 
         return dd;
     }
 
-    @action
     handle_command(payload: any, key?: string) {
-        const o = this.options;
-        const setTemp = (prop: "target_temperature" | "target_temperature_high" | "target_temperature_low", handler: ((t: number) => void) | undefined) => {
-            const t = parseNumberPayload(payload, o?.min_temp, o?.max_temp);
-            if (t == null) return;
-            this.dispatch(handler, [t], () => { this[prop] = t });
+        const number = () => parseNumberPayload(payload);
+        const invokeNumber = (service: "set_target_temperature" | "set_target_humidity") => {
+            const n = number();
+            if (n == null) return;
+            return this.invoke(service, [n]);
         };
-        const setChoice = (list: string[] | undefined, prop: "fan_mode" | "swing_mode" | "preset_mode", handler: ((m: string) => void) | undefined) => {
-            if (!list?.includes(payload)) return;
-            this.dispatch(handler, [payload], () => { this[prop] = payload });
+        const invokeRange = (bound: "high" | "low") => {
+            const n = number();
+            if (n == null) return;
+            return this.invoke("set_target_temperature_range", [{ [bound]: n }]);
         };
-        const range = this.on_set_target_temperature_range;
 
         switch (key) {
             case "power_command": {
-                // Never optimistic: HA has no power state
-                const on = parseOnOff(payload, o?.payload_on, o?.payload_off);
+                const on = parseOnOff(payload, this.options?.payload_on, this.options?.payload_off);
                 if (on == null) return;
-                return this.dispatch(on ? this.on_turn_on : this.on_turn_off, []);
+                return this.invoke(on ? "turn_on" : "turn_off", []);
             }
-            case "mode_command":
-                if (!(o?.modes ?? DEFAULT_MODES).includes(payload)) return;
-                return this.dispatch(this.on_set_mode, [payload], () => { this.state = payload });
-            case "temperature_command":
-                return setTemp("target_temperature", this.on_set_target_temperature);
-            case "temperature_high_command":
-                return setTemp("target_temperature_high", range && ((high) => range.call(this, { high })));
-            case "temperature_low_command":
-                return setTemp("target_temperature_low", range && ((low) => range.call(this, { low })));
-            case "target_humidity_command": {
-                const h = parseNumberPayload(payload, o?.min_humidity ?? DEFAULT_MIN_HUMIDITY, o?.max_humidity ?? DEFAULT_MAX_HUMIDITY);
-                if (h == null) return;
-                return this.dispatch(this.on_set_target_humidity, [h], () => { this.target_humidity = h });
-            }
-            case "fan_mode_command": return setChoice(o?.fan_modes, "fan_mode", this.on_set_fan_mode);
-            case "swing_mode_command": return setChoice(o?.swing_modes, "swing_mode", this.on_set_swing_mode);
-            case "preset_mode_command": return setChoice(o?.preset_modes, "preset_mode", this.on_set_preset_mode);
+            case "mode_command": return this.invoke("set_mode", [payload]);
+            case "temperature_command": return invokeNumber("set_target_temperature");
+            case "temperature_high_command": return invokeRange("high");
+            case "temperature_low_command": return invokeRange("low");
+            case "target_humidity_command": return invokeNumber("set_target_humidity");
+            case "fan_mode_command": return this.invoke("set_fan_mode", [payload]);
+            case "swing_mode_command": return this.invoke("set_swing_mode", [payload]);
+            case "preset_mode_command": return this.invoke("set_preset_mode", [payload]);
         }
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        const o = this.options;
+        const features = ["target_temperature", "turn_on", "turn_off"];
+        const props: Record<string, any> = {
+            ...super.ha_properties(),
+            ...definedProperties({
+                temperature_unit: o?.temperature_unit,
+                min_temp: o?.min_temp,
+                max_temp: o?.max_temp,
+                precision: o?.precision,
+            }),
+            hvac_mode: this.state ?? null,
+            hvac_modes: o?.modes ?? DEFAULT_MODES,
+            target_temperature: this.target_temperature ?? null,
+            target_temperature_step: o?.temp_step ?? 1,
+        };
+        if (o?.high_low) {
+            features.push("target_temperature_range");
+            props.target_temperature_high = this.target_temperature_high ?? null;
+            props.target_temperature_low = this.target_temperature_low ?? null;
+        }
+        if (o?.current_temperature) props.current_temperature = this.current_temperature ?? null;
+        if (o?.current_humidity) props.current_humidity = this.current_humidity ?? null;
+        if (o?.target_humidity) {
+            features.push("target_humidity");
+            props.target_humidity = this.target_humidity ?? null;
+            props.min_humidity = o.min_humidity ?? DEFAULT_MIN_HUMIDITY;
+            props.max_humidity = o.max_humidity ?? DEFAULT_MAX_HUMIDITY;
+        }
+        if (this.has("fan_modes")) {
+            features.push("fan_mode");
+            Object.assign(props, { fan_modes: o!.fan_modes, fan_mode: this.fan_mode ?? null });
+        }
+        if (this.has("swing_modes")) {
+            features.push("swing_mode");
+            Object.assign(props, { swing_modes: o!.swing_modes, swing_mode: this.swing_mode ?? null });
+        }
+        if (this.has("preset_modes")) {
+            features.push("preset_mode");
+            Object.assign(props, { preset_modes: o!.preset_modes, preset_mode: this.preset_mode ?? null });
+        }
+        if (o?.action) props.hvac_action = this.action ?? null;
+        props.supported_features = features;
+        return props;
+    }
+
+    protected ws_services(): WsServiceDecoders<ClimateServices> {
+        return {
+            turn_on: () => [],
+            turn_off: () => [],
+            set_mode: ({ hvac_mode }) => [hvac_mode],
+            set_target_humidity: ({ humidity }) => [humidity],
+            set_fan_mode: ({ fan_mode }) => [fan_mode],
+            set_swing_mode: ({ swing_mode }) => [swing_mode],
+            set_preset_mode: ({ preset_mode }) => [preset_mode],
+        };
+    }
+
+    protected async ws_handle_service(service: string, data: Record<string, any>) {
+        if (service != "set_temperature") return super.ws_handle_service(service, data);
+        // One HA call carries up to a mode and three setpoints; MQTT sends them as separate commands, in this order
+        const { hvac_mode, temperature, target_temp_low, target_temp_high } = data;
+        if (hvac_mode != null) await this.invoke("set_mode", [hvac_mode]);
+        if (temperature != null) await this.invoke("set_target_temperature", [temperature]);
+        if (target_temp_low != null) await this.invoke("set_target_temperature_range", [{ low: target_temp_low }]);
+        if (target_temp_high != null) await this.invoke("set_target_temperature_range", [{ high: target_temp_high }]);
+    }
+
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

@@ -1,3 +1,5 @@
+<img src="icon/typedaemon-o3-upright-bg.svg" width="96" align="right" alt="">
+
 # TypeDaemon
 
 Write Home Assistant automations as typed TypeScript. Similar in principle to AppDaemon, with JavaScript/TypeScript instead of Python.
@@ -11,7 +13,7 @@ Docs: <https://matchlighter.github.io/typedaemon/> ([guides](https://matchlighte
 ## What's in it
 
 - Typed Home Assistant API: read states, call services and subscribe to changes, with entity IDs typed from your own instance. See [Home Assistant](https://matchlighter.github.io/typedaemon/guides/home-assistant).
-- Entities over MQTT: expose sensors, switches, buttons, cameras and more as decorated class members. TypeDaemon removes them when an app stops declaring them. See [Entities](https://matchlighter.github.io/typedaemon/guides/entities) and [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
+- Entities over MQTT or the companion integration: expose sensors, switches, buttons, cameras and more as decorated class members. TypeDaemon removes them when an app stops declaring them. See [Entities](https://matchlighter.github.io/typedaemon/guides/entities) and [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
 - Schedules: time-of-day, sunrise/sunset, interval and limited cron schedules. See [Schedules](https://matchlighter.github.io/typedaemon/guides/schedules).
 - Resumable scripts: `@resumable` methods keep their state across restarts. See [Resumable](https://matchlighter.github.io/typedaemon/guides/resumable).
 - HTTP: register webhooks and HTTP handlers from apps. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http#http).
@@ -27,7 +29,7 @@ TypeDaemon follows semver in the 0.x series. Breaking changes can land in any mi
 
 ## Installation
 
-### Home Assistant add-on (recommended)
+### Home Assistant add-on/app
 1. Add the https://github.com/Matchlighter/typedaemon#hassio repository by:
     1. Navigating to Home Assistant Settings > Addons > Add-on Store
     2. Access the kebab menu in the upper right, and select "Repositories"
@@ -38,14 +40,25 @@ TypeDaemon follows semver in the 0.x series. Breaking changes can land in any mi
 
 On first start TypeDaemon creates a template config at `/config/typedaemon`. Open it in your editor (Studio Code Server works well) and see [Getting started](https://matchlighter.github.io/typedaemon/guides/getting-started).
 
-### Docker / Compose
-Not supported or tested as an install method. The add-on is the only supported setup. The image (`ghcr.io/matchlighter/typedaemon`) reads its config directory from `TYPEDAEMON_CONFIG` (`/config` in the image) and creates a template config there, so running it standalone may work if you supply the Home Assistant URL and token and the MQTT details in the config yourself. There is no maintained compose file. See [Getting started](https://matchlighter.github.io/typedaemon/guides/getting-started#docker). A PR documenting a working setup is welcome.
+### MQTT
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; the TypeDaemon add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
 
 ### Companion integration
-Custom Actions and stream cameras need the companion integration. Install it via [HACS](https://hacs.xyz) (custom repository `https://github.com/Matchlighter/typedaemon`, type *Integration*), restart Home Assistant, then add TypeDaemon under Settings > Devices & Services. Details in [Home Assistant](https://matchlighter.github.io/typedaemon/guides/home-assistant#companion-integration).
+Custom Actions and camera streams need the companion integration, as do entities if you set `entities: integration`. Install it via the Marketplace (custom repository `https://github.com/Matchlighter/typedaemon`, type *Integration*), restart Home Assistant, then add TypeDaemon under Settings > Devices & Services. Details in [Companion Integration](https://matchlighter.github.io/typedaemon/guides/home-assistant#companion-integration).
+
+## Where thar be dragons
 
 ### Edge builds
 The edge add-on is built from `master` and does not auto-update. See [CLI and SSH](https://matchlighter.github.io/typedaemon/guides/cli#edge-builds).
+
+### LLM Usage
+TypeDaemon is primarily human-developed, now with some support from LLMs. With 2 exceptions, everything was either written by me or reviewed, comprehended, and approved by me.
+
+The two exceptions:
+- The Web Dashboard - it was collaboratively designed using an LLM, but then implemented via an LLM. I have been using it almost since it was finished. It admittedly bares some of the classic signs of LLM-based development, but it also probably wouldn't exist at all at this stage otherwise.
+- The guides - First, Sorry. Second, I'm a Software Engineer - being at odds with non-code documentation comes with the territory! Joking aside, the API docs and code comments were written by me, and these were intended to be the primary documentation. The guides on the other hand were LLM generated with reference to 1) my basic README and documentation, 2) my example apps, and 3) my complete set of live apps. I've reviewed them at a high level, but have not picked through them. They seem reasonable, but there are most likely some misses; I apologize and will fix as observed.
+
+I'd jump at any respectfully-handled (see [CONTRIBUTING.md](CONTRIBUTING.md)) contributions tightening either of these.
 
 ## LICENSE
 TypeDaemon is licensed under the AGPLv3, with an additional permission ([LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md)): your own apps and config that use TypeDaemon only through its public API can be licensed however you like. Changes to TypeDaemon itself (including `@resumable`) stay AGPLv3. See the [license FAQ](https://matchlighter.github.io/typedaemon/license) for details. Not legal advice.

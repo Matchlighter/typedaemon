@@ -13,11 +13,13 @@ TypeDaemon runs automation apps written in TypeScript alongside Home Assistant. 
 
 On first start TypeDaemon creates its config directory at `/config/typedaemon` (the `typedaemon/` folder in your HA config) with an example config and example apps. The add-on finds Home Assistant and the Mosquitto broker add-on through the Supervisor, so you don't need to enter URLs or tokens.
 
-A few features also need the TypeDaemon companion integration in Home Assistant. See [Home Assistant](./home-assistant#companion-integration).
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration before you start TypeDaemon. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams (which use the integration) work without it. See [Entities](./entities#entity-backends) and [MQTT & HTTP](./mqtt-and-http).
+
+A few features also need the TypeDaemon companion integration in Home Assistant. See [Companion Integration](./home-assistant#companion-integration).
 
 ### Docker
 
-Running outside the add-on is possible but not documented yet. Mount a directory at `/config` in the `ghcr.io/matchlighter/typedaemon` image and TypeDaemon creates its template config there. You then have to set the Home Assistant `url` and `access_token` and the MQTT connection details in the config yourself.
+Running outside the add-on is not supported or tested; the add-on is the only supported setup. It may work: mount a directory at `/config` in the `ghcr.io/matchlighter/typedaemon` image (or point `TYPEDAEMON_CONFIG` elsewhere) and TypeDaemon creates its template config there. You then have to set the Home Assistant `url` and `access_token` and the MQTT connection details in the config yourself. There is no maintained compose file. A PR documenting a working setup is welcome.
 
 ## Set up your editor
 

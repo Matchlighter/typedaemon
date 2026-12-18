@@ -5,7 +5,7 @@ import { data as releases } from "./releases.data"
 
 # Releases
 
-Notes for major and minor releases. Every release also has a generated change list on its [GitHub release](https://github.com/Matchlighter/typedaemon/releases) page.
+Notes for every major and minor release, and for patches that have them. These are the same notes as the [GitHub releases](https://github.com/Matchlighter/typedaemon/releases); a patch without notes here has its change list only on GitHub.
 
 <!-- Explicit .html: versions contain dots, so extensionless URLs would not resolve on static hosting (cleanUrls is off) -->
 <ul v-if="releases.length">

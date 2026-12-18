@@ -12,7 +12,7 @@ import { persistence } from "../../runtime/persistence";
 import { Annotable, assert_application_context, client_call_safe, getOrCreateLocalData, notePluginAnnotation } from "../base";
 import { appmobx } from "../mobx";
 import { ButtonOptions, HassBoolean, InputButton, InputEntity, InputOptions, InputSelect, NumberInputOptions, TDEntity } from "./entity_api";
-import { trackAutocleanEntity } from "./entity_api/auto_cleaning";
+import { trackAutocleanEntity, untrackAutocleanEntity } from "./entity_api/auto_cleaning";
 import { domain_entities } from "./entity_api/domains";
 import { EntityClass, EntityClassConstructor, EntityClassOptions, EntityClassType } from "./entity_api/domains/base";
 import { EntityStore } from "./entity_api/store";
@@ -33,7 +33,7 @@ import type { TDText } from "./entity_api/domains/text";
 
 /** Options of `ha.registerEntity`, also accepted by the entity decorators */
 export interface EntityRegistrationOptions {
-    /** If `true`, entity will be added to the auto-clean registry - if it's not registered again on the next app start up, it will be removed from HA */
+    /** If `true`, entity will be added to the auto-clean registry - if it's not registered again on the next app start up, it will be removed from HA. Registering it again without `auto_clean` takes it off the registry */
     auto_clean?: boolean,
 
     /** TD Helper; If `true`, the entity's state will be persisted across app restarts using the persistence API */
@@ -74,6 +74,8 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         if (options?.auto_clean) {
             trackAutocleanEntity(store, entity);
+        } else {
+            untrackAutocleanEntity(store, entity);
         }
 
         if (options?.persist_state) {
@@ -245,7 +247,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         return (func, context) => {
             _linkFieldEntityClass(domain_entities.scene, options, context, (self, scene: TDScene) => {
                 // Listen to button press
-                scene.on_pressed = () => client_call_safe(() => self[context.name]());
+                scene.on_pressed = (...args) => client_call_safe(() => self[context.name](...args));
             })
 
             // @action()
@@ -345,12 +347,16 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         /** Create a `image` entity and update it whenever the decorated getter/accessor is updated */
         image: stateOnlyApi<TDImage>(domain_entities.image),
 
-        /** Create a `camera` entity and update it whenever the decorated getter/accessor (image bytes) is updated */
+        /**
+         * Create a `camera` entity and update it whenever the decorated getter/accessor (image bytes) is updated. With the
+         * integration entity backend it can also carry a live stream (`stream_source`) and `still_image_url`.
+         */
         camera: stateOnlyApi<TDCamera>(domain_entities.camera),
 
         /**
          * Create a streaming `camera` entity whose stream URL (RTSP/HLS/...) follows the decorated getter/accessor.
          * Requires the TypeDaemon companion integration in HA.
+         * @deprecated Use `camera` with the `stream_source` option (a function for a URL that changes)
          */
         stream_camera: stateOnlyApi<TDStreamCamera>(domain_entities.stream_camera),
 
@@ -359,24 +365,23 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         /** Create a `switch` entity and update it whenever the decorated getter/accessor is updated */
         switch: basicRWApi<TDSwitch>(domain_entities.switch, (app, entity, set) => {
-            entity.handle_command = (v) => {
-                set(v == "ON");
-            }
+            entity.on_turn_on = () => set(true);
+            entity.on_turn_off = () => set(false);
         }),
 
         /** Create a `select` entity and update it whenever the decorated getter/accessor is updated */
         select: basicRWApi<TDSelect>(domain_entities.select, (app, entity, set) => {
-            entity.handle_command = set;
+            entity.on_select_option = set;
         }),
 
         /** Create a `number` entity and update it whenever the decorated getter/accessor is updated */
         number: basicRWApi<TDNumber>(domain_entities.number, (app, entity, set) => {
-            entity.handle_command = set;
+            entity.on_set_value = set;
         }),
 
         /** Create a `text` entity and update it whenever the decorated getter/accessor is updated */
         text: basicRWApi<TDText>(domain_entities.text, (app, entity, set) => {
-            entity.handle_command = set;
+            entity.on_set_value = set;
         }),
 
         // TODO climate, light, cover

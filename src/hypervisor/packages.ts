@@ -55,6 +55,8 @@ export async function installDependencies({ dir, ...opts }: InstallOpts, depende
         {
             ignored_patterns: [
                 "No license field",
+                // Plugin packages peer-depend on typedaemon; the running daemon provides it (see installDaemonModuleResolution)
+                /has unmet peer dependency "typedaemon@/,
             ]
         }
     )

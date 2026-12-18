@@ -1,6 +1,9 @@
 {
   "domain": "typedaemon",
   "name": "TypeDaemon",
+  "after_dependencies": [
+    "tag"
+  ],
   "codeowners": [
     "@Matchlighter"
   ],

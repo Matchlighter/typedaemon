@@ -2,7 +2,8 @@
   "$schema": "https://typedoc.org/schema.json",
   "entryPoints": [
     "../src/index.ts",
-    "../src/types.ts"
+    "../src/types.ts",
+    "../src/plugin.ts"
   ],
   "tsconfig": "../tsconfig.json",
   "out": "./api",
@@ -21,7 +22,7 @@
     "AppConfigurationFor",
     "AppProxyValue",
     "AsFunc",
-    "BuiltinPluginConfig",
+    "COD2Executor",
     "COD2ReturnSignatureBase",
     "COD2ReturnSignatureDirect",
     "COD2ReturnSignatureWithDirect",
@@ -32,7 +33,12 @@
     "domain_entities",
     "homeAssistantApi",
     "httpApi",
-    "mqttApi"
+    "mqttApi",
+    // Daemon internals the `typedaemon/plugin` types name: Plugin extends BaseInstanceClient<PluginInstance> and
+    // PluginClass constructs from a PluginInstance. Plugin authors see PluginHandle; the daemon makes the instance
+    "BaseInstance",
+    "Cleaner",
+    "PluginInstance"
   ],
   "hideGenerator": true,
   "sourceLinkTemplate": "https://github.com/Matchlighter/typedaemon/blob/{gitRevision}/{path}#L{line}",

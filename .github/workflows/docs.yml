@@ -12,6 +12,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  # release.yml calls this after creating a release
+  workflow_call:
+    inputs:
+      deploy:
+        type: boolean
+        default: false
 
 # Read-only by default; only the deploy job gets Pages permissions.
 permissions:
@@ -27,20 +33,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      # TypeDoc type-checks src/, which needs the runtime package's dependencies (and its patch-package patches)
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          node-version: 22
-          cache: yarn
           cache-dependency-path: |
             yarn.lock
             docs/yarn.lock
-
-      # TypeDoc type-checks src/, which needs the runtime package's dependencies (and its patch-package patches)
-      - run: yarn install --frozen-lockfile
 
       - run: yarn install --frozen-lockfile
         working-directory: docs
@@ -49,15 +51,15 @@ jobs:
       - run: yarn build
         working-directory: docs
 
-      - if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-pages-artifact@v3
+      - if: inputs.deploy || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs/.vitepress/dist
 
   deploy:
     name: Deploy to GitHub Pages
     needs: build
-    if: github.repository == 'matchlighter/typedaemon' && (github.event_name == 'release' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'matchlighter/typedaemon' && (inputs.deploy || github.event_name == 'release' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -72,4 +74,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

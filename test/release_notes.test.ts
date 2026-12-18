@@ -1,99 +1,19 @@
+import * as os from "os";
+import * as path from "path";
+
 import {
-  assertNotesPresent,
   Change,
-  collectReleaseNotes,
+  checkNotes,
   composeNotes,
+  draftNotes,
   extractReleaseNotes,
-  groupChanges,
-  parseMergeSubject,
+  mergeTitle,
   renderNotes,
-  renderReleaseNotes,
-  requiresHandWrittenNotes,
-  sectionForBranch,
+  requiresNotesFile,
 } from "../script/release_notes";
 
-const merge = (subject: string, ...children: string[]): Change => ({ subject, isMerge: true, children });
-const direct = (subject: string): Change => ({ subject, isMerge: false, children: [] });
-const withBody = (change: Change, body: string): Change => ({ ...change, body });
-
-describe("parseMergeSubject", () => {
-  it("parses GitLab merges", () => {
-    expect(parseMergeSubject("Merge branch 'feat/x' into 'master'")).toEqual({ branch: "feat/x" });
-    expect(parseMergeSubject("Merge branch 'feat/x' into master")).toEqual({ branch: "feat/x" });
-  });
-  it("parses GitHub PR merges", () => {
-    expect(parseMergeSubject("Merge pull request #8 from Matchlighter/claude/foo")).toEqual({ branch: "claude/foo" });
-    expect(parseMergeSubject("Merge pull request #1 from Matchlighter/fix-it")).toEqual({ branch: "fix-it" });
-  });
-  it("treats other merges as branchless", () => {
-    expect(parseMergeSubject("Merge td-27s.2: cover domain")).toEqual({});
-  });
-  it("returns null for non-merges", () => {
-    expect(parseMergeSubject("Fix merge bug")).toBeNull();
-  });
-});
-
-describe("sectionForBranch", () => {
-  it("maps prefixes", () => {
-    expect(sectionForBranch("feat/a")).toBe("Features");
-    expect(sectionForBranch("fix/a")).toBe("Fixes");
-    expect(sectionForBranch("docs/a")).toBe("Documentation");
-    expect(sectionForBranch("claude/a")).toBe("Other");
-    expect(sectionForBranch("td-028")).toBe("Other");
-    expect(sectionForBranch(undefined)).toBe("Other");
-  });
-});
-
-describe("groupChanges / renderNotes", () => {
-  it("groups merge children by branch prefix, direct commits under Other, drops bumps", () => {
-    const sections = groupChanges([
-      merge("Merge branch 'feat/x' into 'master'", "Add x", "Polish x"),
-      merge("Merge branch 'fix/y' into 'master'", "Fix y"),
-      merge("Merge pull request #8 from Matchlighter/claude/foo", "Do foo"),
-      direct("bump version"),
-      direct("bump to 0.5.0"),
-      direct("Tweak readme"),
-      merge("Merge branch 'fix/z' into 'master'", "bump version"),
-    ]);
-    expect(sections).toEqual({
-      Features: ["Add x", "Polish x"],
-      Fixes: ["Fix y"],
-      Other: ["Do foo", "Tweak readme"],
-    });
-    expect(renderNotes(sections)).toBe(
-      ["### Features", "", "- Add x", "- Polish x", "", "### Fixes", "", "- Fix y", "", "### Other", "", "- Do foo", "- Tweak readme"].join("\n"),
-    );
-  });
-
-  it("keeps the merge subject for merges with no commits", () => {
-    expect(groupChanges([merge("Merge branch 'feat/x' into 'master'")])).toEqual({
-      Features: ["Merge branch 'feat/x' into 'master'"],
-    });
-  });
-
-  it("renders empty input as empty string", () => {
-    expect(renderNotes(groupChanges([]))).toBe("");
-  });
-});
-
-describe("requiresHandWrittenNotes", () => {
-  it("is true only for majors", () => {
-    for (const v of ["1.0.0", "2.0", "10.0.0"]) expect(requiresHandWrittenNotes(v)).toBe(true);
-    for (const v of ["0.8.0", "1.1.0", "1.0.1", "1.0.0b1", "feat-x-abc-20260101"]) expect(requiresHandWrittenNotes(v)).toBe(false);
-  });
-});
-
-describe("assertNotesPresent", () => {
-  it("throws for a major without notes", () => {
-    expect(() => assertNotesPresent("1.0.0", undefined)).toThrow(/docs\/releases\/1\.0\.0\.md/);
-    expect(() => assertNotesPresent("1.0.0", "  \n")).toThrow();
-  });
-  it("passes for a major with notes, and for non-majors without", () => {
-    expect(() => assertNotesPresent("1.0.0", "# 1.0")).not.toThrow();
-    expect(() => assertNotesPresent("0.8.0", undefined)).not.toThrow();
-    expect(() => assertNotesPresent("1.0.1", undefined)).not.toThrow();
-  });
-});
+const merge = (subject: string, body = ""): Change => ({ subject, isMerge: true, body });
+const direct = (subject: string): Change => ({ subject, isMerge: false, body: "" });
 
 describe("extractReleaseNotes", () => {
   it("returns the Release notes section, up to the next heading of the same level", () => {
@@ -123,39 +43,147 @@ describe("extractReleaseNotes", () => {
     expect(extractReleaseNotes("## Release notes\n<!--\n  none\n-->\n\n## Evidence")).toBeUndefined();
   });
 
+  it("strips tool footers", () => {
+    const footer = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    expect(extractReleaseNotes(`## Release notes\n\n- y\n\n${footer}\n`)).toBe("- y");
+    expect(extractReleaseNotes(`## Release notes\n\n${footer}`)).toBeUndefined();
+  });
+
+  it("accepts a colon after the heading", () => {
+    expect(extractReleaseNotes("## Release Notes:\n- y")).toBe("- y");
+  });
+
   it("returns undefined without the section", () => {
     expect(extractReleaseNotes("Title\n\n## Summary\n- y")).toBeUndefined();
     expect(extractReleaseNotes("")).toBeUndefined();
   });
 });
 
-describe("collectReleaseNotes / renderReleaseNotes", () => {
-  it("collects notes from merge and direct commit bodies, oldest first", () => {
-    const notes = collectReleaseNotes([
-      withBody(merge("Merge branch 'feat/x' into 'master'", "Add x"), "Add x\n\n## Release notes\n\n- X."),
-      merge("Merge branch 'fix/y' into 'master'", "Fix y"),
-      withBody(direct("Tweak"), "Tweak\n\n## Release notes\n- Tweaked."),
-    ]);
-    expect(notes).toEqual(["- X.", "- Tweaked."]);
-    expect(renderReleaseNotes(notes)).toBe("## Changes\n\n- X.\n\n- Tweaked.");
+describe("mergeTitle", () => {
+  it("is the first line of the body", () => {
+    expect(mergeTitle(merge("Merge branch 'fix/x' into 'master'", "\nFix x\n\nSee merge request a/b!1\n"))).toBe("Fix x");
+  });
+  it("falls back to the subject", () => {
+    expect(mergeTitle(merge("Merge td-27s.2: cover domain"))).toBe("Merge td-27s.2: cover domain");
+  });
+});
+
+describe("renderNotes", () => {
+  it("puts merge notes under Changes, and other merges and direct commits under Other Commits", () => {
+    expect(
+      renderNotes([
+        merge("Merge branch 'feat/x' into 'master'", "Add x\n\n## Release notes\n\n- X.\n\n## Checks\n- [x] ok"),
+        merge("Merge branch 'fix/y' into 'master'", "Fix y\n\n## Summary\n- internal"),
+        direct("bump version"),
+        direct("Tweak readme"),
+        direct("Tweak readme"),
+        merge("Merge pull request #8 from o/feat/z", "Add z\n\n## Release notes\n- Z."),
+      ]),
+    ).toBe(["## Changes", "", "- X.", "", "- Z.", "", "## Other Commits", "", "- Fix y", "- Tweak readme"].join("\n"));
   });
 
-  it("renders no notes as empty string", () => {
-    expect(renderReleaseNotes([])).toBe("");
+  it("escapes HTML in titles", () => {
+    expect(renderNotes([direct("Add docs/releases/<version>.md & more")])).toBe("## Other Commits\n\n- Add docs/releases/&lt;version>.md &amp; more");
+  });
+
+  it("keeps prefixed items from several merges, with nested details, in one tight list", () => {
+    expect(
+      renderNotes([
+        merge("m1", "A\n\n## Release notes\n\n- (feat) Added a\n  - detail a\n"),
+        merge("m2", "B\n\n## Release notes\n\n- (feat) Added b\n  - detail b\n"),
+      ]),
+    ).toBe("## Features\n\n- Added a\n  - detail a\n- Added b\n  - detail b");
+  });
+
+  it("groups (breaking)/(feat)/(fix) lines into their own sections, ahead of Changes", () => {
+    expect(
+      renderNotes([
+        merge("m1", "A\n\n## Release notes\n\n- (fix) Fixed a.\n- (FEAT) Added b.\n- Tweaked c.\n\nSome prose.\n"),
+        merge("m2", "B\n\n## Release notes\n\n(breaking) Renamed d.\n  Migrate with e.\n- (fix) Fixed f,\n  wrapped.\n"),
+      ]),
+    ).toBe([
+      "## Breaking Changes", "", "- Renamed d.\n  Migrate with e.", "",
+      "## Features", "", "- Added b.", "",
+      "## Fixes", "", "- Fixed a.", "- Fixed f,\n  wrapped.", "",
+      "## Changes", "", "- Tweaked c.\n\nSome prose.",
+    ].join("\n"));
+  });
+
+  it("keeps a tagged item's nested lines, lazy continuations and code with it", () => {
+    const notes = ["- (feat) Added x:", "  - nested", "lazy continuation", "  ```ts", "# code", "  ```", "- Plain."].join("\n");
+    expect(renderNotes([merge("m", `## Release notes\n\n${notes}`)])).toBe(
+      ["## Features", "", "- Added x:", "  - nested", "lazy continuation", "  ```ts", "# code", "  ```", "", "## Changes", "", "- Plain."].join("\n"),
+    );
+  });
+
+  it("accepts aliases, any case and spaces inside the parentheses", () => {
+    const notes = ["- (Break) a", "- ( feature ) b", "- (FIXED) c", "1. (breaking) d"].join("\n");
+    expect(renderNotes([merge("m", `## Release notes\n\n${notes}`)])).toBe(
+      ["## Breaking Changes", "", "- a\n1. d", "", "## Features", "", "- b", "", "## Fixes", "", "- c"].join("\n"),
+    );
+  });
+
+  it("files every alias under its section, in section order, and drops internal items", () => {
+    const notes = [
+      "- (bugfix) f1", "- (bug) f2", "- (fixes) f3",
+      "- (new) a1", "- (added) a2", "- (add) a3",
+      "- (deprecated) d1", "- (deprecate) d2", "- (Deprecation) d3",
+      "- (Breaking Change) b1", "- (breaking-change) b2", "- (bc) b3",
+      "- Plain.", "- (removed) r1", "- (remove) r2", "- (changed) c1",
+      "- (internal) i1", "- (chore) i2", "- (refactor) i3",
+    ].join("\n");
+    expect(renderNotes([merge("m", `## Release notes\n\n${notes}`)])).toBe([
+      "## Breaking Changes", "", "- b1\n- b2\n- b3", "",
+      "## Deprecations", "", "- d1\n- d2\n- d3", "",
+      "## Features", "", "- a1\n- a2\n- a3", "",
+      "## Fixes", "", "- f1\n- f2\n- f3", "",
+      "## Changes", "", "- Plain.\n- r1\n- r2\n- c1",
+    ].join("\n"));
+  });
+
+  it("drops a merge whose notes are all internal", () => {
+    expect(renderNotes([merge("m", "Title\n\n## Release notes\n\n- (internal) Refactored x.")])).toBe("");
+  });
+
+  it("leaves unknown or mid-line prefixes alone", () => {
+    expect(renderNotes([merge("m", "## Release notes\n\n- (optional) x\n- y (fix) z")])).toBe("## Changes\n\n- (optional) x\n- y (fix) z");
+  });
+
+  it("renders nothing as empty string", () => {
+    expect(renderNotes([])).toBe("");
+    expect(renderNotes([direct("bump to 0.9.0")])).toBe("");
   });
 });
 
 describe("composeNotes", () => {
-  it("joins hand-written notes, collected notes and the generated list, skipping empty parts", () => {
-    expect(composeNotes("# 0.9\n", "## Changes\n\n- X.", "### Fixes\n\n- x")).toBe("# 0.9\n\n## Changes\n\n- X.\n\n### Fixes\n\n- x");
-    expect(composeNotes(undefined, "", "### Fixes\n\n- x")).toBe("### Fixes\n\n- x");
-  });
-
-  it("prepends hand-written notes above the generated list", () => {
-    expect(composeNotes("# 0.8\n\nHi\n", "### Fixes\n\n- x")).toBe("# 0.8\n\nHi\n\n### Fixes\n\n- x");
-  });
-  it("returns only the generated list without hand-written notes", () => {
-    expect(composeNotes(undefined, "### Fixes\n\n- x")).toBe("### Fixes\n\n- x");
-    expect(composeNotes("", "### Fixes\n\n- x")).toBe("### Fixes\n\n- x");
+  it("joins parts, skipping blank ones", () => {
+    expect(composeNotes("# A\n", undefined, "", "b")).toBe("# A\n\nb");
   });
 });
+
+describe("requiresNotesFile", () => {
+  it("is true for majors and minors, false for patches and prereleases", () => {
+    for (const v of ["1.0.0", "2.0", "0.8.0", "1.1.0", "10.0.0"]) expect(requiresNotesFile(v)).toBe(true);
+    for (const v of ["1.0.1", "0.8.3", "1.0.0b1", "feat-x-abc-20260101"]) expect(requiresNotesFile(v)).toBe(false);
+  });
+});
+
+describe("checkNotes", () => {
+  const missing = path.join(os.tmpdir(), "td-release-notes-missing", "x.md");
+  it("throws for a major or minor without a file", () => {
+    expect(() => checkNotes("1.0.0", missing)).toThrow(/collect 1\.0\.0/);
+    expect(() => checkNotes("0.9.0", missing)).toThrow();
+  });
+  it("passes for a patch without a file", () => {
+    expect(() => checkNotes("0.9.1", missing)).not.toThrow();
+  });
+});
+
+describe("draftNotes", () => {
+  it("puts a title and an editing note above the generated notes", () => {
+    expect(draftNotes("0.9.0", "## Changes\n\n- X.", "0.8.0")).toBe(
+      "# 0.9.0\n\n<!-- Add \": <headline>\" to the title and highlights here. Below is collected from commits since 0.8.0; edit freely. -->\n\n## Changes\n\n- X.\n",
+    );
+  });
+});
+

@@ -68,7 +68,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 /* ---- shell ---- */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 24px; background: var(--hdr); border-bottom: 1px solid var(--div); }
-.logo { width: 28px; height: 28px; border-radius: 8px; background: var(--pri); color: var(--onpri); display: grid; place-items: center; font: 700 13px var(--mono); }
+.logo { width: 28px; height: 28px; }
 .brand { font-size: 16px; font-weight: 500; }
 .ver { color: var(--text2); font: 400 12px var(--mono); }
 .spacer { flex: 1; }
@@ -95,7 +95,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 @media (max-width: 640px) {
     .top { padding: 0 16px; }
     .top { height: auto; padding: 6px 6px 6px 16px; gap: 8px; }
-    .logo { width: 24px; height: 24px; border-radius: 6px; font-size: 11px; }
+    .logo { width: 24px; height: 24px; }
     .brand, .ver, .theme-toggle { display: none; }
     .page-name { display: block; font-size: 17px; font-weight: 500; }
     /* Detail views: a back chevron stands in for the logo */

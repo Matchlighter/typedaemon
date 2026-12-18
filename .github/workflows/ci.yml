@@ -24,19 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Don't leave the token in .git/config where PR-controlled scripts could read it
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: yarn
-
       # Runs the `postinstall` (patch-package); typecheck fails without those patches.
-      # Lockfile is enforced so a PR can't silently change resolved dependencies.
-      - run: yarn install --frozen-lockfile
+      - uses: ./.github/actions/setup-node-yarn
 
       - name: Typecheck
         run: yarn tsc --noEmit
@@ -52,18 +46,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node-yarn
         with:
-          node-version: 22
-          cache: yarn
+          working-directory: dashboard
           cache-dependency-path: dashboard/yarn.lock
-
-      - run: yarn install --frozen-lockfile
-        working-directory: dashboard
 
       - name: Typecheck
         run: yarn typecheck
@@ -72,21 +62,18 @@ jobs:
       - name: Tests
         run: yarn test
         working-directory: dashboard
-        env:
-          # AppSchedulesTab.test.tsx asserts local-time output and was written in UTC-6 (MDT on its fixed date)
-          TZ: America/Denver
 
   companion:
     name: Companion integration tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       # pytest-homeassistant-custom-component pins HA (see requirements.txt); the pinned release needs Python 3.14
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           cache: pip
@@ -97,3 +84,26 @@ jobs:
       - name: Tests
         run: pytest
         working-directory: test/companion
+
+  docker-build:
+    name: Docker build check (amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      # Build only (never pushed); catches Dockerfile breakage before release.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=ci-amd64
+          cache-to: type=gha,scope=ci-amd64,mode=max
+          build-args: |
+            BUILD_VERSION=0.0.0-ci
+            BUILD_CHANNEL=ci

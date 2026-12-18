@@ -4,7 +4,7 @@ import * as fse from "fs-extra"
 import * as path from "path";
 import { CommandModule } from "yargs";
 
-import { saveAppRegistry, saveGeneratedTsconfig } from "../common/generate_tsconfig";
+import { saveAppRegistry, saveGeneratedTsconfig, savePluginRegistry } from "../common/generate_tsconfig";
 import { SimpleStore, TD_DEVELOPER_MODE, TD_MODULES_PATH, TD_VERSION, TD_VERSION_PRECISE, __package_dir } from "../common/util";
 import { UtilityHypervisor } from "../hypervisor/hypervisor";
 import { InstallOpts, installDependencies } from "../hypervisor/packages";
@@ -47,10 +47,13 @@ async function resolveTypeSources(nmpath: string) {
     for (const pkg of TYPE_PACKAGES) {
         let dir = path.join(srcRoot, pkg);
         let version: string | undefined;
-        if (pkg === 'typedaemon' && TD_DEVELOPER_MODE) {
-            // TD isn't installed as a module in dev mode; use the checkout (unless the env already lives inside it)
-            if (nmpath.startsWith(__package_dir)) continue;
-            dir = __package_dir;
+        if (pkg === 'typedaemon') {
+            if (TD_DEVELOPER_MODE) {
+                // TD isn't installed as a module in dev mode; use the checkout (unless the env already lives inside it)
+                if (nmpath.startsWith(__package_dir)) continue;
+                dir = __package_dir;
+            }
+            // package.json's version is not bumped per build (eg edge images), so it can't tell builds apart
             version = TD_VERSION_PRECISE;
         } else {
             version = await readPackageVersion(dir);
@@ -107,6 +110,7 @@ export async function syncDevEnv(wdir: string | UtilityHypervisor) {
     console.log("Generating tsconfig.json")
     await saveGeneratedTsconfig(hv);
     await saveAppRegistry(hv);
+    await savePluginRegistry(hv);
 
     console.log("Installing Type Definitions")
     const nmpath = path.join(hv.operations_directory, 'node_modules');

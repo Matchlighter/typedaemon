@@ -2,6 +2,7 @@ import "../../../../test/helpers/mock_hypervisor";
 
 import { LifecycleHelper } from "../../../common/lifecycle_helper";
 import { current } from "../../../hypervisor/current";
+import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { flushPluginAnnotations } from "../../base";
 import { _entitySubApi } from "../api_entities";
 import { EntityStore } from "./store";
@@ -11,6 +12,7 @@ function fakeHA(opts: { collection: string[], state: string[] }) {
     const collection = new Set(opts.collection);
     const requests: string[] = [];
     const plugin: any = {
+        [HyperWrapper]: { id: "ha" },
         state: Object.fromEntries(opts.state.map(id => [`input_boolean.${id}`, { state: "unavailable", attributes: { restored: true } }])),
         entityEvents: { emit: () => { } },
         request: async (type: string, payload: any) => {
@@ -33,7 +35,7 @@ function fakeHA(opts: { collection: string[], state: string[] }) {
 }
 
 async function startApp(plugin: any) {
-    const application: any = { state: "starting", cleanups: new LifecycleHelper() };
+    const application: any = { state: "starting", cleanups: new LifecycleHelper(), persistedStorage: { getValue: () => undefined, objectSet: () => { } } };
     (current as any).application = application;
     const store = Object.create(EntityStore.prototype);
     Object.assign(store, { plugin, application, tracked_entities: new Set() });

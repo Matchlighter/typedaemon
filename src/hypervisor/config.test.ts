@@ -2,6 +2,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { debounce } from '@matchlighter/common_library/limit';
+
+import { mapStackTrace } from '../app_transformer/source_maps';
 import { ConfigLoadError, readConfigFile } from './config';
 
 function tmpdir() {
@@ -51,6 +54,21 @@ describe('readConfigFile', () => {
         ].map(f => path.join(dir, f)).sort());
     });
 
+    it('loads TypeDaemon imports (typedaemon/*, @td/*) from the running daemon', async () => {
+        const dir = tmpdir();
+        write(dir, {
+            // Neither specifier resolves from the config dir; both name the daemon's runtime/util/func
+            'typedaemon_config.ts': `
+                import { debounce } from "@td/util/func";
+                import * as viaPackage from "typedaemon/runtime/util/func";
+                export default { debounce, same: debounce === viaPackage.debounce };
+            `,
+        });
+        const { config } = await readConfigFile(path.join(dir, 'typedaemon_config.ts')) as any;
+        expect(config.debounce).toBe(debounce);
+        expect(config.same).toBe(true);
+    });
+
     it('loads imported files afresh on every read', async () => {
         const dir = tmpdir();
         write(dir, {
@@ -82,9 +100,32 @@ describe('readConfigFile', () => {
         expect(err.files).toEqual([path.join(dir, 'typedaemon_config.ts'), path.join(dir, 'apps.ts')]);
     });
 
+    it('source-maps stack traces of TS config files', async () => {
+        const dir = tmpdir();
+        const file = path.join(dir, 'typedaemon_config.ts');
+        // Type-only lines vanish when transpiled, so an unmapped trace would point above line 7
+        write(dir, {
+            'typedaemon_config.ts': [
+                `import type { Configuration } from "@td";`,
+                `interface Unused {`,
+                `    a: string;`,
+                `    b: number;`,
+                `}`,
+                `export default async function (): Promise<Configuration> {`,
+                `    throw new Error("boom");`,
+                `}`,
+            ].join("\n"),
+        });
+        const err = await readConfigFile(file).catch(e => e);
+        expect(err).toBeInstanceOf(ConfigLoadError);
+        const thrown = err.cause;
+        expect(thrown.message).toBe("boom");
+        expect(mapStackTrace(thrown).find(l => l.includes(file))).toContain(`${file}:7:`);
+    });
+
     it('names a missing import', async () => {
         const dir = tmpdir();
         write(dir, { 'typedaemon_config.ts': `import { apps } from "./nope"; export default { apps };` });
-        await expect(readConfigFile(path.join(dir, 'typedaemon_config.ts'))).rejects.toThrow(/Cannot find config file '.\/nope'/);
+        await expect(readConfigFile(path.join(dir, 'typedaemon_config.ts'))).rejects.toThrow(/Cannot find '.\/nope'/);
     });
 });

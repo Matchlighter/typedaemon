@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { ConnectionStore } from '../stores/connection_store';
 import { RouteStore } from '../stores/route_store';
 import { PaletteSources } from './palette_sources';
+import { FakeSocket } from '../test/fake_socket';
 
 function make() {
     let sock: any;
     const conn = new ConnectionStore({
         url: 'ws://x/ws',
-        createSocket: () => (sock = { sent: [] as any[], send(r: string) { this.sent.push(JSON.parse(r)); }, close() { }, onopen: null, onclose: null, onmessage: null }),
+        createSocket: () => (sock = new FakeSocket()),
     });
     let hash = '';
     const route = new RouteStore({ get hash() { return hash; }, set hash(v: string) { hash = v; }, onChange: () => () => { } });
@@ -23,7 +24,7 @@ describe('PaletteSources', () => {
     it('subscribes only while open: apps, entities, then storage per app', () => {
         const { src, sock, send, subId } = make();
         src.setOpen(true);
-        sock().onopen();
+        sock().open();
         send({ type: 'snapshot', id: subId('apps'), data: { apps: [row], orphans: [] } } as any);
         expect(sock().sent.map((m: any) => m.topic).sort()).toEqual(['appStorage', 'apps', 'entities']);
         const sid = subId('appStorage', 'lights');
@@ -36,7 +37,7 @@ describe('PaletteSources', () => {
 
     it('restart runs immediately; stop waits for confirmation', () => {
         const { src, sock } = make();
-        sock().onopen?.();
+        sock().open();
         src.request('lights', 'restart');
         expect(sock().sent.at(-1)).toMatchObject({ type: 'call', action: 'app.restart', params: { id: 'lights' } });
         const n = sock().sent.length;
@@ -59,7 +60,7 @@ describe('PaletteSources', () => {
         const { src, sock, send, subId } = make();
         expect(src.loading).toBe(false);
         src.setOpen(true);
-        sock().onopen();
+        sock().open();
         expect(src.loading).toBe(true);
         send({ type: 'snapshot', id: subId('apps'), data: { apps: [], orphans: [] } } as any);
         send({ type: 'snapshot', id: subId('entities'), data: { rows: [] } } as any);

@@ -6,8 +6,57 @@ import { current } from "../hypervisor/current";
 import { ResumableMethod } from "./resumable/resumable_method";
 import { ResumablePromise } from "./resumable/resumable_promise";
 import { wait } from "./wait";
+import { sleep_until } from "./sleep";
+import moment from "moment-timezone";
 
 const NOW = 1_700_000_000_000;
+
+describe("wait(string)", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2025-11-18T10:00:00Z"));
+        (current as any).application = {
+            resumableStore: { track: () => { } },
+            cleanups: { unorderedGroup: () => ({ addExposed: (f: any) => f }) },
+            unsafe_vm: { sandbox: { setTimeout: () => 0, clearTimeout: () => { } } },
+        };
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        delete (current as any).application;
+    });
+
+    const until = (p: any) => new Date(p.sleep_until).toISOString();
+    const opts = { timezone: "UTC", sun: { lat: 40.7128, long: -74.006 } };
+
+    it("waits until a time, read in the passed timezone", () => {
+        expect(until(wait("11:00", opts))).toBe("2025-11-18T11:00:00.000Z");
+        expect(until(wait("noon", { timezone: "America/Denver" }))).toBe("2025-11-18T19:00:00.000Z");
+    });
+
+    it("reads any spelling the time format accepts, not just ones with ':' or 'sun'", () => {
+        expect(() => wait("Sunset", opts)).not.toThrow();
+        expect(() => wait("DUSK", opts)).not.toThrow();
+        expect(until(wait("midnight", opts))).toBe("2025-11-19T00:00:00.000Z");
+    });
+
+    it("waits a duration", () => {
+        expect(until(wait("90s"))).toBe("2025-11-18T10:01:30.000Z");
+    });
+
+    it("sleep_until takes a Date or a moment", () => {
+        expect(until(sleep_until(new Date("2025-11-18T11:00:00Z")))).toBe("2025-11-18T11:00:00.000Z");
+        expect(until(sleep_until(moment("2025-11-18T12:00:00Z")))).toBe("2025-11-18T12:00:00.000Z");
+    });
+
+    it("throws on a string that is neither", () => {
+        expect(() => wait("bogus")).toThrow(/neither a time .* nor a duration/);
+    });
+
+    it("throws on a time with no future occurrence", () => {
+        expect(() => wait("2025/11/17 7:00 AM", opts)).toThrow(/no future occurrence/);
+    });
+});
 
 describe("wait(expr, { for })", () => {
     beforeEach(() => {

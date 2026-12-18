@@ -1,7 +1,153 @@
-import { BASE, discovered, lastState } from "../../../../../test/helpers/entity_api";
-import { TDFan } from "./fan";
+import { BASE, ENTITY_ENCODINGS, EncodedCommand, discovered, flush, lastState, recordHandlers, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { FanOptions, TDFan } from "./fan";
 
-describe("TDFan", () => {
+const SERVICES = ["turn_on", "turn_off", "set_percentage", "set_preset_mode", "set_oscillating", "set_direction"] as const;
+const ALL: FanOptions = { percentage: true, preset_modes: ["auto", "eco"], oscillation: true, direction: true };
+
+interface CommandCase {
+    title: string;
+    options?: FanOptions;
+    cmd: EncodedCommand;
+    /** The handler calls the command must become, in order */
+    invokes: [string, any[]][];
+    /** Fields after the command without handlers (optimistic updates) */
+    optimistic: Partial<TDFan>;
+    error?: RegExp;
+}
+
+const CASES: CommandCase[] = [
+    {
+        title: "turn on", cmd: { mqtt: [["command", "ON"]], ws: ["turn_on"] },
+        invokes: [["turn_on", []]], optimistic: { state: true },
+    },
+    {
+        title: "turn off", cmd: { mqtt: [["command", "OFF"]], ws: ["turn_off"] },
+        invokes: [["turn_off", []]], optimistic: { state: false },
+    },
+    {
+        // HA's MQTT fan sends ON, then the speed, then the preset
+        title: "turn on with speed and preset",
+        cmd: { mqtt: [["command", "ON"], ["percentage_command", "50"], ["preset_mode_command", "eco"]], ws: ["turn_on", { percentage: 50, preset_mode: "eco" }] },
+        invokes: [["turn_on", []], ["set_percentage", [50]], ["set_preset_mode", ["eco"]]],
+        optimistic: { state: true, percentage: 50, preset_mode: "eco" },
+    },
+    {
+        title: "set percentage", cmd: { mqtt: [["percentage_command", "40"]], ws: ["set_percentage", { percentage: 40 }] },
+        invokes: [["set_percentage", [40]]], optimistic: { state: true, percentage: 40 },
+    },
+    {
+        title: "set percentage 0 turns off", cmd: { mqtt: [["percentage_command", "0"]], ws: ["set_percentage", { percentage: 0 }] },
+        invokes: [["set_percentage", [0]]], optimistic: { state: false, percentage: 0 },
+    },
+    {
+        // `percentage` counts speed steps when a speed range is set; HA scales 50 % to step 3 of 1..6
+        title: "set percentage within a speed range",
+        options: { percentage: true, speed_range_min: 1, speed_range_max: 6 },
+        cmd: { mqtt: [["percentage_command", "3"]], ws: ["set_percentage", { percentage: 50 }] },
+        invokes: [["set_percentage", [3]]], optimistic: { state: true, percentage: 3 },
+    },
+    {
+        title: "set preset mode", cmd: { mqtt: [["preset_mode_command", "eco"]], ws: ["set_preset_mode", { preset_mode: "eco" }] },
+        invokes: [["set_preset_mode", ["eco"]]], optimistic: { preset_mode: "eco" },
+    },
+    {
+        title: "refuses a preset mode not in preset_modes",
+        cmd: { mqtt: [["preset_mode_command", "turbo"]], ws: ["set_preset_mode", { preset_mode: "turbo" }] },
+        invokes: [], optimistic: { preset_mode: undefined }, error: /'turbo' is not one of the fan's preset modes/,
+    },
+    {
+        title: "oscillate", cmd: { mqtt: [["oscillation_command", "oscillate_on"]], ws: ["set_oscillating", { oscillating: true }] },
+        invokes: [["set_oscillating", [true]]], optimistic: { oscillating: true },
+    },
+    {
+        title: "set direction", cmd: { mqtt: [["direction_command", "reverse"]], ws: ["set_direction", { direction: "reverse" }] },
+        invokes: [["set_direction", ["reverse"]]], optimistic: { direction: "reverse" },
+    },
+];
+
+describe.each(Object.entries(ENTITY_ENCODINGS))("TDFan commands over %s", (_name, connect) => {
+    it.each(CASES)("$title", async ({ options, cmd, invokes, optimistic, error }) => {
+        const handled = new TDFan("uuid:ent1", options ?? ALL);
+        const calls = recordHandlers(handled, SERVICES);
+        const errors = await (await connect(handled))(cmd);
+        expect(calls).toEqual(invokes);
+        expect(errors).toEqual(error ? [expect.stringMatching(error)] : []);
+
+        const optimisticFan = new TDFan("uuid:ent1", options ?? ALL);
+        await (await connect(optimisticFan))(cmd);
+        expect(optimisticFan).toMatchObject(optimistic);
+    });
+});
+
+describe("TDFan service validation", () => {
+    it.each([
+        ["set_percentage", [40], /percentage/],
+        ["set_preset_mode", ["eco"], /preset modes/],
+        ["set_oscillating", [true], /oscillation/],
+        ["set_direction", ["forward"], /direction/],
+    ] as const)("refuses %s when its option is off", async (service, args, msg) => {
+        const fan = new TDFan("uuid:ent1");
+        fan[`on_${service}`] = vi.fn();
+        await expect(fan.invoke(service, args as any)).rejects.toThrow(msg);
+        expect(fan[`on_${service}`]).not.toHaveBeenCalled();
+    });
+
+    it("refuses percentages outside the speed range and bad directions", async () => {
+        const fan = new TDFan("uuid:ent1", { ...ALL, speed_range_min: 1, speed_range_max: 6 });
+        await expect(fan.invoke("set_percentage", [7])).rejects.toThrow(/0\.\.6/);
+        await expect(fan.invoke("set_percentage", [2.5])).rejects.toThrow(/0\.\.6/);
+        await expect(fan.invoke("set_direction", ["sideways" as any])).rejects.toThrow(/sideways/);
+        await fan.invoke("set_percentage", [0]);
+        expect(fan.state).toBe(false);
+    });
+});
+
+describe("TDFan websocket encoding", () => {
+    it("sends only on/off for a basic fan", async () => {
+        const { subs } = await wsRegistered(new TDFan("ent1"));
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {},
+            is_on: null,
+            supported_features: ["turn_on", "turn_off"],
+        });
+    });
+
+    it("derives supported_features and properties from options", async () => {
+        const fan = new TDFan("ent1", ALL);
+        fan.state = true;
+        fan.percentage = 40;
+        fan.preset_mode = "eco";
+        fan.oscillating = false;
+        fan.direction = "forward";
+        const { subs } = await wsRegistered(fan);
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {},
+            is_on: true,
+            supported_features: ["turn_on", "turn_off", "set_speed", "preset_mode", "oscillate", "direction"],
+            percentage: 40, speed_count: 100,
+            preset_mode: "eco", preset_modes: ["auto", "eco"],
+            oscillating: false,
+            current_direction: "forward",
+        });
+    });
+
+    it("reports unset fields as null", async () => {
+        const { subs } = await wsRegistered(new TDFan("ent1", ALL));
+        expect(subs[0].msg.ha_properties).toMatchObject({ percentage: null, preset_mode: null, oscillating: null, current_direction: null });
+    });
+
+    it("scales speed steps to HA's percentage", async () => {
+        const fan = new TDFan("ent1", { percentage: true, speed_range_min: 1, speed_range_max: 6 });
+        fan.percentage = 3;
+        const { requests, subs } = await wsRegistered(fan);
+        expect(subs[0].msg.ha_properties).toMatchObject({ percentage: 50, speed_count: 6 });
+        fan.percentage = 0;
+        await flush();
+        expect(requests.pop().ha_properties).toMatchObject({ percentage: 0 });
+    });
+});
+
+describe("TDFan MQTT encoding", () => {
     it("discovers a basic on/off fan", async () => {
         const { dd, subscriptions } = await discovered(new TDFan("uuid:ent1"));
         expect(dd).toMatchObject({
@@ -70,13 +216,11 @@ describe("TDFan", () => {
             });
         });
 
-        it("accepts only known modes", async () => {
+        it("publishes the mode and routes commands to the handler", async () => {
             const e = new TDFan("uuid:ent1", { preset_modes: ["auto", "eco"] });
             const { send, published } = await discovered(e);
             send("preset_mode_command", "eco");
             expect(lastState(published)).toMatchObject({ preset_mode: "eco" });
-            send("preset_mode_command", "nope");
-            expect(e.preset_mode).toBe("eco");
             e.on_set_preset_mode = vi.fn();
             send("preset_mode_command", "auto");
             expect(e.on_set_preset_mode).toHaveBeenCalledWith("auto");
@@ -119,13 +263,11 @@ describe("TDFan", () => {
             });
         });
 
-        it("handles forward/reverse only", async () => {
+        it("publishes the direction and routes commands to the handler", async () => {
             const e = new TDFan("uuid:ent1", { direction: true });
             const { send, published } = await discovered(e);
             send("direction_command", "reverse");
             expect(lastState(published)).toMatchObject({ direction: "reverse" });
-            send("direction_command", "sideways");
-            expect(e.direction).toBe("reverse");
             e.on_set_direction = vi.fn();
             send("direction_command", "forward");
             expect(e.on_set_direction).toHaveBeenCalledWith("forward");

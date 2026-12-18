@@ -30,12 +30,19 @@ function setup() {
     });
     const fake = fakeSocket();
     new AdminChannel(registry, fake.socket);
+    fake.sent.length = 0; // the greeting (see 'greets the client')
     return { fake, emitters, unsubs };
 }
 
 const tick = () => new Promise(r => setImmediate(r));
 
 describe('AdminChannel', () => {
+    it('greets the client before anything else, so it can tell TypeDaemon from a proxy that merely accepted the socket', () => {
+        const fake = fakeSocket();
+        new AdminChannel(new TopicRegistry(), fake.socket);
+        expect(fake.sent).toEqual([{ type: 'hello' }]);
+    });
+
     it('answers subscribe with a snapshot', async () => {
         const { fake } = setup();
         fake.receive({ type: 'subscribe', id: 1, topic: 'echo', params: { name: 'a' } });
@@ -94,6 +101,7 @@ describe('AdminChannel actions', () => {
         actions.register('storage.value', async ({ key }: any) => ({ got: key }));
         const fake = fakeSocket();
         new AdminChannel(new TopicRegistry(), fake.socket, actions);
+        fake.sent.length = 0; // the greeting
         return { fake, calls };
     }
 

@@ -3,7 +3,7 @@ import * as path from "path";
 import * as ts from "typescript";
 
 import { useTempDir } from "../../test/helpers/fs";
-import { saveGeneratedTsconfig, saveGeneratedTypes } from "./generate_tsconfig";
+import { generatePluginRegistry, saveGeneratedTsconfig, saveGeneratedTypes } from "./generate_tsconfig";
 
 describe("generated tsconfig", () => {
     const tmp = useTempDir();
@@ -54,5 +54,25 @@ describe("generated tsconfig", () => {
 
         const { resolvedModule } = ts.resolveModuleName("ha-typegen", tmp.path("applications/app.ts"), options, ts.sys);
         expect(relative(resolvedModule.resolvedFileName)).toBe(".typedaemon/node_modules/ha-typegen/index.d.ts");
+    });
+});
+
+const hv = (plugins: any) => ({ currentConfig: { plugins } }) as any;
+
+describe("generatePluginRegistry", () => {
+    it("maps plugin ids that have a type to it", () => {
+        const out = generatePluginRegistry(hv({
+            garage: { type: "mqtt" },
+            "my-counter": { type: "counter", source: "./c.ts" },
+            local: { source: "./l.ts" },
+        }));
+        expect(out).toContain(`declare module "@td"`);
+        expect(out).toContain(`"garage": "mqtt";`);
+        expect(out).toContain(`"my-counter": "counter";`);
+        expect(out).not.toContain("local");
+    });
+
+    it("is empty without plugins", () => {
+        expect(generatePluginRegistry(hv(undefined))).toContain("interface PluginIdRegistry {\n    }");
     });
 });
