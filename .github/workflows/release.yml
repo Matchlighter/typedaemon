@@ -11,12 +11,12 @@ on:
   push:
     branches:
       - master
-    #   - 'releases/**'
-    # tags:
-    #   - v*
+      # Patches to an older line: branched from its last tag, they release `<major>.<minor>.*` versions only
+      - "release/**"
 
-# Release -> build and push beta/stable
-# Push to master -> build and push 'edge'
+# Push to master -> build and push 'edge', and release package.json's version (beta or stable) once it's untagged
+# Push to release/<major>.<minor> -> release package.json's version (a patch to that line) once it's untagged
+# A version takes the shared tags/channels (beta, latest/stable, <major>.<minor>, the add-ons, docs) it's newest in
 
 permissions:
   contents: read
@@ -41,29 +41,11 @@ jobs:
         with:
           ignore-scripts: true
 
-      # A master push releases package.json's version until its tag exists. A release that fails (eg missing notes) is
-      # retried by the next push or a manual run, with no second version bump.
-      - id: check
-        name: Release if the version is untagged
-        run: |
-          version="$(node -p 'require("./package.json").version')"
-          status=0
-          git ls-remote --exit-code --tags origin "refs/tags/$version" >/dev/null || status=$?
-          case "$status" in
-            0) changed=false ;;
-            2) changed=true ;;
-            *) echo "git ls-remote failed ($status)"; exit 1 ;;
-          esac
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-
+      # A master or release-branch push releases package.json's version until its tag exists. A release that fails
+      # (eg missing notes) is retried by the next push or a manual run, with no second version bump. Reads origin's tags.
       - name: Generate short tags
         id: tags
-        env:
-          PACKAGE_VERSION: ${{ steps.check.outputs.version }}
-          PACKAGE_VERSION_CHANGED: ${{ steps.check.outputs.changed }}
-        run: |
-          yarn -s generate-tags --package-version="$PACKAGE_VERSION" --package-version-changed="$PACKAGE_VERSION_CHANGED"
+        run: yarn -s generate-tags
 
     outputs:
       image: ${{ steps.tags.outputs.image }}
@@ -71,6 +53,8 @@ jobs:
       channel: ${{ steps.tags.outputs.channel }}
       tags: ${{ steps.tags.outputs.tags }}
       tags_json: ${{ steps.tags.outputs.tags_json }}
+      latest: ${{ steps.tags.outputs.latest }}
+      addon_channels: ${{ steps.tags.outputs.addon_channels }}
 
   # Majors and minors must have docs/releases/<version>.md, and it must not predate later changes. Fail here, before any
   # image is pushed.
@@ -209,8 +193,9 @@ jobs:
           docker buildx imagetools create $(jq -cr 'map("-t " + .) | join(" ")' <<< "$TAGS_JSON") \
             $(printf "$IMAGE@sha256:%s " *)
 
+  # Betas too: their tag is what stops the next push releasing them again
   create-release:
-    if: github.repository == 'matchlighter/typedaemon' && github.event_name != 'release' && needs.determine-version.outputs.channel == 'release'
+    if: github.repository == 'matchlighter/typedaemon' && github.event_name != 'release' && needs.determine-version.outputs.channel != 'dev'
     needs:
       - determine-version
       - release-docker
@@ -251,14 +236,19 @@ jobs:
           tag_name: ${{ needs.determine-version.outputs.version }}
           target_commitish: ${{ github.ref }}
           prerelease: ${{ needs.determine-version.outputs.channel != 'release' }}
+          # An old line's patch mustn't take "latest" from a newer release
+          make_latest: ${{ needs.determine-version.outputs.latest }}
 
     outputs:
       body: ${{ steps.message.outputs.body }}
       release_id: ${{ steps.release.outputs.id }}
 
   # A release created with GITHUB_TOKEN triggers no workflows, so docs.yml's `release` trigger never sees it: call it.
+  # Only for the newest release: the site documents it, not a beta or an old line's patch.
   publish-docs:
+    if: needs.determine-version.outputs.latest == 'true'
     needs:
+      - determine-version
       - create-release
     permissions:
       contents: read
@@ -270,9 +260,9 @@ jobs:
 
   # Renders hassio/ into the GitHub-only `hassio` branch: the HA add-on store (https://github.com/Matchlighter/typedaemon#hassio).
   # Only CI writes that branch, so it must stay out of any GitLab mirroring. Edge is re-rendered on every master push;
-  # stable/beta only on a release.
+  # stable/beta on a release or beta, for the channels it's newest in.
   publish-ha-addon-store:
-    if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' && (github.ref == 'refs/heads/master' || needs.determine-version.outputs.channel == 'release') }}
+    if: ${{ !failure() && !cancelled() && github.repository == 'matchlighter/typedaemon' && (github.ref == 'refs/heads/master' || needs.determine-version.outputs.addon_channels != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -297,7 +287,7 @@ jobs:
 
       - name: Render and push store
         env:
-          CHANNEL: ${{ needs.determine-version.outputs.channel }}
+          ADDON_CHANNELS: ${{ needs.determine-version.outputs.addon_channels }}
           VERSION: ${{ needs.determine-version.outputs.version }}
           NOTES: ${{ github.event.release.body || needs.create-release.outputs.body }}
         run: |
@@ -305,9 +295,9 @@ jobs:
           args=(--out "$store")
           label=edge
           if [ "$GITHUB_REF" = refs/heads/master ]; then args+=(--edge); fi
-          if [ "$CHANNEL" = release ]; then
+          if [ -n "$ADDON_CHANNELS" ]; then
             printf '%s' "$NOTES" > "$RUNNER_TEMP/notes.md"
-            args+=(--release "$VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+            args+=(--release "$VERSION" --channels "$ADDON_CHANNELS" --notes-file "$RUNNER_TEMP/notes.md")
             label="$VERSION"
           fi
 

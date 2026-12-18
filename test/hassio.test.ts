@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as yaml from "js-yaml";
 import * as path from "path";
 
-import { channelsForVersion, Content, loadStore, renderStore, StoreSpec } from "../script/hassio";
+import { Content, loadStore, renderStore, StoreSpec } from "../script/hassio";
 
 const spec: StoreSpec = {
   repository: { name: "TD", url: "https://example.com/td#hassio" },
@@ -15,23 +15,6 @@ const spec: StoreSpec = {
 };
 const addonFiles = { "DOCS.md": "docs", "translations/en.yaml": "tr" };
 const config = (files: Record<string, Content>, dir: string) => yaml.load(String(files[`${dir}/config.yaml`])) as any;
-
-describe("channelsForVersion", () => {
-  it("publishes a stable version to stable and beta", () => {
-    expect(channelsForVersion("1.2.3")).toEqual(["stable", "beta"]);
-  });
-  it("publishes a beta version to beta only", () => {
-    expect(channelsForVersion("1.2.3b4")).toEqual(["beta"]);
-  });
-  it("accepts versions without a patch, like generate_tags.ts", () => {
-    expect(channelsForVersion("1.2")).toEqual(["stable", "beta"]);
-    expect(channelsForVersion("1.2b1")).toEqual(["beta"]);
-  });
-  it("rejects anything else", () => {
-    expect(() => channelsForVersion("edge")).toThrow();
-    expect(() => channelsForVersion("1.2.3-dev")).toThrow();
-  });
-});
 
 describe("renderStore", () => {
   it("always writes repository.json", () => {
@@ -52,7 +35,7 @@ describe("renderStore", () => {
   });
 
   it("renders a stable release into stable and beta, with channel overrides and changelog", () => {
-    const { files, dirs } = renderStore(spec, addonFiles, { release: { version: "1.2.3", notes: "- thing" } });
+    const { files, dirs } = renderStore(spec, addonFiles, { release: { version: "1.2.3", channels: ["stable", "beta"], notes: "- thing" } });
     expect(dirs).toEqual(["td", "td-beta"]);
     expect(config(files, "td")).toMatchObject({ version: "1.2.3", description: "base desc", slug: "td" });
     expect(config(files, "td-beta")).toMatchObject({ version: "1.2.3", description: "beta desc" });
@@ -61,13 +44,18 @@ describe("renderStore", () => {
     expect(files["td-edge/config.yaml"]).toBeUndefined();
   });
 
-  it("renders a beta release into beta only", () => {
-    const { dirs } = renderStore(spec, addonFiles, { release: { version: "1.2.3b1" } });
-    expect(dirs).toEqual(["td-beta"]);
+  it("renders only the channels given (an old line's patch: stable, not beta)", () => {
+    const { dirs } = renderStore(spec, addonFiles, { release: { version: "1.2.4", channels: ["stable"] } });
+    expect(dirs).toEqual(["td"]);
+  });
+
+  it("refuses a beta in stable, and a dev version", () => {
+    expect(() => renderStore(spec, addonFiles, { release: { version: "1.2.3b1", channels: ["stable"] } })).toThrow();
+    expect(() => renderStore(spec, addonFiles, { release: { version: "edge", channels: ["beta"] } })).toThrow();
   });
 
   it("writes a version-only changelog when there are no notes", () => {
-    const { files } = renderStore(spec, addonFiles, { release: { version: "1.2.3b1" } });
+    const { files } = renderStore(spec, addonFiles, { release: { version: "1.2.3b1", channels: ["beta"] } });
     expect(files["td-beta/CHANGELOG.md"]).toBe("## 1.2.3b1\n");
   });
 });
@@ -83,7 +71,7 @@ describe("hassio/ store definition", () => {
   });
 
   it("renders every channel", () => {
-    const { dirs, files } = renderStore(store.spec, store.addonFiles, { edge: true, release: { version: "1.0.0" } });
+    const { dirs, files } = renderStore(store.spec, store.addonFiles, { edge: true, release: { version: "1.0.0", channels: ["stable", "beta"] } });
     expect(dirs.sort()).toEqual(["typedaemon", "typedaemon-beta", "typedaemon-edge"]);
     for (const dir of dirs) {
       expect(config(files, dir)).toMatchObject({ slug: dir, ingress_port: 8099 });

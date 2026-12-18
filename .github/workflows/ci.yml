@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - master
+      - "release/**"
 
 # Read-only token for every job. Nothing below needs more.
 permissions:

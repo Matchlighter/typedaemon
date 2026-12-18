@@ -3,12 +3,13 @@
  * Renders the Home Assistant add-on store (hassio/store.yaml + hassio/addon/) into a directory: in CI, a worktree of
  * the GitHub-only `hassio` branch.
  *
- *   ts-node --transpile-only script/hassio.ts --out <dir> [--edge] [--release <x.y.z[bN]> [--notes-file <file>]]
+ *   ts-node --transpile-only script/hassio.ts --out <dir> [--edge]
+ *     [--release <x.y.z[bN]> --channels <stable,beta> [--notes-file <file>]]
  *
- * `--edge` re-renders the edge add-on (fixed version `edge`). `--release` re-renders the channels that version ships
- * to (stable version -> stable + beta, beta version -> beta), with a CHANGELOG.md from `--notes-file`.
+ * `--edge` re-renders the edge add-on (fixed version `edge`). `--release` re-renders `--channels` (the ones that
+ * version is newest in: script/version.ts `releaseTargets`) with that version and a CHANGELOG.md from `--notes-file`.
  * Channels not named are left as they are in `<dir>`; the channels that are named get their directories replaced.
- * `renderStore` and `channelsForVersion` are pure and exported for tests.
+ * `renderStore` is pure and exported for tests.
  */
 import * as fs from "fs";
 import * as yaml from "js-yaml";
@@ -30,7 +31,7 @@ export interface StoreSpec {
 
 export interface Publish {
   edge?: boolean;
-  release?: { version: string; notes?: string };
+  release?: { version: string; channels: Exclude<Channel, "edge">[]; notes?: string };
 }
 
 /** File content: text, or raw bytes for binary add-on files such as icon.png. */
@@ -44,13 +45,6 @@ export interface RenderedStore {
 }
 
 const GENERATED_MARKER = "FILES ARE GENERATED DO NOT EDIT";
-
-/** The add-on channels a version publishes to, by the image's release-version grammar (script/version.ts). */
-export function channelsForVersion(version: string): Channel[] {
-  const { channel } = parseVersion(version);
-  if (channel === "dev") throw new Error(`Not a release version: ${version}`);
-  return channel === "beta" ? ["beta"] : ["stable", "beta"];
-}
 
 export function renderStore(spec: StoreSpec, addonFiles: Record<string, Content>, publish: Publish): RenderedStore {
   const files: Record<string, Content> = { "repository.json": JSON.stringify(spec.repository, null, 2) + "\n" };
@@ -70,9 +64,15 @@ export function renderStore(spec: StoreSpec, addonFiles: Record<string, Content>
 
   if (publish.edge) render("edge", "edge");
   if (publish.release) {
-    const { version, notes } = publish.release;
+    const { version, channels, notes } = publish.release;
+    const { channel } = parseVersion(version);
+    if (channel === "dev") throw new Error(`Not a release version: ${version}`);
+    if (channel === "beta" && channels.includes("stable")) throw new Error(`Beta ${version} can't go to stable`);
     const changelog = notes?.trim() ? `## ${version}\n\n${notes.trim()}\n` : `## ${version}\n`;
-    for (const channel of channelsForVersion(version)) render(channel, version, changelog);
+    for (const ch of channels) {
+      if (ch !== "stable" && ch !== "beta") throw new Error(`Not a release channel: ${ch}`);
+      render(ch, version, changelog);
+    }
   }
   return { files, dirs };
 }
@@ -107,15 +107,23 @@ function main(argv: string[]) {
       out: { type: "string" },
       edge: { type: "boolean" },
       release: { type: "string" },
+      channels: { type: "string" },
       "notes-file": { type: "string" },
     },
   });
-  const { out, edge, release: version, "notes-file": notesFile } = values;
+  const { out, edge, release: version, channels, "notes-file": notesFile } = values;
   if (!out) throw new Error("--out is required");
-  if (notesFile && !version) throw new Error("--notes-file requires --release");
+  if ((notesFile || channels) && !version) throw new Error("--notes-file and --channels require --release");
+  if (version && !channels) throw new Error("--release requires --channels");
 
   const publish: Publish = { edge };
-  if (version) publish.release = { version, notes: notesFile ? fs.readFileSync(notesFile, "utf8") : undefined };
+  if (version) {
+    publish.release = {
+      version,
+      channels: channels!.split(",").filter(Boolean) as Exclude<Channel, "edge">[],
+      notes: notesFile ? fs.readFileSync(notesFile, "utf8") : undefined,
+    };
+  }
 
   const { spec, addonFiles } = loadStore(path.resolve(__dirname, "../hassio"));
   writeStore(out, renderStore(spec, addonFiles, publish));

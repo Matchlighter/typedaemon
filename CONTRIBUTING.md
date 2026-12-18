@@ -57,7 +57,16 @@ To release, run `yarn release-notes collect <version>`. It drafts `docs/releases
 
 That file is the release's notes: CI publishes it verbatim as the GitHub release body and on the docs site. Majors and minors must have one, and CI fails if a change landed after it was committed (`yarn release-notes collect <version> --force` re-drafts it). A patch without one gets the generated notes on GitHub and no page on the docs site.
 
-A master push releases `package.json`'s version when that version has no tag yet. If the release fails (missing or stale notes), fix it and push again; the version doesn't need bumping a second time.
+A master push releases `package.json`'s version when that version has no tag yet. If the release fails (missing or stale notes), fix it and push again; the version doesn't need bumping a second time. A version like `0.9.0b1` is a beta: it ships to the beta image tag and add-on, while every master push also ships edge.
+
+### Patching an older line
+
+To ship `0.8.x` while master is on 0.9, use a `release/0.8` branch, created once from the line's last tag (`git switch -c release/0.8 0.8.1`). A push there releases `package.json`'s version the same way, but only `0.8.*` versions; bump the version on that branch. Get changes onto both lines either way:
+
+- **Merge forward**: MR the change into `release/0.8`, then merge `release/0.8` into master (through an MR whose `## Release notes` is `- (internal) Merge release/0.8`, so it stays out of 0.9's notes). The change's notes stay with 0.8.x, and any `docs/releases/0.8.x.md` reaches master with it. Resolve the `package.json` conflict to master's version. If you merge forward after committing master's next notes file, CI calls it stale, so merge first or re-run `collect --force`.
+- **Cherry-pick back**: land the change on master, then `git cherry-pick -x` it into an MR to `release/0.8`, with its release notes copied into that MR's description. Cherry-pick any `docs/releases/0.8.x.md` to master so the docs site keeps it. Suits changes that don't apply cleanly to 0.8, or that 0.8 doesn't otherwise need.
+
+A release only takes the shared targets it's newest in (`releaseTargets` in `script/version.ts`): `beta` (newest beta or release), `latest`/`stable`, the stable add-on, GitHub's latest release and the docs (newest release), and the `<major>.<minor>` image tag (newest of its line). So `0.8.2` after `0.9.0b1` goes to stable but leaves beta alone, and after `0.9.0` it only gets `0.8`.
 
 ## License
 
