@@ -45,9 +45,36 @@ export default class House extends Application {
 
 Reactions and subscriptions an app creates are disposed when the app stops.
 
-### Typed entity IDs
+### Generated types
 
-The plugin generates TypeScript types from your live entity list (`HassEntityIds`, `HassLightIds`, `HassSensorIds` and so on, see [`HassEntityIdRegistry`](/api/interfaces/_td.HassEntityIdRegistry)). Your editor then suggests real entity IDs, and their friendly names show up in hover docs. Unknown IDs are still accepted. Tune generation with `entity_types` in the plugin config, for example to include only entities with certain labels, or set it to `false` to turn it off. See [`EntityTypesConfig`](/api/interfaces/_td.EntityTypesConfig).
+Each Home Assistant plugin generates types for your entity IDs, areas, floors, labels and services (with the [`ha-typegen`](https://www.npmjs.com/package/ha-typegen) package) into `.typedaemon/gen.ha_entities.<plugin id>.d.ts`. Generation is on by default and reruns as HA's registries and services change. Your editor then suggests real entity IDs, areas and services, and friendly names show up in hover docs. The types are exported from `@td`: `HassEntityIds`, `HassEntityIdsOf<"light">`, per-domain aliases (`HassLightIds`, `HassSensorIds`, ...), `HassAreaRef`, `HassFloorRef`, `HassLabelRef` (and their `...Like` variants), `HassServiceName` and so on.
+
+Configure it per plugin with `entity_types`, or set `entity_types: false` to turn it off. See [`EntityTypesConfig`](/api/interfaces/_td.EntityTypesConfig).
+
+```ts
+home_assistant: {
+    entity_types: {
+        labels: ["typedaemon"],                    // Only entities labelled (directly, not via their device) with one of these. Default: all
+        services: true,                            // Generate service types. Default true
+        service_domains: ["light", "notify"],      // Only these domains' services. Default: all
+        min_interval: "30s",                       // Minimum time between regenerations. Default "30s"
+        rate_limit: { count: 10, window: "15m" },  // More churn than this pauses generation and raises an issue
+        notify: true,                              // HA persistent notification while paused. Default true
+    },
+},
+```
+
+The types are loose: they suggest known values, but unknown IDs, refs and services still compile (an entity added since the last generation, for example). Loose mode is switched on by the generated file (`interface HassTypegenConfig { loose: true }`). If you augment `ha-typegen`'s registries yourself without it (say with `entity_types: false`), unknown IDs become type errors; add that interface to your `declare module "ha-typegen"` to keep them loose.
+
+### Areas, floors and labels
+
+A ref (`HassAreaRefLike`, ...) names a registry entry by ID, name or alias (labels have no aliases). A bare ref matches ID, then name, then alias; prefix it with `id:` or `name:` to force one. Matching is exact and case-sensitive. `entity_types.labels` and `ha.searchEntities` take refs:
+
+```ts
+ha.searchEntities({ area: "Lounge", labels: ["climate", ["night", "away"]] });
+```
+
+`ha.searchEntities` takes a `HassEntitySearch`: a pattern string (`"light.*[area=Kitchen][night]"`), a predicate, or an object whose fields each take a value, an array (any of), a regex or a predicate. Each `labels` entry must match one of the entity's labels; an inner array matches any of its refs. A ref that matches no entry is matched by name. Service targets' `area_id`, `floor_id` and `label_id` are typed from the registries too.
 
 ## Reacting to changes
 
@@ -109,6 +136,8 @@ await ha.callService("light.turn_on", { brightness_pct: 40, transition: 2 }, { e
 await ha.callService("climate.set_temperature", { temperature: 20 }, { area_id: "bedroom" });
 await ha.callService("notify.mobile_app_phone", { message: "Washer is done" });
 ```
+
+With service types generated, the service name suggests known services, and data and target are typed from each service's fields (target only where the service takes one). Other names (unknown services, or a plain `string` such as a computed name) take untyped data and target. The result is untyped (`Promise<unknown>`). If two HA plugins generate different fields for the same service, TypeScript reports a conflicting declaration (TS2717); exclude it from one with `entity_types.service_domains` or `services: false`.
 
 `ha.toggleSwitch(state)` toggles a switch, light or fan from its state object. `ha.findRelatedEntities(entity)` returns the other entities on the same device.
 

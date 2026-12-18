@@ -12,6 +12,8 @@ import {
     createConnection as _createConnection,
     callService,
     getConfig,
+    subscribeServices,
+    type HassServices,
     createLongLivedTokenAuth
 } from 'home-assistant-js-websocket';
 import * as ws from "ws";
@@ -35,7 +37,7 @@ import { internal_sleep } from '../../util';
 import { Plugin, get_plugin, handle_client_error, type PluginConnectionState } from '../base';
 import { MqttPlugin } from '../mqtt/plugin';
 import { HomeAssistantApi, homeAssistantApi } from './api';
-import { EntityTypesConfig, HassEntityServiceTarget, syncEntityTypes } from './entity_ids';
+import { syncEntityTypes, type EntityTypesConfig, type HassServiceName, type ServiceCallArgs, type StringLike } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
 import { partialHaConnection, resolveHaConnection } from './connection';
@@ -155,8 +157,9 @@ export interface HomeAssistantPluginConfig {
     entities?: EntitiesOption;
 
     /**
-     * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...).
-     * Enabled (for all entities) by default; set to `false` to disable.
+     * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...), its areas, floors and
+     * labels (`HassAreaRef`, ...) and its services (typing `callService`), via ha-typegen. Enabled (for all entities and
+     * services) by default; set to `false` to disable.
      */
     entity_types?: EntityTypesConfig | false;
 }
@@ -193,9 +196,19 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         return this._ha_api.sendMessage({ type, ...parameters });
     }
 
-    async callService(serviceStr: string, data: any, target?: HassEntityServiceTarget) {
+    /**
+     * Call a Home Assistant service (`"domain.service"`). With generated service types (see `entity_types`), the name
+     * suggests known services, and data and target are typed from each service's fields. Other service names (unknown,
+     * or a plain `string`) take untyped data and target.
+     */
+    async callService<S extends StringLike<HassServiceName>>(...[serviceStr, data, target]: ServiceCallArgs<S>): Promise<unknown> {
         const [domain, service] = serviceStr.split('.')
         return await callService(this._ha_api, domain, service, data, target);
+    }
+
+    /** Subscribe to HA's services (re-notified as services are registered/removed). Returns an unsubscriber. */
+    subscribeServices(onChange: (services: HassServices) => void) {
+        return subscribeServices(this._ha_api, onChange);
     }
 
     /** Fires when an app's tracked entities change (not for state changes - see `observeAppEntities`) */

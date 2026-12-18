@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.spec.json",
+  // Type tests of ungenerated (unaugmented) registries; the other type tests augment ha-typegen globally
+  "include": [
+    "./src/**/*.ungenerated.types.test.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

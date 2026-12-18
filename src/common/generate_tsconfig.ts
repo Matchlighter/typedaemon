@@ -158,6 +158,8 @@ export async function saveGeneratedTsconfig(hv: Hypervisor) {
             "resolveJsonModule": true,
             "paths": paths,
         },
+        // Dot-directories are skipped by default; pull in the generated types (gen.*.d.ts), and keep including the project
+        "include": ["../**/*", "./gen.*.d.ts"],
         "exclude": [
             "./source_environments",
             "./app_environments",

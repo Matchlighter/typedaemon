@@ -11,8 +11,9 @@ import { _entitySubApi } from "./api_entities";
 import { TDDevice } from "./entity_api";
 import { EventDataFilter, matchEventData } from "./event_filter";
 import { domain_entities } from "./entity_api/domains";
-import type { HassEntityIdLike, HassEntityRecord } from "./entity_ids";
+import type { HassEntityIdLike, HassEntityRecord, HassServiceName, ServiceCallArgs, StringLike } from "./entity_ids";
 import { EntityClassOptions } from "./entity_api/domains/base";
+import { toStoreSearch, type HassEntitySearch } from "./entity_search";
 import { HomeAssistantPlugin } from "./plugin";
 
 /** An entity state with its attributes */
@@ -94,8 +95,8 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
      * Call a Home Assistant action (service): `ha.callService("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })`.
      * Resolves once HA has handled the call.
      */
-    function callService(...params: Parameters<HomeAssistantPlugin['callService']>) {
-        return _plugin().callService(...params);
+    function callService<S extends StringLike<HassServiceName>>(...params: ServiceCallArgs<S>) {
+        return _plugin().callService<S>(...params);
     }
 
     /** Turn a `switch`, `light`, `fan` (or other `homeassistant.*` domain) entity off if it is on, else on */
@@ -115,7 +116,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             service = 'turn_off';
         }
 
-        return await callService(`${domain}.${service}`, { entity_id: ent.entity_id })
+        return await _plugin().callService(`${domain}.${service}`, { entity_id: ent.entity_id })
     }
 
     // async function findRelatedDevices(entity: HassEntity) {
@@ -341,10 +342,12 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
          * Current state of every entity, by entity id. MobX-observable: reading it in a derivation (`@computed`, `when()`,
          * `wait()`, ...) re-runs it when the state changes
          */
-        get states(): HassEntityRecord<HomeAssistantPlugin["state"][string]> { return _plugin().state },
+        // states/entities: keyed by entity ID. Asserted, as the store's `Record<string, V>` lacks the generated IDs as
+        // required keys, so isn't assignable to HassEntityRecord (TS can't know they're present)
+        get states() { return _plugin().state as HassEntityRecord<HomeAssistantPlugin["state"][string]> },
 
         /** Entity registry entries, by entity id. Observable */
-        get entities(): HassEntityRecord<HomeAssistantPlugin["entities"][string]> { return _plugin().entities },
+        get entities() { return _plugin().entities as HassEntityRecord<HomeAssistantPlugin["entities"][string]> },
         /** Device registry entries, by device id. Observable */
         get devices() { return _plugin().devices },
         /** Floor registry entries, by floor id. Observable */
@@ -355,9 +358,10 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         get labels() { return _plugin().labels },
 
         /** Find entity registry entries by criteria (area, device, label, domain, ...) */
-        searchEntities: ((...args) => {
-            return _plugin()._synced_store.searchEntities(...args);
-        }) as HomeAssistantPlugin['_synced_store']['searchEntities'],
+        searchEntities: (criteria: HassEntitySearch) => {
+            const plugin = _plugin();
+            return plugin._synced_store.searchEntities(toStoreSearch(plugin, criteria));
+        },
 
         /** Start a websocket subscription with Home Assistant (a passthrough of `subscribeMessage` from `home-assistant-js-websocket`). Ends when the app stops */
         subscribe_message,
