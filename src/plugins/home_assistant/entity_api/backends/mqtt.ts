@@ -3,6 +3,8 @@ import { action } from "mobx";
 import { handle_client_error } from "../../../base";
 import { plgmobx } from "../../../mobx";
 import type { LogLevel } from "../../../../hypervisor/logging";
+import { logPluginClientMessage } from "../../../../hypervisor/logging";
+import type { HomeAssistantPlugin } from "../../plugin";
 import { HA_DISCOVERY_PREFIX } from "../../../mqtt/constants";
 import type { MqttPlugin } from "../../../mqtt/plugin";
 import type { TDAbstractEntity, RawStatePayload } from "../general";
@@ -30,10 +32,12 @@ export class MqttEntityBackend implements EntityBackend {
 
     constructor(readonly transport: MqttEntityTransport) { }
 
-    static forApplication(mqttPlugin: MqttPlugin, api: () => MqttPlugin["api"] | null, application: Parameters<MqttPlugin["getInstanceTopic"]>[0], log: MqttEntityTransport["log"]) {
+    /** The backend for `application`'s entities, over the MQTT plugin of the HA plugin `plugin` (which must have one) */
+    static forApplication(plugin: HomeAssistantPlugin, application: Parameters<MqttPlugin["getInstanceTopic"]>[0]) {
+        const mqttPlugin = plugin.mqttPlugin();
         return new MqttEntityBackend({
-            api,
-            log,
+            api: () => plugin.mqttApi(),
+            log: (level, ...args) => logPluginClientMessage(plugin, level, ...args),
             connection: () => mqttPlugin.instanceConnection(application),
             get system_topic() { return mqttPlugin.td_system_topic },
             get application_topic() { return mqttPlugin.getInstanceTopic(application) },

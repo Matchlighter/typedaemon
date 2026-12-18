@@ -2,6 +2,9 @@ import { randomBytes, randomUUID } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
+/** Keys read or created by this process, by file: each is read from disk once (the websocket backend asks on every entity update) */
+const keys = new Map<string, string>();
+
 /**
  * A random secret identifying this TypeDaemon instance (the working directory) across sessions, one per `name`, kept in
  * `<operations_directory>/instance_keys/<name>`. Created on first use: concurrent first uses (also across processes)
@@ -10,6 +13,12 @@ import * as path from "path";
 export function instanceKey(operations_directory: string, name: string): string {
     const dir = path.join(operations_directory, "instance_keys");
     const file = path.join(dir, encodeURIComponent(name));
+    let key = keys.get(file);
+    if (key === undefined) keys.set(file, key = readOrCreate(dir, file));
+    return key;
+}
+
+function readOrCreate(dir: string, file: string): string {
     const read = () => fs.readFileSync(file, "utf8").trim();
 
     try {

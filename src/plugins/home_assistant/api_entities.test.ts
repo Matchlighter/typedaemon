@@ -27,6 +27,8 @@ import { EntityStore } from './entity_api/store';
 function setup() {
     const ctx = fakeStore();
     vi.spyOn(EntityStore, "forApplication").mockReturnValue({
+        plugin: ctx.store.plugin,
+        application: ctx.store.application,
         async registerEntity(entity: any) {
             entity._bound_store = ctx.store;
             await entity._register_in_ha();

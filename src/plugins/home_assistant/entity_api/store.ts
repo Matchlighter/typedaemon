@@ -5,7 +5,7 @@ import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
 import { retrying } from "../../../util";
-import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, leftoversOf, recordEntityBackend } from "./auto_cleaning";
+import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, leftoversOf, recordEntityBackend, removeLeftover } from "./auto_cleaning";
 import { entityCuid } from "./inspect";
 import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
@@ -67,7 +67,7 @@ export class EntityStore {
         switch (kind) {
             case "mqtt": {
                 if (!this.plugin.mqttPlugin()) throw new Error(`MQTT entities need an MQTT plugin ('${this.plugin.config.mqtt_plugin || "mqtt"}' not found)`);
-                const mqtt = MqttEntityBackend.forApplication(this.plugin.mqttPlugin(), () => this.plugin.mqttApi(), this.application, (level, ...args) => logPluginClientMessage(this.plugin, level, ...args));
+                const mqtt = MqttEntityBackend.forApplication(this.plugin, this.application);
                 mqtt.connection; // Force MQTT cleanup to run after store cleanup
                 return mqtt;
             }
@@ -155,20 +155,19 @@ export class EntityStore {
         if (!leftovers.length) return;
         const unlinked = new AbortController();
         entity['_disposers'].append(() => unlinked.abort());
-        for (const { kind, entry, cleaner } of leftovers) {
+        for (const leftover of leftovers) {
+            const { kind } = leftover;
             if (kind == current) {
                 forgetLeftover(this, cuid, kind);
                 continue;
             }
-            void retrying(() => cleaner.destroy_entity(entry.cleaner_opts, this), {
+            void retrying(() => removeLeftover(this, cuid, leftover), {
                 attempts: SWITCH_ATTEMPTS.remove,
                 signal: unlinked.signal,
                 onError: (ex, retryIn) => {
                     const then = retryIn !== undefined ? `retrying in ${retryIn / 1000} s` : "retrying when the app next starts";
                     logPluginClientMessage(this.plugin, "warn", `Couldn't remove entity '${entity.uuid}' from the ${kind} backend after switching backends (${then}):`, ex);
                 },
-            }).then(removed => {
-                if (removed) forgetLeftover(this, cuid, kind);
             });
         }
     }
