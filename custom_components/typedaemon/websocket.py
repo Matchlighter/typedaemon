@@ -1,16 +1,16 @@
 """Websocket API for TypeDaemon."""
 
-import asyncio
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 import json
 import logging
-from collections.abc import Callable
 from typing import Any
-import uuid
 
 from aiohttp.web import Request
-import voluptuous as vol
 
-from homeassistant.components import webhook, websocket_api
+from homeassistant.components import tag, webhook, websocket_api
 from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.const import CONF_DESCRIPTION, CONF_ID, CONF_NAME, CONF_TYPE
 from homeassistant.core import (
@@ -21,30 +21,59 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.service import async_set_service_schema
 
-from .camera import async_remove_camera, async_upsert_camera
+from .backend_switch import MQTT_DOMAIN, NoTargetPlatform, async_release_entity
+from .calls import CallForwarder, pending_call
+from .compat import vol
 from .const import (
     CONF_ALLOWED_METHODS,
-    CONF_ATTRIBUTES,
+    CONF_AVAILABLE,
     CONF_CALL_ID,
+    CONF_DEFAULT_ENTITY_ID,
     CONF_DEVICE,
+    CONF_DOMAIN,
     CONF_ERROR,
     CONF_FIELDS,
+    CONF_HA_PROPERTIES,
     CONF_LOCAL_ONLY,
     CONF_RESPONSE,
     CONF_SERVICE,
-    CONF_STILL_IMAGE_URL,
-    CONF_STREAM_SOURCE,
+    CONF_SERVICES,
     CONF_UNIQUE_ID,
     CONF_WEBHOOK_ID,
-    DATA_CAMERAS,
+    DATA_ENTITIES,
+    DATA_ENTITY_LOCKS,
+    DATA_ENTRY,
     DATA_PENDING_CALLS,
     DATA_SERVICES,
     DATA_WEBHOOKS,
     DOMAIN,
 )
+from .device_trigger import (
+    DEVICE_TRIGGER_DOMAIN,
+    async_fire_trigger,
+    async_remove_trigger,
+    async_update_trigger,
+    async_upsert_trigger,
+    get_trigger,
+)
+from .entity import (
+    IDENTIFIER,
+    InvalidProperties,
+    InvalidServices,
+    Registration,
+    UnsupportedDomain,
+    async_remove_entity,
+    async_update_entity,
+    async_upsert_entity,
+    device_info_from_td,
+    get_entity,
+    managed_by,
+    valid_property_name,
+)
+from .event import EVENT_DOMAIN, async_fire_event
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,10 +83,13 @@ def register_websocket_handlers(hass: HomeAssistant) -> None:
     """Register the websocket handlers."""
     websocket_api.async_register_command(hass, websocket_register_action)
     websocket_api.async_register_command(hass, websocket_action_response)
-    websocket_api.async_register_command(hass, websocket_register_camera)
-    websocket_api.async_register_command(hass, websocket_update_camera)
-    websocket_api.async_register_command(hass, websocket_remove_camera)
     websocket_api.async_register_command(hass, websocket_register_webhook)
+    websocket_api.async_register_command(hass, websocket_register_entity)
+    websocket_api.async_register_command(hass, websocket_update_entity)
+    websocket_api.async_register_command(hass, websocket_remove_entity)
+    websocket_api.async_register_command(hass, websocket_release_entity)
+    websocket_api.async_register_command(hass, websocket_fire_entity)
+    websocket_api.async_register_command(hass, websocket_scan_tag)
 
 
 @callback
@@ -125,8 +157,6 @@ def websocket_register_action(
     services = _require_loaded(hass, connection, msg, DATA_SERVICES)
     if services is None:
         return
-    pending_calls: dict[str, asyncio.Future] = hass.data[DOMAIN][DATA_PENDING_CALLS]
-
     if hass.services.has_service(DOMAIN, service):
         connection.send_error(
             msg[CONF_ID],
@@ -135,32 +165,16 @@ def websocket_register_action(
         )
         return
 
-    # Calls dispatched through this registration that are awaiting a response
-    own_calls: set[str] = set()
+    forwarder = CallForwarder(hass, connection, msg[CONF_ID])
 
     async def handle_call(call: ServiceCall) -> ServiceResponse:
-        call_id = uuid.uuid4().hex
-        future = hass.loop.create_future()
-        pending_calls[call_id] = future
-        own_calls.add(call_id)
-
-        try:
-            connection.send_message(
-                websocket_api.event_message(
-                    msg[CONF_ID],
-                    {
-                        CONF_CALL_ID: call_id,
-                        "data": dict(call.data),
-                        "context": call.context.as_dict(),
-                        "return_response": call.return_response,
-                    },
-                )
-            )
-            response = await future
-        finally:
-            pending_calls.pop(call_id, None)
-            own_calls.discard(call_id)
-
+        response = await forwarder.async_call(
+            {
+                "data": dict(call.data),
+                "context": call.context.as_dict(),
+                "return_response": call.return_response,
+            }
+        )
         if not call.return_response:
             return None
         return response or {}
@@ -168,16 +182,7 @@ def websocket_register_action(
     @callback
     def remove_action() -> None:
         hass.services.async_remove(DOMAIN, service)
-
-        for call_id in list(own_calls):
-            future = pending_calls.get(call_id)
-            if future and not future.done():
-                future.set_exception(
-                    HomeAssistantError(
-                        f"TypeDaemon unregistered {DOMAIN}.{service} before responding"
-                    )
-                )
-
+        forwarder.fail_pending(f"TypeDaemon unregistered {DOMAIN}.{service} before responding")
         _LOGGER.info("Action removed: %s.%s", DOMAIN, service)
 
     hass.services.async_register(
@@ -213,9 +218,11 @@ def websocket_register_action(
 def websocket_action_response(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Complete a pending action call."""
-    future = hass.data[DOMAIN][DATA_PENDING_CALLS].get(msg[CONF_CALL_ID])
-    if future is None or future.done():
+    """Complete a pending call sent on this connection (an action's or an entity's)."""
+    if _require_loaded(hass, connection, msg, DATA_PENDING_CALLS) is None:
+        return
+    future = pending_call(hass, connection, msg[CONF_CALL_ID])
+    if future is None:
         connection.send_error(
             msg[CONF_ID], "not_found", f"No pending call {msg[CONF_CALL_ID]}"
         )
@@ -229,102 +236,9 @@ def websocket_action_response(
     connection.send_result(msg[CONF_ID])
 
 
-# Camera config fields; omitted fields are left unchanged by `typedaemon/camera/update`
-CAMERA_FIELDS = {
-    vol.Optional(CONF_NAME): vol.Any(cv.string, None),
-    vol.Optional(CONF_STREAM_SOURCE): vol.Any(cv.string, None),
-    vol.Optional(CONF_STILL_IMAGE_URL): vol.Any(cv.url, None),
-    vol.Optional(CONF_ATTRIBUTES): vol.Any(dict, None),
-    vol.Optional(CONF_DEVICE): vol.Any(dict, None),
-}
-
-
-def _camera_config(msg: dict[str, Any]) -> dict[str, Any]:
+def _message_config(msg: dict[str, Any]) -> dict[str, Any]:
+    """The message without its websocket envelope (`id`, `type`)."""
     return {k: v for k, v in msg.items() if k not in (CONF_ID, CONF_TYPE)}
-
-
-def _cameras(hass: HomeAssistant) -> dict | None:
-    return _domain_data(hass, DATA_CAMERAS)
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        vol.Required(CONF_TYPE): "typedaemon/camera/register",
-        vol.Required(CONF_UNIQUE_ID): cv.string,
-        **CAMERA_FIELDS,
-    }
-)
-@callback
-def websocket_register_camera(
-    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Create or take over a stream camera. It's available until this subscription ends (or the connection closes).
-
-    Re-registering an existing unique_id (e.g. after a reconnect) updates it and moves ownership to the new registration.
-    """
-    if _require_loaded(hass, connection, msg, DATA_CAMERAS) is None:
-        return
-
-    unique_id = msg[CONF_UNIQUE_ID]
-    owner = object()
-    async_upsert_camera(hass, _camera_config(msg), owner)
-
-    @callback
-    def unregister() -> None:
-        # Leave the entity (TypeDaemon may come back); just mark it unavailable if still ours
-        cameras = _cameras(hass) or {}
-        camera = cameras.get(unique_id)
-        if camera is not None and camera.owner is owner:
-            camera.set_owner(None)
-
-    connection.subscriptions[msg[CONF_ID]] = unregister
-    connection.send_result(msg[CONF_ID])
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        vol.Required(CONF_TYPE): "typedaemon/camera/update",
-        vol.Required(CONF_UNIQUE_ID): cv.string,
-        **CAMERA_FIELDS,
-    }
-)
-@callback
-def websocket_update_camera(
-    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Update a registered stream camera."""
-    camera = (_cameras(hass) or {}).get(msg[CONF_UNIQUE_ID])
-    if camera is None:
-        connection.send_error(
-            msg[CONF_ID], "not_found", f"No camera {msg[CONF_UNIQUE_ID]}"
-        )
-        return
-
-    config = _camera_config(msg)
-    # Device is only applied when the entity is added
-    config.pop(CONF_DEVICE, None)
-    camera.async_update_config(config)
-    connection.send_result(msg[CONF_ID])
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        vol.Required(CONF_TYPE): "typedaemon/camera/remove",
-        vol.Required(CONF_UNIQUE_ID): cv.string,
-    }
-)
-@websocket_api.async_response
-async def websocket_remove_camera(
-    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Remove a stream camera and its entity registry entry. Succeeds if it doesn't exist."""
-    if _require_loaded(hass, connection, msg, DATA_CAMERAS) is None:
-        return
-    await async_remove_camera(hass, msg[CONF_UNIQUE_ID])
-    connection.send_result(msg[CONF_ID])
 
 
 WEBHOOK_METHODS = ("GET", "HEAD", "POST", "PUT")
@@ -399,3 +313,270 @@ def websocket_register_webhook(
 
     _LOGGER.info("Webhook registered: %s", webhook_id)
     _bind_to_subscription(connection, msg, webhooks, webhook_id, remove_webhook)
+
+
+def _property_name(value: Any) -> str:
+    if not isinstance(value, str) or not valid_property_name(value):
+        raise vol.Invalid(f"'{value}' is not a property TypeDaemon may set")
+    return value
+
+
+# HA entity properties (`name`, `is_on`, ...) applied as the entity's `_attr_<property>`. Values are converted to the
+# types HA wants (enums, ...) by the domain's entity class (`TypeDaemonEntity.coerce_properties`).
+HA_PROPERTIES = vol.Schema({_property_name: object})
+
+ENTITY_IDENT = {
+    vol.Required(CONF_UNIQUE_ID): cv.string,
+    vol.Required(CONF_DOMAIN): cv.string,
+}
+
+
+@dataclass(frozen=True)
+class _Kind:
+    """What the `typedaemon/entity/*` commands register under a `domain`: an entity, or a device trigger."""
+
+    # The registration owning it (None while TypeDaemon is disconnected or if it doesn't exist): (hass, domain, unique_id)
+    owner: Callable[[HomeAssistant, str, str], Registration | None]
+    # Create or take over: (hass, domain, config, owner). Raises InvalidProperties, InvalidServices, UnsupportedDomain
+    upsert: Callable[[HomeAssistant, str, dict[str, Any], Registration], Awaitable[Any]]
+    # (hass, domain, unique_id, changes: ha_properties?/available?) -> whether it exists. Raises InvalidProperties
+    update: Callable[[HomeAssistant, str, str, dict[str, Any]], bool]
+    # (hass, domain, unique_id); succeeds if it doesn't exist
+    remove: Callable[[HomeAssistant, str, str], Awaitable[None]]
+
+
+def _entity_owner(hass: HomeAssistant, domain: str, unique_id: str) -> Registration | None:
+    entity = get_entity(hass, domain, unique_id)
+    return entity.owner if entity is not None else None
+
+
+def _trigger_owner(hass: HomeAssistant, domain: str, unique_id: str) -> Registration | None:
+    trigger = get_trigger(hass, unique_id)
+    return trigger.owner if trigger is not None else None
+
+
+async def _async_upsert_trigger(hass: HomeAssistant, domain: str, config: dict[str, Any], owner: Registration) -> None:
+    async_upsert_trigger(hass, config, owner)
+
+
+def _update_trigger(hass: HomeAssistant, domain: str, unique_id: str, changes: dict[str, Any]) -> bool:
+    # No availability: a trigger isn't an entity
+    if CONF_HA_PROPERTIES not in changes:
+        return get_trigger(hass, unique_id) is not None
+    return async_update_trigger(hass, unique_id, changes[CONF_HA_PROPERTIES])
+
+
+async def _async_remove_trigger(hass: HomeAssistant, domain: str, unique_id: str) -> None:
+    async_remove_trigger(hass, unique_id)
+
+
+_ENTITY = _Kind(_entity_owner, async_upsert_entity, async_update_entity, async_remove_entity)
+# A device trigger isn't an entity: HA lists it among the triggers of the app's device. Kept when its registration
+# ends, so automations using it stay editable, until TypeDaemon removes it (autoclean)
+_KINDS = {
+    DEVICE_TRIGGER_DOMAIN: _Kind(_trigger_owner, _async_upsert_trigger, _update_trigger, _async_remove_trigger),
+}
+
+
+def _kind(domain: str) -> _Kind:
+    return _KINDS.get(domain, _ENTITY)
+
+
+def _require_manager(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> bool:
+    """Whether `connection` may manage the entity or trigger `msg` names (see `managed_by`); replies `unauthorized` if
+    not. Also replies `not_loaded` (False) if the integration isn't loaded."""
+    if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
+        return False
+    domain, unique_id = msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID]
+    if managed_by(_kind(domain).owner(hass, domain, unique_id), connection):
+        return True
+    connection.send_error(
+        msg[CONF_ID],
+        websocket_api.ERR_UNAUTHORIZED,
+        f"{domain} {unique_id} is registered by another TypeDaemon connection",
+    )
+    return False
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/register",
+        **ENTITY_IDENT,
+        vol.Required(CONF_HA_PROPERTIES): HA_PROPERTIES,
+        vol.Optional(CONF_DEVICE): vol.Any(dict, None),
+        vol.Optional(CONF_DEFAULT_ENTITY_ID): cv.entity_id,
+        vol.Optional(CONF_AVAILABLE, default=True): cv.boolean,
+        # Custom entity: HA entity services (method names without `async_`) TypeDaemon handles (see entity.py)
+        vol.Optional(CONF_SERVICES): [vol.Match(IDENTIFIER)],
+    }
+)
+@websocket_api.async_response
+async def websocket_register_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create or take over a bridge entity (or a device trigger, domain `device_automation`). The entity is available
+    while this subscription is open.
+
+    HA's service calls on the entity are sent as `{call_id, service, data}` events, answered with
+    `typedaemon/action/response`. Re-registering an existing entity (eg after a reconnect) replaces its properties
+    and moves ownership to the new registration, also from another connection.
+
+    The domain's platform is set up first if needed; `unsupported_domain` when it can't be.
+    """
+    if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
+        return
+
+    owner = Registration(connection, CallForwarder(hass, connection, msg[CONF_ID]))
+    # Before awaiting: the connection may close meanwhile
+    connection.subscriptions[msg[CONF_ID]] = owner.end
+    try:
+        await _kind(msg[CONF_DOMAIN]).upsert(hass, msg[CONF_DOMAIN], _message_config(msg), owner)
+    except (UnsupportedDomain, InvalidProperties, InvalidServices) as err:
+        connection.subscriptions.pop(msg[CONF_ID], None)
+        owner.end()
+        code = "unsupported_domain" if isinstance(err, UnsupportedDomain) else websocket_api.ERR_INVALID_FORMAT
+        connection.send_error(msg[CONF_ID], code, str(err))
+        return
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/update",
+        **ENTITY_IDENT,
+        vol.Optional(CONF_HA_PROPERTIES): HA_PROPERTIES,
+        vol.Optional(CONF_AVAILABLE): cv.boolean,
+    }
+)
+@callback
+def websocket_update_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Replace a bridge entity's property snapshot and/or set TypeDaemon's availability flag."""
+    if not _require_manager(hass, connection, msg):
+        return
+    domain, unique_id = msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID]
+    try:
+        found = _kind(domain).update(hass, domain, unique_id, _message_config(msg))
+    except InvalidProperties as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
+        return
+    if not found:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_NOT_FOUND, f"No {domain} {unique_id}")
+        return
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/remove",
+        **ENTITY_IDENT,
+    }
+)
+@websocket_api.async_response
+async def websocket_remove_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Remove a bridge entity and its entity registry entry (or a device trigger). Succeeds if it doesn't exist."""
+    if not _require_manager(hass, connection, msg):
+        return
+    await _kind(msg[CONF_DOMAIN]).remove(hass, msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID])
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/release",
+        **ENTITY_IDENT,
+        vol.Required("to"): vol.In([MQTT_DOMAIN]),
+    }
+)
+@websocket_api.async_response
+async def websocket_release_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Hand a bridge entity's registry entry (entity_id, customizations) over to the platform TypeDaemon creates it with
+    next (`to`: the app switched it to the MQTT backend). Succeeds if there's nothing to hand over; `not_found` if the
+    platform isn't set up. See backend_switch.py."""
+    if not _require_manager(hass, connection, msg):
+        return
+    domain, unique_id = msg[CONF_DOMAIN], msg[CONF_UNIQUE_ID]
+    try:
+        async with hass.data[DOMAIN][DATA_ENTITY_LOCKS].hold((domain, unique_id)):
+            await async_release_entity(hass, domain, unique_id, msg["to"])
+    except NoTargetPlatform as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_NOT_FOUND, str(err))
+        return
+    connection.send_result(msg[CONF_ID])
+
+
+# What `typedaemon/entity/fire` does per domain: (hass, unique_id, msg) -> whether it exists
+_FIRE: dict[str, Callable[[HomeAssistant, str, dict[str, Any]], bool]] = {
+    # Run the automations attached to the device trigger
+    DEVICE_TRIGGER_DOMAIN: lambda hass, unique_id, msg: async_fire_trigger(hass, unique_id),
+    # Record the event `event_type`/`event_attributes` on the event entity
+    EVENT_DOMAIN: lambda hass, unique_id, msg: "event_type" in msg
+    and async_fire_event(hass, unique_id, msg["event_type"], msg.get("event_attributes")),
+}
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/entity/fire",
+        **ENTITY_IDENT,
+        # For event entities
+        vol.Optional("event_type"): cv.string,
+        vol.Optional("event_attributes"): dict,
+    }
+)
+@callback
+def websocket_fire_entity(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Fire a device trigger (domain `device_automation`: run the automations attached to it) or an event entity
+    (domain `event`: record the event given as `event_type`/`event_attributes`)."""
+    if not _require_manager(hass, connection, msg):
+        return
+    unique_id = msg[CONF_UNIQUE_ID]
+    fire = _FIRE.get(msg[CONF_DOMAIN])
+    try:
+        fired = fire is not None and fire(hass, unique_id, msg)
+    except HomeAssistantError as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
+        return
+    if not fired:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_NOT_FOUND, f"No trigger or event {unique_id}")
+        return
+    connection.send_result(msg[CONF_ID])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required(CONF_TYPE): "typedaemon/tag/scan",
+        vol.Required("tag_id"): cv.string,
+        vol.Optional(CONF_DEVICE): dict,
+    }
+)
+@websocket_api.async_response
+async def websocket_scan_tag(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Report a tag scan to HA's tag component (it fires `tag_scanned` and keeps the tag's last scan), by the app's device."""
+    if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
+        return
+    device_id = None
+    if device_info := device_info_from_td(msg.get(CONF_DEVICE)):
+        entry = hass.data[DOMAIN][DATA_ENTRY]
+        device_id = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info).id
+    try:
+        await tag.async_scan_tag(hass, msg["tag_id"], device_id, connection.context(msg))
+    except HomeAssistantError as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
+        return
+    connection.send_result(msg[CONF_ID])

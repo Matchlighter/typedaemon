@@ -1,7 +1,7 @@
-import { BASE, discovered, lastState } from "../../../../../test/helpers/entity_api";
-import { TDVacuum } from "./vacuum";
+import { BASE, ENTITY_ENCODINGS, EncodedCommand, discovered, flush, lastState, recordHandlers, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { TDVacuum, VacuumOptions } from "./vacuum";
 
-describe("TDVacuum", () => {
+describe("TDVacuum MQTT encoding", () => {
     it("discovers command + state topics, no value_template", async () => {
         const { dd, subscriptions } = await discovered(new TDVacuum("uuid:ent1"));
         expect(dd).toMatchObject({ command_topic: `${BASE}/cmd`, state_topic: `${BASE}/stat` });
@@ -84,5 +84,102 @@ describe("TDVacuum", () => {
             send("send_command", '{"x":1}');
             expect(e.on_send_command).not.toHaveBeenCalled();
         });
+    });
+});
+
+const SERVICES = ["start", "pause", "stop", "return_to_base", "clean_spot", "locate", "set_fan_speed", "send_command"] as const;
+const ALL: VacuumOptions = { fan_speed_list: ["min", "max"], send_command: true };
+
+interface CommandCase {
+    title: string;
+    options?: VacuumOptions;
+    cmd: EncodedCommand;
+    invokes: [string, any[]][];
+    optimistic: Partial<TDVacuum>;
+    error?: RegExp;
+}
+
+const CASES: CommandCase[] = [
+    ...(["start", "pause", "stop", "return_to_base", "clean_spot", "locate"] as const).map((service): CommandCase => ({
+        title: service, cmd: { mqtt: [["command", service]], ws: [service] }, invokes: [[service, []]], optimistic: {},
+    })),
+    {
+        title: "set fan speed", cmd: { mqtt: [["set_fan_speed", "max"]], ws: ["set_fan_speed", { fan_speed: "max" }] },
+        invokes: [["set_fan_speed", ["max"]]], optimistic: { fan_speed: "max" },
+    },
+    {
+        title: "refuses an unknown fan speed", cmd: { mqtt: [["set_fan_speed", "nope"]], ws: ["set_fan_speed", { fan_speed: "nope" }] },
+        invokes: [], optimistic: { fan_speed: undefined }, error: /'nope' is not one of the fan speeds/,
+    },
+    {
+        title: "send a command", cmd: { mqtt: [["send_command", "dock"]], ws: ["send_command", { command: "dock" }] },
+        invokes: [["send_command", ["dock"]]], optimistic: {},
+    },
+    {
+        title: "send a command with params",
+        cmd: { mqtt: [["send_command", '{"command":"go_to","x":1}']], ws: ["send_command", { command: "go_to", params: { x: 1 } }] },
+        invokes: [["send_command", ["go_to", { x: 1 }]]], optimistic: {},
+    },
+];
+
+describe.each(Object.entries(ENTITY_ENCODINGS))("TDVacuum commands over %s", (_name, connect) => {
+    it.each(CASES)("$title", async ({ options, cmd, invokes, optimistic, error }) => {
+        const handled = new TDVacuum("uuid:ent1", options ?? ALL);
+        const calls = recordHandlers(handled, SERVICES);
+        const errors = await (await connect(handled))(cmd);
+        expect(calls).toEqual(invokes);
+        expect(errors).toEqual(error ? [expect.stringMatching(error)] : []);
+
+        const optimisticEntity = new TDVacuum("uuid:ent1", options ?? ALL);
+        await (await connect(optimisticEntity))(cmd);
+        expect(optimisticEntity).toMatchObject(optimistic);
+    });
+});
+
+describe("TDVacuum service validation", () => {
+    it("refuses send_command when not enabled (no topic over MQTT)", async () => {
+        const e = new TDVacuum("uuid:ent1");
+        e.on_send_command = vi.fn();
+        await expect(e.invoke("send_command", ["dock"])).rejects.toThrow(/send_command is not enabled/);
+        expect(e.on_send_command).not.toHaveBeenCalled();
+    });
+});
+
+describe("TDVacuum websocket encoding", () => {
+    it("sends a minimal vacuum with HA's default features", async () => {
+        const { subs } = await wsRegistered(new TDVacuum("ent1"));
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {}, activity: null, fan_speed_list: [],
+            supported_features: ["start", "stop", "return_home", "clean_spot"],
+        });
+    });
+
+    it("sends options and state", async () => {
+        const e = new TDVacuum("ent1", { ...ALL, supported_features: ["start", "pause", "fan_speed", "send_command", "locate"] });
+        e.state = "cleaning";
+        e.fan_speed = "min";
+        const { subs, requests } = await wsRegistered(e);
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {}, activity: "cleaning", fan_speed: "min", fan_speed_list: ["min", "max"],
+            supported_features: ["start", "pause", "fan_speed", "send_command", "locate"],
+        });
+        e.state = "returning";
+        e.fan_speed = "max";
+        await flush();
+        expect(requests.pop().ha_properties).toMatchObject({ activity: "returning", fan_speed: "max" });
+    });
+
+    it("doesn't advertise what the options don't support", async () => {
+        const e = new TDVacuum("ent1", { supported_features: ["start", "fan_speed", "send_command", "status"] });
+        const { subs } = await wsRegistered(e);
+        expect(subs[0].msg.ha_properties.supported_features).toEqual(["start"]);
+        expect(subs[0].msg.ha_properties).not.toHaveProperty("fan_speed");
+    });
+
+    it("sends only object params of send_command, like MQTT", async () => {
+        const e = new TDVacuum("ent1", ALL);
+        const calls = recordHandlers(e, SERVICES);
+        await e["ws_handle_service"]("send_command", { command: "go", params: [1, 2] });
+        expect(calls).toEqual([["send_command", ["go"]]]);
     });
 });

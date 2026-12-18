@@ -4,10 +4,10 @@ Apps can create their own entities in Home Assistant: sensors that report someth
 
 There are two families:
 
-- **MQTT entities** (`ha.entity.*`) are published through [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery). They need the `mqtt` plugin and the MQTT integration in HA. The state lives in TypeDaemon.
-- **Helpers** (`ha.input.*`, `ha.button`) are HA's own `input_*` helpers, created through the websocket API. They don't need MQTT. The state lives in HA, and TypeDaemon keeps it in sync with your property.
+- **Entities** (`ha.entity.*`) are created by TypeDaemon, and the state lives in TypeDaemon. They reach HA through one of two [backends](#entity-backends): MQTT discovery (the default) or the TypeDaemon integration.
+- **Helpers** (`ha.input.*`, `ha.button`) are HA's own `input_*` helpers, created through the websocket API. They don't need MQTT or the integration. The state lives in HA, and TypeDaemon keeps it in sync with your property.
 
-The [`ha`](/api/variables/_td.ha) reference lists every entity class and its options. MQTT entity options follow the field names of HA's MQTT discovery docs.
+The [`ha`](/api/variables/_td.ha) reference lists every entity class and its options. Options follow the field names of HA's MQTT discovery docs.
 
 ## Decorators
 
@@ -46,7 +46,7 @@ export default class Garage extends Application {
         ha.callService("cover.close_cover", {}, { entity_id: "cover.garage_door" });
     }
 
-    // Helpers are created in HA directly and don't need MQTT
+    // Helpers are created in HA directly and need neither MQTT nor the integration
     @ha.input.boolean({ name: "Garage notifications" })
     accessor notifications: "on" | "off" = "on";
 
@@ -62,7 +62,7 @@ How the kinds of member behave:
 - **Methods** on `button` (MQTT), `scene` and `ha.button` (an `input_button` helper) run when the entity is pressed.
 - **Helper accessors** (`ha.input.boolean`, `number`, `text`, `select`, `datetime`) read and write the helper's state in HA.
 
-`id` defaults to the member name. For MQTT entities it is combined with the app's `uuid` to form the entity's unique ID, so ids only need to be unique within an app. `name` sets the friendly name and, unless you give an `object_id`, the entity ID that HA picks. With `object_id: "lamp"` on a switch, TypeDaemon asks HA for `switch.lamp` (sent as `default_entity_id`, plus `object_id` for older HA). This only applies when HA first creates the entity; HA may add a suffix on a clash.
+`id` defaults to the member name. For entities it is combined with the app's `uuid` to form the entity's unique ID, so ids only need to be unique within an app. `name` sets the friendly name and, unless you give an `object_id`, the entity ID that HA picks. With `object_id: "lamp"` on a switch, TypeDaemon asks HA for `switch.lamp` (sent as `default_entity_id`, plus `object_id` for older HA). This only applies when HA first creates the entity; HA may add a suffix on a clash.
 
 Helpers are different: the id becomes the entity ID directly (`input_boolean.notifications` above), so it has to be unique across HA. If a helper with that id already exists, TypeDaemon links to it and updates its settings; otherwise it creates one. Set `existing: true` to only link to an existing helper and never create one.
 
@@ -82,9 +82,8 @@ export default class Sprinklers extends Application {
 
         for (const zone of ZONES) {
             const sw = new ha.entity.switch(`zone_${zone}`, { name: `Sprinkler ${zone}`, device });
-            sw.handle_command = (payload) => {
-                sw.setState(payload == "ON");
-            };
+            sw.on_turn_on = () => { sw.state = true; };
+            sw.on_turn_off = () => { sw.state = false; };
             await ha.registerEntity(sw, { auto_clean: true, persist_state: true });
         }
 
@@ -97,7 +96,78 @@ export default class Sprinklers extends Application {
 }
 ```
 
-Commands from HA go to the entity's handlers. Richer domains (fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, light, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch. `light` uses HA's JSON schema: `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds), `effect`, `transition`, `flash` and `white`, and unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Not modelled yet: `color_temp_kelvin`.
+Commands from HA go to the entity's handlers. Most domains (switch, fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. A command with neither a handler nor an optimistic update (a button press, a lock's `lock`) fails with an error, so HA doesn't report it as done. A lock only offers `open` if `on_open` is set when it registers. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, light, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch.
+
+`light`'s `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds, or Kelvin with the `color_temp_kelvin` option), `effect`, `transition`, `flash` and `white` on both backends. Unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Over MQTT the light uses HA's JSON schema; over the integration, TypeDaemon sets HA's light properties directly.
+
+A lock with a `code_format` passes the code the user entered to `on_lock`, `on_unlock` and `on_open`, on both backends. A scene's `on_pressed(transition?)` gets the activation's transition (in seconds) over the integration only, since HA's MQTT scene doesn't send it. An event's `fire(type, attributes?)` puts `attributes` on the event entity's state.
+
+## Entity backends
+
+The Home Assistant plugin's `entities` option picks how `ha.entity.*` entities reach HA:
+
+```ts
+plugins: {
+    home_assistant: { type: "home_assistant", entities: "integration" },
+    mqtt: { type: "mqtt" }, // only needed if an app uses an MQTT entity
+},
+```
+
+| | `mqtt` (default) | `integration` |
+| --- | --- | --- |
+| Transport | [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) | HA's websocket, through the [companion integration](./home-assistant#companion-integration) |
+| Needs | `mqtt` plugin, HA's MQTT integration | The companion integration, installed and added in HA |
+| While TypeDaemon is disconnected | Availability is published over MQTT | Entities are unavailable |
+| MQTT-only options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`, ...) | Used | Ignored, with a warning in the log |
+
+The `optimistic` option is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `expire_after` (sensor) and `off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
+
+Your code is the same with either backend: the same classes, options, `on_<service>` handlers and optimistic updates. Handlers get the same arguments, and both backends check HA's calls the same way. A call the entity can't take (a preset mode that isn't in `preset_modes`, a brightness out of range, a feature that isn't enabled) fails with an error: over the integration HA shows it to the caller, over MQTT the app log records it.
+
+These checks are stricter than in earlier releases. Commands that TypeDaemon used to ignore over MQTT, such as a light color without a matching option, now fail and are logged. If one of your automations sends such a command, give the entity the option or expect the error.
+
+### Classes with one transport
+
+Some classes only have one transport, and use it regardless of the `entities` option:
+
+- `stream_camera` always uses the integration.
+- `camera` (snapshot) always uses MQTT.
+
+Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"` and no snapshot camera, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
+
+### Upgrading
+
+With `entities: "integration"`, TypeDaemon and the companion integration must be the same release. Upgrade both together and restart HA after updating the integration. The old `typedaemon/camera/*` websocket commands are gone, so a new TypeDaemon with an old integration (or the reverse) can't register stream cameras.
+
+### Switching backends
+
+Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). What isn't carried over:
+
+- Customizations made on the HA *device* rather than the entity. The two backends use different devices, so rename or area settings on the device are lost.
+- Entities you registered by hand without auto-clean (`ha.registerEntity(entity)` with no `auto_clean`) aren't tracked, so TypeDaemon doesn't know to move them. Decorator entities, and entities registered with `auto_clean: true`, are.
+
+### Custom entities
+
+`ha.entity.custom` exposes an HA domain TypeDaemon has no class for. Over MQTT you give it the raw discovery config (`discovery_data`) and read raw commands from `handle_command`. Over the integration you give it the HA domain, the entity's properties and the services it handles:
+
+```ts
+const mower = new ha.entity.custom("mower", {
+    domain: "lawn_mower",
+    name: "Mower",
+    ha_properties: (e) => ({
+        activity: e.state ? "mowing" : "docked",
+        supported_features: ["start_mowing", "dock"],
+    }),
+    services: ["start_mowing", "dock"],
+});
+mower.on_start_mowing = () => { mower.state = true; };
+mower.on_dock = () => { mower.state = false; };
+await ha.registerEntity(mower, { auto_clean: true });
+```
+
+- `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error. That includes domains whose data HA asks for through methods rather than properties, such as `todo` and `calendar`.
+- `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, and the `native_value` of `date`, `time` and `datetime` entities as an ISO 8601 string.
+- `services` lists the HA services the app handles. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ position: 40 }`). HA's entity class handles any service you leave out, or refuses it.
 
 ## Registration options
 
@@ -115,21 +185,21 @@ This snippet is taken from [`script_app.ts`](https://github.com/Matchlighter/typ
 
 ## Devices
 
-Each MQTT entity belongs to a device in HA. By default that is a device for the app itself, named after the app's `human_name` (`ha.application_device` holds its definition). Pass a `device` option to group entities under a device of your own, as in the sprinkler example. The fields follow HA's MQTT device schema: `name`, `identifiers`, `connections`, `manufacturer`, `model`, `configuration_url` and so on.
+Each entity belongs to a device in HA. By default that is a device for the app itself, named after the app's `human_name` (`ha.application_device` holds its definition). Pass a `device` option to group entities under a device of your own, as in the sprinkler example. The fields follow HA's MQTT device schema (both backends use it): `name`, `identifiers`, `connections`, `manufacturer`, `model`, `configuration_url` and so on.
 
 ## Cameras
 
 There are two camera types. They are separate kinds of entity, so their ids don't clash.
 
-- **`ha.entity.camera`**: a snapshot camera over MQTT. Its state is the image bytes, and HA shows the last image pushed. It doesn't need the companion integration, but there is no live video.
-- **`ha.entity.stream_camera`**: a live stream camera via the [companion integration](./home-assistant#companion-integration). Its state is a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Stills come from `still_image_url` if set, otherwise from the stream.
+- **`ha.entity.camera`**: a snapshot camera. Its state is the image bytes, and HA shows the last image pushed. There is no live video. It always uses MQTT, whatever the `entities` option says, so it needs the `mqtt` plugin but not the companion integration.
+- **`ha.entity.stream_camera`**: a live stream camera via the [companion integration](./home-assistant#companion-integration). Its state is a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Stills come from `still_image_url` if set, otherwise from the stream. It always uses the companion integration, whatever the `entities` option says, so it works without an MQTT plugin, and it fails to register if the integration isn't installed.
 
 ```ts
 @ha.entity.stream_camera({ id: "front_door", name: "Front Door", still_image_url: "http://cam.lan/snapshot.jpg" })
 accessor front_door_stream = "rtsp://cam.lan:554/main";
 ```
 
-Changing the value, the name or the attributes updates the camera in HA. Stream cameras are available while TypeDaemon is connected to HA's websocket, and are removed from HA once they are no longer declared (auto-clean). HA doesn't share devices across integrations, so in HA a stream camera is attached to a TypeDaemon-integration device that mirrors the app's device, not to the app's MQTT device.
+Changing the value, the name or the attributes updates the camera in HA. Stream cameras are available while TypeDaemon is connected to HA's websocket, and are removed from HA once they are no longer declared (auto-clean). HA doesn't share devices across integrations, so with the MQTT backend a stream camera sits on a TypeDaemon-integration device that mirrors the app's device, not on the app's MQTT device.
 
 ## Leftover entities
 

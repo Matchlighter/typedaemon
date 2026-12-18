@@ -41,6 +41,7 @@ import { pickHaBaseUrl } from './base_url';
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore } from './entity_api/store';
+import type { EntitiesOption } from './entity_api/backends';
 
 // @ts-ignore
 global.WebSocket ||= ws.WebSocket
@@ -136,6 +137,23 @@ export interface HomeAssistantPluginConfig {
     access_token?: string;
     /** Id of the MQTT plugin used for HA MQTT discovery (`ha.mqtt`). Default `mqtt` */
     mqtt_plugin?: string;
+
+    /**
+     * How `ha.entity.*` entities are created in HA. Default `mqtt`.
+     * - `mqtt`: MQTT discovery, through the MQTT plugin (`mqtt_plugin`)
+     * - `integration`: through the TypeDaemon integration (`custom_components/typedaemon`) over HA's websocket. Entities
+     *   are unavailable while TypeDaemon is disconnected. MQTT-only entity options (`qos`, `retain`, `optimistic`,
+     *   `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`) are ignored, with a warning.
+     *
+     * Switching keeps each entity's `entity_id` and customizations (not device-level ones, nor entities registered
+     * without auto-clean). TypeDaemon and the integration must be the same release.
+     *
+     * Entity types with a single transport ignore this option and always use theirs: `stream_camera` the integration,
+     * the snapshot `camera` MQTT (it fails to register if that transport isn't set up). MQTT is only required when an
+     * app uses an MQTT entity.
+     * See https://matchlighter.github.io/typedaemon/guides/entities#entity-backends
+     */
+    entities?: EntitiesOption;
 
     /**
      * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...).

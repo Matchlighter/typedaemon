@@ -245,7 +245,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         return (func, context) => {
             _linkFieldEntityClass(domain_entities.scene, options, context, (self, scene: TDScene) => {
                 // Listen to button press
-                scene.on_pressed = () => client_call_safe(() => self[context.name]());
+                scene.on_pressed = (...args) => client_call_safe(() => self[context.name](...args));
             })
 
             // @action()
@@ -359,24 +359,23 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         /** Create a `switch` entity and update it whenever the decorated getter/accessor is updated */
         switch: basicRWApi<TDSwitch>(domain_entities.switch, (app, entity, set) => {
-            entity.handle_command = (v) => {
-                set(v == "ON");
-            }
+            entity.on_turn_on = () => set(true);
+            entity.on_turn_off = () => set(false);
         }),
 
         /** Create a `select` entity and update it whenever the decorated getter/accessor is updated */
         select: basicRWApi<TDSelect>(domain_entities.select, (app, entity, set) => {
-            entity.handle_command = set;
+            entity.on_select_option = set;
         }),
 
         /** Create a `number` entity and update it whenever the decorated getter/accessor is updated */
         number: basicRWApi<TDNumber>(domain_entities.number, (app, entity, set) => {
-            entity.handle_command = set;
+            entity.on_set_value = set;
         }),
 
         /** Create a `text` entity and update it whenever the decorated getter/accessor is updated */
         text: basicRWApi<TDText>(domain_entities.text, (app, entity, set) => {
-            entity.handle_command = set;
+            entity.on_set_value = set;
         }),
 
         // TODO climate, light, cover

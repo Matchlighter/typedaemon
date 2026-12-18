@@ -1,6 +1,6 @@
-import { action, observable } from "mobx";
+import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseJsonOrRaw } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, requireFeature, requireOneOf } from "./base";
 
 /** State of a `vacuum` */
 export type VacuumState = "cleaning" | "docked" | "paused" | "idle" | "returning" | "error";
@@ -36,10 +36,14 @@ type VacuumServices = {
     send_command: [command: string, params?: Record<string, any>];
 }
 
+/** HA's default `supported_features` for vacuums */
+const DEFAULT_FEATURES: VacuumFeature[] = ["start", "stop", "return_home", "clean_spot"];
+
 /**
- * MQTT Vacuum (modern `state` schema only). `state` is one of cleaning/docked/paused/idle/returning/error and is
- * published with `fan_speed` as the JSON state payload. Commands call the matching `on_*` handler; `fan_speed`
- * commands are applied optimistically when no handler is set.
+ * Vacuum (modern `state` schema only). Works with both entity backends. `state` is one of
+ * cleaning/docked/paused/idle/returning/error. Commands call the matching `on_*` handler; `set_fan_speed` is applied
+ * optimistically when no handler is set.
+ * Over MQTT `fan_speed` is published with `state` as the JSON state payload.
  */
 export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOptions> {
     /** The HA domain */
@@ -50,6 +54,32 @@ export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOpt
     @observable accessor fan_speed: string | undefined;
 
     private get has_fan_speeds() { return !!this.options?.fan_speed_list?.length }
+
+    protected optimistic_updates(): OptimisticUpdates<VacuumServices> {
+        return {
+            ...super.optimistic_updates(),
+            set_fan_speed: (speed) => { this.fan_speed = speed },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<VacuumServices> {
+        return {
+            ...super.service_validators(),
+            set_fan_speed: (speed) => requireOneOf(speed, this.options?.fan_speed_list, "fan speeds"),
+            send_command: () => requireFeature(this.options?.send_command, "send_command"),
+        };
+    }
+
+    /** Features to advertise: the option (or HA's default), without what the entity can't do (no fan speeds/send_command, deprecated `status`) */
+    private get advertised_features(): VacuumFeature[] {
+        return (this.options?.supported_features ?? DEFAULT_FEATURES).filter(f => {
+            if (f == "fan_speed") return this.has_fan_speeds;
+            if (f == "send_command") return !!this.options?.send_command;
+            return f != "status";
+        });
+    }
+
+    // #region MQTT encoding
 
     protected command_keys(): string[] {
         const keys = [...super.command_keys()];
@@ -79,23 +109,52 @@ export class TDVacuum extends EntityClass<VacuumState, VacuumServices, VacuumOpt
         return dd;
     }
 
-    @action
     handle_command(payload: any, key?: string) {
         if (key == "command") {
             const cmd = COMMANDS.find(c => (this.options?.[`payload_${c}` as const] ?? c) == payload);
-            if (cmd) this.dispatch(this[`on_${cmd}`], []);
+            if (cmd) return this.invoke(cmd, []);
         } else if (key == "set_fan_speed") {
-            if (!this.options?.fan_speed_list?.includes(payload)) return;
-            this.dispatch(this.on_set_fan_speed, [payload], () => { this.fan_speed = payload });
+            return this.invoke("set_fan_speed", [payload]);
         } else if (key == "send_command") {
             // Plain command string, or JSON `{"command": ..., ...params}`; malformed JSON is ignored
             const p = parseJsonOrRaw(payload);
-            if (typeof p == "string") return this.dispatch(this.on_send_command, [p]);
+            if (typeof p == "string") return this.invoke("send_command", [p]);
             if (typeof p?.command != "string") return;
             const { command, ...params } = p;
-            this.dispatch(this.on_send_command, [command, params]);
+            return this.invoke("send_command", [command, params]);
         }
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        const props: Record<string, any> = {
+            ...super.ha_properties(),
+            activity: this.state ?? null,
+            supported_features: this.advertised_features,
+            fan_speed_list: this.options?.fan_speed_list ?? [],
+        };
+        if (this.has_fan_speeds) props.fan_speed = this.fan_speed ?? null;
+        return props;
+    }
+
+    protected ws_services(): WsServiceDecoders<VacuumServices> {
+        return {
+            start: () => [],
+            pause: () => [],
+            stop: () => [],
+            return_to_base: () => [],
+            clean_spot: () => [],
+            locate: () => [],
+            set_fan_speed: ({ fan_speed }) => [fan_speed],
+            // MQTT can only send object params
+            send_command: ({ command, params }) => params && typeof params == "object" && !Array.isArray(params) ? [command, params] : [command],
+        };
+    }
+
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

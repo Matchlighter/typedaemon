@@ -13,7 +13,7 @@ TypeDaemon runs automation apps written in TypeScript alongside Home Assistant. 
 
 On first start TypeDaemon creates its config directory at `/config/typedaemon` (the `typedaemon/` folder in your HA config) with an example config and example apps. The add-on finds Home Assistant and the Mosquitto broker add-on through the Supervisor, so you don't need to enter URLs or tokens.
 
-Many features need an MQTT broker: every `ha.entity.*` entity (sensors, switches, buttons, snapshot cameras, device triggers and more are created through MQTT discovery) and the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration before you start TypeDaemon. Reading state, calling services, helpers (`ha.input.*`), custom actions and stream cameras work without it. See [MQTT & HTTP](./mqtt-and-http).
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery, and snapshot cameras always are. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by snapshot cameras and the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration before you start TypeDaemon. Reading state, calling services, helpers (`ha.input.*`), custom actions and stream cameras (which use the integration) work without it. See [Entities](./entities#entity-backends) and [MQTT & HTTP](./mqtt-and-http).
 
 A few features also need the TypeDaemon companion integration in Home Assistant. See [Companion Integration](./home-assistant#companion-integration).
 

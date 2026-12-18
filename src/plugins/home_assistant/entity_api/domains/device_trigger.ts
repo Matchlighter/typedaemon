@@ -1,4 +1,4 @@
-
+import type { WebsocketEntityBackend } from "../backends/websocket";
 import { action } from "mobx";
 import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions } from "./base";
 import { RawStatePayload } from "..";
@@ -11,6 +11,7 @@ export interface DeviceTriggerOptions extends EntityOptionsCommon, EntityOptions
     subtype: string;
 }
 
+/** Works with both entity backends. Over the integration it shows up in HA's automation editor on the app's device */
 export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptions> {
     /** The HA domain */
     static domain = "device_automation";
@@ -18,6 +19,18 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
     static { this._defaultAutocleaner(); }
 
     // TODO Could we have a single topic per app and use payload: param? Would there be ay point?
+
+    /** Fire the trigger in HA */
+    @action trigger() {
+        const backend = this.backend;
+        if (backend.kind == "websocket") {
+            (backend as WebsocketEntityBackend).fire(this);
+        } else {
+            this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
+        }
+    }
+
+    // #region MQTT encoding
 
     protected discovery_data() {
         const dd = super.discovery_data();
@@ -34,12 +47,21 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
         return dd;
     }
 
-    /** Fire the trigger in HA */
-    @action trigger() {
-        this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
-    }
-
     protected _publishState(v: RawStatePayload<boolean>): void {
         // Not Implemented
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    /** Websocket encoding: the integration lists the trigger on the device by its type/subtype */
+    protected ha_properties() {
+        return {
+            type: this.options.type,
+            ...(this.options.subtype != null ? { subtype: this.options.subtype } : {}),
+        };
+    }
+
+    // #endregion
 }

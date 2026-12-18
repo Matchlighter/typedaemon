@@ -1,7 +1,7 @@
-import { BASE, bindFakeStore } from "../../../../../test/helpers/entity_api";
+import { BASE, bindFakeStore, fakeWsStore, flush } from "../../../../../test/helpers/entity_api";
 import { TDTag } from "./tag";
 
-describe("TDTag", () => {
+describe("TDTag MQTT encoding", () => {
     it("discovers on tag domain with only topic, value_template and device", async () => {
         const tag = new TDTag("uuid:ent1", { value_template: "{{ value_json.uid }}" });
         const { published } = bindFakeStore(tag);
@@ -28,5 +28,29 @@ describe("TDTag", () => {
         tag.scan("04A1B2");
         const onState = published.filter(p => p.topic == `${BASE}/stat`);
         expect(onState.map(p => p.payload)).toEqual(["04A1B2"]);
+    });
+});
+
+describe("TDTag websocket encoding", () => {
+    function wsTag() {
+        const tag = new TDTag("uuid:ent1");
+        const ws = fakeWsStore();
+        Object.assign(tag, { _bound_store: ws.store });
+        return { tag, ...ws };
+    }
+
+    it("registers nothing in HA", async () => {
+        const { tag, subs, requests } = wsTag();
+        await (tag as any)._register_in_ha();
+        await tag.reconfigure();
+        expect(subs).toEqual([]);
+        expect(requests).toEqual([]);
+    });
+
+    it("scan() reports the scan with the device, without MQTT", async () => {
+        const { tag, requests } = wsTag();
+        tag.scan("04A1B2");
+        await flush();
+        expect(requests).toEqual([expect.objectContaining({ type: "typedaemon/tag/scan", tag_id: "04A1B2", device: expect.anything() })]);
     });
 });

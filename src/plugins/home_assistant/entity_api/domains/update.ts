@@ -1,6 +1,6 @@
 import { action } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, requireFeature } from "./base";
 
 export interface UpdateOptions extends EntityOptionsCommon, EntityOptionsCommonW {
     /** Device class, e.g. `firmware` */
@@ -41,8 +41,9 @@ type UpdateServices = {
 }
 
 /**
- * MQTT Update. State is the installed version; the remaining `UpdateInfo` fields live in the attributes and are published
- * as top-level fields of the JSON state payload (HA reads them directly). Install requests call `on_install`.
+ * Update. Works with both entity backends. State is the installed version; the remaining `UpdateInfo` fields live in the
+ * attributes. Install requests call `on_install`.
+ * Over MQTT the `UpdateInfo` fields are published as top-level fields of the JSON state payload (HA reads them directly).
  */
 export class TDUpdate extends EntityClass<string | undefined, UpdateServices, UpdateOptions> {
     /** The HA domain */
@@ -56,6 +57,15 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
         const { installed_version, ...rest } = info;
         this.setState(installed_version, rest);
     }
+
+    protected service_validators(): ServiceValidators<UpdateServices> {
+        return {
+            ...super.service_validators(),
+            install: () => requireFeature(this.options?.installable !== false, "install"),
+        };
+    }
+
+    // #region MQTT encoding
 
     protected command_keys(): string[] {
         return this.options?.installable === false ? [] : super.command_keys();
@@ -83,8 +93,42 @@ export class TDUpdate extends EntityClass<string | undefined, UpdateServices, Up
     }
 
     handle_command(payload: any) {
-        if (payload == PAYLOAD_INSTALL) this.dispatch(this.on_install, []);
+        if (payload == PAYLOAD_INSTALL) return this.invoke("install", []);
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        const o = this.options;
+        const attrs = this.state_attrs ?? {};
+        // Info from the app wins over the options, which only provide the initial values
+        const info = (k: "title" | "release_summary" | "release_url" | "entity_picture") => attrs[k] ?? o?.[k] ?? null;
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: o?.device_class, display_precision: o?.display_precision }),
+            installed_version: this.state ?? null,
+            latest_version: attrs.latest_version ?? null,
+            title: info("title"),
+            release_summary: info("release_summary"),
+            release_url: info("release_url"),
+            entity_picture: info("entity_picture"),
+            update_percentage: attrs.update_percentage ?? null,
+            // Like HA's MQTT update: progress follows `update_percentage` unless `in_progress` is given
+            in_progress: attrs.in_progress ?? attrs.update_percentage != null,
+            supported_features: o?.installable === false ? ["progress"] : ["progress", "install"],
+        };
+    }
+
+    protected ws_services(): WsServiceDecoders<UpdateServices> {
+        return {
+            // HA's `version` / `backup` arguments aren't passed on: MQTT can't carry them
+            install: () => [],
+        };
+    }
+
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

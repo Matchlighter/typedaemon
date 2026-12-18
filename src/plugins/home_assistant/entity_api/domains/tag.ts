@@ -1,3 +1,4 @@
+import type { WebsocketEntityBackend } from "../backends/websocket";
 import { action } from "mobx";
 import { RawStatePayload } from "..";
 import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
@@ -7,7 +8,11 @@ export interface TagOptions extends EntityOptionsCommon {
     value_template?: HATemplate;
 }
 
-/** MQTT Tag Scanner. Fire scans via `scan(tagId)`. Discovery-only; has no state, commands or availability. */
+/**
+ * Tag Scanner. Works with both entity backends. Fire scans via `scan(tagId)`. Has no state, commands or availability.
+ * Over MQTT it's a discovered tag scanner; over the integration it creates nothing in HA, a scan is reported to HA's
+ * tag component directly (which fires `tag_scanned`).
+ */
 export class TDTag extends EntityClass<string, {}, TagOptions> {
     /** The HA domain */
     static domain = "tag";
@@ -30,7 +35,23 @@ export class TDTag extends EntityClass<string, {}, TagOptions> {
 
     /** Report a scan of `tag_id` to HA */
     @action scan(tag_id: string) {
-        this.mqttConn.publish(this.mqtt_state_topic, tag_id);
+        const backend = this.backend;
+        if (backend.kind == "websocket") {
+            (backend as WebsocketEntityBackend).scanTag(this, tag_id);
+        } else {
+            this.mqttConn.publish(this.mqtt_state_topic, tag_id);
+        }
+    }
+
+    protected async _register_in_ha() {
+        // Nothing to create in HA over the integration
+        if (this.backend.kind == "websocket") return;
+        await super._register_in_ha();
+    }
+
+    async reconfigure() {
+        if (this.backend.kind == "websocket") return;
+        await super.reconfigure();
     }
 
     protected _publishState(v: RawStatePayload<string>): void {
