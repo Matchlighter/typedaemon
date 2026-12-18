@@ -69,14 +69,24 @@ export function packagePluginSource(baseDirectory: () => string): PluginSource {
             const dir = installedDir(type);
             if (!dir || !fs.existsSync(path.join(dir, "package.json"))) return undefined;
 
-            let exports: any;
+            // What a fix touches: the manifest (reinstalls rewrite it) and the entry file
+            const watched = [path.join(dir, "package.json")];
+            let definition: PluginDefinition;
             try {
-                // From the config dir, so the package's own `exports`/`main` pick the entry
-                exports = createHostRequire(path.join(baseDirectory(), "package.json"))(type);
+                // From the config dir, so the package's own `exports`/`main` pick the entry. Resolving fails where the
+                // load would (eg `exports` with only an `import` condition): package.json alone is watched then
+                const hostRequire = createHostRequire(path.join(baseDirectory(), "package.json"));
+                const entry = hostRequire.resolve(type);
+                watched.push(entry);
+                definition = pluginDefinitionFromModule(hostRequire(entry), type);
             } catch (ex) {
-                throw new PluginLoadError(`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, [], { cause: ex });
+                // Failed loads leave their half-loaded files in Node's cache; drop them so a fix loads afresh
+                releasePluginPackage(baseDirectory(), type);
+                const [message, cause] = ex instanceof PluginLoadError
+                    ? [ex.message, ex.cause]
+                    : [`Failed to load plugin package ${JSON.stringify(type)}: ${ex?.message ?? ex}`, ex];
+                throw new PluginLoadError(message, watched, { cause, package: type });
             }
-            const definition = pluginDefinitionFromModule(exports, type);
             const warning = peerWarning(type, JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")));
             return { definition, hostedPackage: type, ...(warning ? { warnings: [warning] } : {}) };
         },
@@ -93,6 +103,15 @@ export function packagePluginSource(baseDirectory: () => string): PluginSource {
  */
 export function releasePluginPackage(baseDirectory: string, name: string) {
     releaseHostModules(path.join(baseDirectory, "node_modules", name));
+}
+
+/** The `version` of package `name` installed in `<baseDirectory>/node_modules`; undefined if it isn't installed (or has none) */
+export function installedPackageVersion(baseDirectory: string, name: string): string | undefined {
+    try {
+        return JSON.parse(fs.readFileSync(path.join(baseDirectory, "node_modules", name, "package.json"), "utf8")).version;
+    } catch {
+        return undefined;
+    }
 }
 
 /** A warning about how a plugin package's `package.json` asks for TypeDaemon, if it's worth one */

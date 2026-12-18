@@ -1,0 +1,1 @@
+{ "name": "td-esm-mjs", "version": "1.0.0", "main": "index.mjs", "peerDependencies": { "typedaemon": "*" } }

@@ -11,6 +11,11 @@ interface CounterApi { bump(): number }
 declare const counterPlugin: import("./definition").PluginDefinition<CounterConfig>;
 
 // An external plugin type registers exactly as a plugin author would (via the SDK module)
+// What the generated gen.plugins.d.ts adds for the config's plugin ids
+declare module "../index" {
+    interface PluginIdRegistry { counter: "counter"; garage: "mqtt"; hush: "quiet" }
+}
+
 declare module "../plugin" {
     interface PluginRegistry {
         counter: import("../plugin").PluginRegistration<typeof counterPlugin, CounterApi>;
@@ -67,6 +72,17 @@ describe("PluginRegistry", () => {
         const explicit = get_plugin<{ a: 1 }>("e");
         const a: 1 = explicit.a;
         void c; void n; void mqtt; void a;
+    });
+
+    typeTest("get_plugin infers the API from a configured plugin id", () => {
+        const c: CounterApi = get_plugin("counter");
+        const m: import("./mqtt/api").MqttApi = get_plugin("garage");
+        // `quiet` declares no API: falls back to the untyped overload
+        const u: unknown = get_plugin("hush");
+        // Ids not in the config fall back to an explicit type
+        const explicit = get_plugin<{ a: 1 }>("other");
+        const a: 1 = explicit.a;
+        void c; void m; void a; void u;
     });
 
     typeTest("PluginConfig / PluginApiOf resolve registered types", () => {

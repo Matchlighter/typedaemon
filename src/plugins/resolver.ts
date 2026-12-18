@@ -35,9 +35,13 @@ export function pluginSourceFromMap(definitions: Record<string, PluginDefinition
 
 /** A plugin type could not be loaded from where its config entry points */
 export class PluginLoadError extends Error {
+    /** The npm package the plugin type was being loaded from, if any: a (re)install of it may fix the load */
+    readonly package?: string;
+
     /** `files`: what the load got to, so they can be watched for a fix */
-    constructor(message: string, readonly files: string[] = [], options?: ErrorOptions) {
+    constructor(message: string, readonly files: string[] = [], options?: ErrorOptions & { package?: string }) {
         super(message, options);
+        this.package = options?.package;
         this.name = "PluginLoadError";
     }
 }
