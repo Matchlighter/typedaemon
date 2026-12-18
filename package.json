@@ -4,7 +4,26 @@
   "license": "AGPL-3.0-only",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "bin": "dist/cli.js",
+  "engines": {
+    "node": ">=22.15"
+  },
   "scripts": {
     "dev": "ts-node --transpile-only src/cli.ts",
     "build": "script/build.sh",
@@ -12,6 +31,7 @@
     "test": "vitest run",
     "test:types": "tsc -p tsconfig.spec.json",
     "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
+    "test:e2e:plugin-packages": "test/e2e/plugin-packages/run.sh",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "release-notes": "ts-node --transpile-only script/release_notes.ts",

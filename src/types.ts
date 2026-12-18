@@ -54,6 +54,10 @@ export type { MqttApi, SubscribeOptions, PublishOptions, MqttMessageHandler, Uns
 export type { MQTTPluginConfig } from "./plugins/mqtt/plugin"
 export type { HttpApi, RequestHandler } from "./plugins/http/api"
 export type { HttpPluginConfig } from "./plugins/http/plugin"
-export type { PluginConfiguration, BasePluginConfig, OtherPluginConfig } from "./hypervisor/config_plugin"
+export type {
+    PluginConfiguration, PluginEntryConfiguration, BasePluginConfig, OtherPluginConfig,
+    PluginRegistry, PluginRegistration, PluginType, PluginConfig, PluginApiOf,
+    PluginTypeWithApi, SourcePluginConfig, PluginIdRegistry, PluginIdApi, PluginIdWithApi,
+} from "./hypervisor/config_plugin"
 export type { Annotable } from "./plugins/base"
 export type { FuncOrNew } from "./common/alternative_calls"

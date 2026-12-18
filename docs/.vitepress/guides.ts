@@ -7,6 +7,7 @@ export const guides: { text: string, slug: string }[] = [
     { text: "Schedules & timers", slug: "schedules" },
     { text: "@resumable & persistence", slug: "resumable" },
     { text: "MQTT & HTTP plugins", slug: "mqtt-and-http" },
+    { text: "Writing plugins", slug: "plugins" },
     { text: "Admin dashboard", slug: "dashboard" },
     { text: "CLI & SSH", slug: "cli" },
     { text: "Troubleshooting & FAQ", slug: "troubleshooting" },

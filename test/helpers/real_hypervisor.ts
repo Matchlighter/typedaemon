@@ -15,7 +15,8 @@ vi.mock('../../src/dashboard/listener', () => ({ startDashboardListener: vi.fn(a
 import type { ApplicationInstance } from '../../src/hypervisor/application_instance';
 import { Hypervisor } from '../../src/hypervisor/hypervisor';
 
-export function useRealHypervisor() {
+/** `watching`: watch config and source files as in production (default off) */
+export function useRealHypervisor({ watching = false }: { watching?: boolean } = {}) {
     const ctx = {
         /** The temp config directory; app sources live directly in it */
         wd: '',
@@ -41,7 +42,7 @@ export function useRealHypervisor() {
     beforeEach(() => {
         vi.spyOn(process, 'on').mockImplementation((() => process) as any);
         ctx.wd = fs.mkdtempSync(path.join(os.tmpdir(), 'td-hv-'));
-        ctx.hv = new Hypervisor({ working_directory: ctx.wd, no_watching: true });
+        ctx.hv = new Hypervisor({ working_directory: ctx.wd, no_watching: !watching });
     });
 
     afterEach(async () => {

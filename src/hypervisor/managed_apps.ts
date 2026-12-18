@@ -8,7 +8,7 @@ import { upcaseFirstChar } from "@matchlighter/common_library/strings";
 
 import { LifecycleHelper } from "../common/lifecycle_helper";
 import type { StartCause } from "../common/shared_types";
-import { timeoutPromise } from "../common/util";
+import { timeoutPromise, watchFile } from "../common/util";
 import type { AppLifecycle } from "./application_instance";
 import type { Hypervisor } from "./hypervisor";
 import { ExtendedLoger, LogLevel, LoggerOptions, createDomainLogger } from "./logging";
@@ -113,6 +113,28 @@ export abstract class BaseInstance<C, A extends BaseInstanceClient<any> = BaseIn
     startCause?: StartCause;
     /** Dotted config paths whose change restarted this instance (with `startCause: 'config_change'`), where known */
     startChanged?: string[];
+
+    private readonly watchedSourceFiles = new Set<string>();
+    /**
+     * Restart this instance (debounced) when `file` changes. The watcher is tagged `watcher`, so it outlives a failed
+     * start ("mostly dead") and a fix restarts the instance. One watcher per file; `false` if already watched.
+     */
+    protected watchSourceFile(file: string): boolean {
+        if (this.watchedSourceFiles.has(file)) return false;
+        const watcher = watchFile(file, () => this.restartAfterSourceChange());
+        this.watchedSourceFiles.add(file);
+        this.cleanups.append(() => {
+            watcher.close();
+            this.watchedSourceFiles.delete(file);
+        }, { tags: ["watcher"] });
+        return true;
+    }
+
+    @debounce({ timeToStability: 2000, unref: true })
+    private restartAfterSourceChange() {
+        this.logMessage("info", `Source updated. Restarting`);
+        this.namespace.reinitializeInstance(this, 'source_change');
+    }
 
     abstract _start(): Promise<any>
 

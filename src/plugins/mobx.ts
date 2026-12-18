@@ -1,10 +1,11 @@
 
 import * as mobx from "mobx";
+
+import type { AppHandle } from "../hypervisor/application_instance";
 import { current } from "../hypervisor/current";
-import { LifecycleHelper } from "../common/lifecycle_helper";
 import { bind_callback_env } from "./base";
 
-function wrap_disposer(scope: { cleanups: LifecycleHelper }, disposer: () => void): any {
+function wrap_disposer(scope: Pick<AppHandle, "cleanups">, disposer: () => void): any {
     if (typeof disposer == 'function') {
         const cleanups = scope.cleanups.unorderedGroup("mobx:reactions");
         return cleanups.addExposed<typeof disposer>(() => {
@@ -58,10 +59,10 @@ export const appmobx: typeof mobx = {
     computed: wrap_computed((args) => { args[0] = bind_callback_env(args[0]) }),
 }
 
-function plgWrapAndTrack<F extends (...args: any[]) => any>(f: F): (scope: { cleanups: LifecycleHelper }, ...rest: Parameters<F>) => ReturnType<F> {
-    return ((scope, ...args: Parameters<F>): ReturnType<F> => {
+function plgWrapAndTrack<F extends (...args: any[]) => any>(f: F): (app: AppHandle, ...rest: Parameters<F>) => ReturnType<F> {
+    return ((app, ...args: Parameters<F>): ReturnType<F> => {
         const disposer = f(...args);
-        return wrap_disposer(scope, disposer)
+        return wrap_disposer(app, disposer)
     });
 }
 

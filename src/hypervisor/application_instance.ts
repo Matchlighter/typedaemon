@@ -10,9 +10,7 @@ import md5 from 'md5';
 import * as path from 'path';
 import { AsyncReturnType } from 'type-fest';
 
-import { debounce } from "@matchlighter/common_library/limit";
-
-import { TYPEDAEMON_PATH, fileExists, timeoutPromise, trim, watchFile } from '../common/util';
+import { TYPEDAEMON_PATH, fileExists, timeoutPromise, trim } from '../common/util';
 import { PluginNotStartedError, flushPluginAnnotations } from '../plugins/base';
 import { Application } from '../runtime/application';
 import { RESUMABLE_STATE_FILE, ResumableStore, resumable } from '../runtime/resumable';
@@ -24,6 +22,7 @@ import { persistenceFile } from './app_paths';
 import type { PluginInstance } from './plugin_instance';
 import { DestroyerStore } from './destroyer';
 import { logTap } from './log_tap';
+import type { LogLevel } from './logging';
 import { BaseInstance, InstanceLogConfig } from './managed_apps';
 import { RequireRestart, configChangeHandler } from './managed_config_events';
 import { installDependencies } from './packages';
@@ -44,6 +43,42 @@ export type MyConditionalKeys<Base, Condition> = {
 
 type LifecycleHookType = "started";
 
+/**
+ * An app, as a plugin sees it: what a plugin may use of the app calling into it. Get the calling app from
+ * `current.application` (in the SDK's `current`) while app code runs, eg in an API method or a decorator hook.
+ *
+ * The daemon passes its own app instance; this type only limits what plugins rely on. Don't implement it yourself.
+ */
+export interface AppHandle {
+    /** The app's id: its key in `apps` in the config */
+    readonly id: string;
+    /** A stable id for the app: `uuid` from its config, else its id. Use it in names outside the daemon (topics, routes, HA ids) */
+    readonly uuid: string;
+    /** Where the app is in its lifecycle. `'starting'` while its `initialize()` runs */
+    readonly state: AppLifecycle;
+    /** The directory of the app's entry file. Resolve paths the app passes in against it */
+    readonly source_directory: string;
+    /** What runs when the app stops. Register teardown of anything you set up for the app (subscriptions, routes, listeners) */
+    readonly cleanups: {
+        append(cleaner: () => void | Promise<void>): void;
+        /**
+         * A named set of teardowns, run together when the app stops. Its `addExposed(cleaner)` registers `cleaner` and
+         * returns it wrapped: calling that runs it early and unregisters it (eg a subscription the app may cancel)
+         */
+        unorderedGroup(name: string): {
+            addExposed<T extends () => void | Promise<void>>(cleaner: T): T;
+        };
+    };
+    /** Call `func` as this app, so `current.application` is this app and errors and logs are attributed to it */
+    invoke<F extends (...params: any[]) => any>(func: F, ...params: Parameters<F>): ReturnType<F>;
+    /** Log to the app's log as TypeDaemon (a message about the app, filtered by its `logging.system_level`) */
+    logMessage(level: LogLevel, ...message: any[]): void;
+    /** Log to the app's log as the app itself (filtered by its `logging.level`) */
+    logClientMessage(level: LogLevel, ...message: any[]): void;
+    /** Run `hook` (as the app) once the app has started. Fires only if added before then: check `state` is `'starting'` */
+    addLifeCycleHook(event: "started", hook: () => void): void;
+}
+
 class ShuttingDown extends Error { };
 
 const MessagingHandled = Symbol("MessagingHandled");
@@ -51,7 +86,7 @@ const MessagingHandled = Symbol("MessagingHandled");
 /** Max time an Application's `initialize()` may take before startup is considered failed */
 const INITIALIZE_TIMEOUT = 60_000;
 
-export class ApplicationInstance extends BaseInstance<AppConfiguration, Application, {}> {
+export class ApplicationInstance extends BaseInstance<AppConfiguration, Application, {}> implements AppHandle {
     get kind() { return "application" as const }
 
     get uuid() {
@@ -111,7 +146,6 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
         }
     }
 
-    private watchedDependencies = new Set<string>();
     markFileDependency(file: string, calling_module?: string) {
         if (!this.options.watch?.source) return;
         if (determineModuleContext(file) != "sandbox") return;
@@ -121,27 +155,12 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
         // Don't watch the new file if it was somehow hopped to
         // if (calling_module && !this.watchedDependencies.has(calling_module)) return;
 
+        if (!this.watchSourceFile(file)) return;
         if (file == this.entrypoint) {
             this.logMessage("debug", `Watching entrypoint file (${chalk.green(file)}) for changes`);
         } else {
             this.logMessage("debug", `Noticed dependency on ${chalk.green(file)}, watching for changes`);
         }
-
-        const watcher = watchFile(file, () => {
-            this.restartAfterSourceChange();
-        });
-        this.watchedDependencies.add(file);
-
-        this.cleanups.append(() => {
-            watcher.close()
-            this.watchedDependencies.delete(file);
-        }, { tags: ["watcher"] });
-    }
-
-    @debounce({ timeToStability: 2000, unref: true })
-    private restartAfterSourceChange() {
-        this.logMessage("info", `Source dependency updated. Restarting`)
-        this.namespace.reinitializeInstance(this, 'source_change');
     }
 
     lifecycle_hooks: Partial<Record<LifecycleHookType, (() => void)[]>> = {};
