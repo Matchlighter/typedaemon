@@ -10,6 +10,7 @@ vi.mock('../../src/plugins/mobx', async () => {
 
 import { MqttEntityBackend } from "../../src/plugins/home_assistant/entity_api/backends/mqtt";
 import { WebsocketEntityBackend } from "../../src/plugins/home_assistant/entity_api/backends/websocket";
+import { HyperWrapper } from "../../src/hypervisor/managed_apps";
 
 /** Topic prefix of an entity created with id `"uuid:ent1"` */
 export const BASE = "td/apps/app1/entities/ent1";
@@ -36,6 +37,7 @@ export function fakeStore() {
         log: (level, ...args) => { logs.push({ level, message: args.join(" ") }) },
     });
     const store = {
+        plugin: fakePlugin(),
         application: fakeApplication(),
         backend,
         backendFor: (kind: string) => {
@@ -46,8 +48,15 @@ export function fakeStore() {
     return { store, subscriptions, published, logs };
 }
 
-/** Stand-in for the entity's `ApplicationInstance` */
-const fakeApplication = () => ({ uuid: "app1", invoke: (f: (...a: any[]) => any, ...args: any[]) => f(...args) });
+/** Stand-in for the store's `HomeAssistantPlugin` */
+export const fakePlugin = () => ({ [HyperWrapper]: { id: "ha" } });
+
+/** Stand-in for the entity's `ApplicationInstance`, with empty persisted storage */
+export const fakeApplication = () => ({
+    uuid: "app1",
+    invoke: (f: (...a: any[]) => any, ...args: any[]) => f(...args),
+    persistedStorage: { getValue: (_key: string): any => undefined, objectSet: () => { } },
+});
 
 /** Fake `home-assistant-js-websocket` connection recording subscriptions; `emit(i, event)` delivers an event to subscription `i` */
 export function fakeWsConnection() {
