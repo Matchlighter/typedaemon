@@ -1,10 +1,8 @@
 
 import { merger } from "@matchlighter/common_library/data/config";
 
-import { PLUGIN_TYPES } from "..";
-import { HomeAssistantPluginConfig } from "../plugins/home_assistant/plugin";
-import { HttpPluginConfig } from "../plugins/http/plugin";
-import { MQTTPluginConfig } from "../plugins/mqtt/plugin";
+import type { BUILTIN_PLUGINS } from "../plugins/builtin";
+import type { PluginDefinitionConfig } from "../plugins/definition";
 import { LogLevel } from "./logging";
 
 /** Options every plugin entry accepts */
@@ -28,13 +26,10 @@ export interface OtherPluginConfig {
     [key: string]: any;
 }
 
-export type PluginType = keyof (typeof PLUGIN_TYPES);
-export type PluginClass<P extends PluginType> = (typeof PLUGIN_TYPES)[P];
+/** A built-in plugin type */
+export type PluginType = keyof typeof BUILTIN_PLUGINS;
 type BuiltinPluginConfigMap = {
-    // [K in PluginType]: PluginClass<K> extends typeof Plugin<infer C> ? C : never
-    home_assistant: HomeAssistantPluginConfig;
-    mqtt: MQTTPluginConfig;
-    http: HttpPluginConfig;
+    [K in PluginType]: PluginDefinitionConfig<(typeof BUILTIN_PLUGINS)[K]>
 }
 export type PluginConfig<P extends PluginType> = BuiltinPluginConfigMap[P];
 

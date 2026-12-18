@@ -37,7 +37,8 @@ import { appDirectory, environmentsDirectory, persistenceFile } from "./app_path
 import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orphan_apps";
 import { installConfigDependencies } from "./packages";
 import { SharedStorages } from "./persistent_storage";
-import { registerPluginManifests } from "../plugins/manifest";
+import { builtinPluginSource, registerPluginManifests } from "../plugins/builtin";
+import { PluginResolver } from "../plugins/resolver";
 import { PluginInstance } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
 
@@ -70,6 +71,9 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         // Built-in plugins' internal key prefixes must be known even when their plugin is not configured (and so never loaded)
         registerPluginManifests();
     }
+
+    /** Where plugin types come from. Built-ins only for now */
+    readonly pluginResolver = new PluginResolver([builtinPluginSource]);
 
     private _state: "running" | "shutting_down" = "running";
     get state() { return this._state }

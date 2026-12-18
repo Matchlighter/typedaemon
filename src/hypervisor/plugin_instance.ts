@@ -5,6 +5,7 @@ import deepEqual from "deep-eql";
 import { PluginConfiguration } from "../hypervisor/config_plugin";
 import { BaseInstance, InstanceLogConfig } from "../hypervisor/managed_apps";
 import { Plugin } from "../plugins/base";
+import { registerPluginManifest } from "../plugins/definition";
 import { configChangeHandler } from "./managed_config_events";
 
 export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
@@ -24,9 +25,9 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> {
     async _start() {
         this.transitionState("starting");
 
-        // Lazy: ../plugins imports back into the hypervisor
-        const { PLUGIN_TYPES } = await import("../plugins/index.js");
-        const PluginClass = PLUGIN_TYPES[this.options.type];
+        const definition = await this.hypervisor.pluginResolver.resolve(this.options, this.id);
+        registerPluginManifest(definition);
+        const PluginClass = await definition.load();
         this._instance = new PluginClass(this);
 
         // Self-watch for config changes
