@@ -39,7 +39,7 @@ export class AppConfigTab extends Component<{ appId: string }> {
                             )}
                         </div>
                         <JsonViewer value={data.config} scope={`config/${this.props.appId}`} annotations={defaultAnnotations(data.defaults)} />
-                        <p className="note">Edit in VS Code — saving the file reloads this app.</p>
+                        <p className="note">Edit it in VS Code. Saving the file reloads this app.</p>
                     </>}
                 </ListStates>
             </section>

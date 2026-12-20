@@ -201,7 +201,7 @@ export class Apps extends Component<{ children?: ReactNode }> {
                 </ListStates>
                 {data && data.orphans.length > 0 && <Orphans orphans={data.orphans} />}
                 <p className="note">
-                    Apps are declared in {configPath ? <span className="mono">{configPath}</span> : 'the TypeDaemon config file'}. Add or remove them there — this page reflects changes live.
+                    Apps are declared in {configPath ? <span className="mono">{configPath}</span> : 'the TypeDaemon config file'}. Add or remove them there and this page updates live.
                 </p>
                 {this.props.children}
             </>

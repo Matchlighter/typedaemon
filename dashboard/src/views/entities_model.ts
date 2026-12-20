@@ -74,6 +74,6 @@ export function orphanUnlinkedHint(rows: GlobalEntityRow[]): string | undefined 
     for (const r of rows) if (r.orphan && !r.linked) { n++; orphans.add(r.app) }
     if (!n) return undefined;
     return orphans.size === 1
-        ? `${n} unlinked belong to orphan ${[...orphans][0]} — cleaning up the orphan removes them all at once.`
-        : `${n} unlinked belong to ${orphans.size} orphans — cleaning up an orphan removes its own all at once.`;
+        ? `${n} unlinked belong to orphan ${[...orphans][0]}. Cleaning up the orphan removes them all at once.`
+        : `${n} unlinked belong to ${orphans.size} orphans. Cleaning up an orphan removes its own all at once.`;
 }

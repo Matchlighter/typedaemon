@@ -185,7 +185,7 @@ export class System extends Component {
                                 <div className="sys-section-head">
                                     <h2>Cross-app calls</h2>
                                     <span className="cnt">{calls.length}</span>
-                                    <span className="note">Persisted RPC — survives restarts; pending calls wait for their target.</span>
+                                    <span className="note">Persisted RPC that survives restarts. A pending call waits for its target.</span>
                                 </div>
                                 <ActionError error={this.cancelling.error} />
                                 {calls.length === 0 ? <p className="note">No pending cross-app calls.</p> : (

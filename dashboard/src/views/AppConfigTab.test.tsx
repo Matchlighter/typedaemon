@@ -59,7 +59,7 @@ describe('App Config tab', () => {
         await mount();
         await snapshot(snap());
         expect(text()).toContain('/config/typedaemon/config.yaml : 31');
-        expect(text()).toContain('Edit in VS Code — saving the file reloads this app.');
+        expect(text()).toContain('Edit it in VS Code. Saving the file reloads this app.');
     });
 
     it('copies just the file path, and confirms', async () => {

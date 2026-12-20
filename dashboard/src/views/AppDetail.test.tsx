@@ -148,7 +148,7 @@ describe('App detail: header', () => {
         await snapshot(detail({ row: row('stopped', { stoppedOverride: true }) }));
         expect(host.querySelector('header .badge')!.textContent).toBe('stopped · override');
         const notice = host.querySelector('[role="status"].appd-override')!;
-        expect(notice.textContent).toContain('resets on next config reload');
+        expect(notice.textContent).toContain('until the next config reload');
     });
 });
 
@@ -383,7 +383,7 @@ describe('App detail: dead', () => {
     it('says it restarts on next save when watching, with a primary Restart now', async () => {
         await mount();
         await snapshot(dead());
-        expect(host.querySelector('header')!.textContent).toMatch(/died .*Watching — restarts on next save/);
+        expect(host.querySelector('header')!.textContent).toMatch(/died .*Restarts on next save/);
         expect(button(/Restart now/).classList.contains('btn-primary')).toBe(true);
     });
 

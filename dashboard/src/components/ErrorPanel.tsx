@@ -84,7 +84,7 @@ function Plugins({ plugins }: { plugins: NonNullable<ErrorPanelProps['plugins']>
                     </li>
                 ))}
             </ul>
-            {plugins.every(pluginHealthy) && <span className="errpanel-muted errpanel-hint">Plugins were healthy, so this is an app bug — not a connection issue.</span>}
+            {plugins.every(pluginHealthy) && <span className="errpanel-muted errpanel-hint">Plugins were healthy, so this is an app bug, not a connection issue.</span>}
         </section>
     );
 }

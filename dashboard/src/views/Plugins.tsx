@@ -79,7 +79,7 @@ export class Plugins extends Component<{ selected?: string }> {
                     {selectedRow && <Suspense fallback={null}><PluginDetailPanel key={selectedRow.id} row={selectedRow} /></Suspense>}
                     {selected && !selectedRow && <p className="note">No such plugin: "{selected}" is not in the config.</p>}
                 </ListStates>
-                <p className="note">Plugins are declared in the TypeDaemon config file. Add or remove them there — this page reflects changes live.</p>
+                <p className="note">Plugins are declared in the TypeDaemon config file. Add or remove them there and this page updates live.</p>
             </>
         );
     }
