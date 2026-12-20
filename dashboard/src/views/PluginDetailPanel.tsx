@@ -24,7 +24,7 @@ export default class PluginDetailPanel extends Component<{ row: PluginRow }> {
         return (
             <section className="card plugin-detail" aria-label={`${row.id} detail`}>
                 <header className="plugin-detail-head">
-                    <h2>{row.id} <span className="plugin-detail-sub">· detail</span></h2>
+                    <h2>{row.id}</h2>
                     <button type="button" className="btn" disabled={this.reconnect.busy || row.state !== 'started'}
                         onClick={() => void this.reconnect.run(row.id)}>Reconnect</button>
                 </header>
@@ -35,9 +35,9 @@ export default class PluginDetailPanel extends Component<{ row: PluginRow }> {
                         <LogsView viewKey={`plugin:${row.id}`} sources={[{ kind: 'plugin', id: row.id }]} emptyHint="Lines appear here as the plugin logs." />
                     </section>
                     <section className="plugins-config" aria-label="Config">
-                        <h3 className="lbl">Config · read-only</h3>
+                        <h3 className="lbl">Config</h3>
                         <JsonViewer value={row.config} scope={`plugin-config/${row.id}`} />
-                        <p className="note">Secrets hidden · edit in the config file.</p>
+                        <p className="note">Secrets are hidden.</p>
                     </section>
                 </div>
             </section>

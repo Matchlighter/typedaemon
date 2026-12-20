@@ -9,7 +9,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { InternalKeysToggle } from '../components/InternalKeysToggle';
 import { Icon } from '../components/Icon';
 import { ListStates } from '../components/ListStates';
-import { InfoBanner } from '../components/InfoBanner';
 import { StorageKeyRow, StorageTableHead } from '../components/StorageKeyRow';
 import { ConfirmedAction } from '../stores/confirmed_action';
 import { scopedPath, sharedJsonViewState } from '../stores/json_view_state';
@@ -64,9 +63,8 @@ export class AppStorageTab extends Component<{ appId: string }> {
                     <input type="search" className="input-pill" placeholder="Filter keys" aria-label="Filter keys"
                         value={this.ui.filter} onChange={e => { this.ui.filter = e.target.value }} />
                     <InternalKeysToggle checkbox count={internal} shown={this.ui.showInternal} onToggle={() => { this.ui.showInternal = !this.ui.showInternal }} />
-                    {data?.path && <span className="stor-meta note">Store: <code className="stor-path mono">{data.path}</code> · live</span>}
+                    {data?.path && <span className="stor-meta note">Store: <code className="stor-path mono">{data.path}</code></span>}
                 </div>
-                <InfoBanner>Deleting a key removes it from the store only. The running app keeps its in-memory value until it writes that key again or restarts.</InfoBanner>
                 <ActionError error={this.deletion.error} />
                 <ListStates
                     status={this.storage.listStatus}

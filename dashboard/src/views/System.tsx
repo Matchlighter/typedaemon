@@ -175,7 +175,7 @@ export class System extends Component {
 
                                 {sys.resolvedConfig && (
                                     <section className="card sys-config" aria-label="Resolved system config">
-                                        <h2>Resolved system config <span className="note">read-only</span></h2>
+                                        <h2>Resolved system config</h2>
                                         <JsonViewer value={sys.resolvedConfig} scope="system-config" />
                                     </section>
                                 )}
@@ -185,7 +185,6 @@ export class System extends Component {
                                 <div className="sys-section-head">
                                     <h2>Cross-app calls</h2>
                                     <span className="cnt">{calls.length}</span>
-                                    <span className="note">Persisted RPC that survives restarts. A pending call waits for its target.</span>
                                 </div>
                                 <ActionError error={this.cancelling.error} />
                                 {calls.length === 0 ? <p className="note">No pending cross-app calls.</p> : (

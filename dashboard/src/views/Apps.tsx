@@ -135,7 +135,7 @@ function Orphans({ orphans }: { orphans: OrphanRow[] }) {
                 <Icon path={mdiAlertOutline} size={18} className="apps-orphans-icon" />
                 <h2>Orphaned apps</h2>
                 <span className="cnt">{orphans.length}</span>
-                <span className="note">Removed from config, but leftovers still exist. Cleanup runs their destroyers.</span>
+                <span className="note">No longer in the config, but their leftovers remain.</span>
             </header>
             <div className="tbl-wrap">
                 <table className="tbl tbl-stack apps-orphan-table">
@@ -201,7 +201,7 @@ export class Apps extends Component<{ children?: ReactNode }> {
                 </ListStates>
                 {data && data.orphans.length > 0 && <Orphans orphans={data.orphans} />}
                 <p className="note">
-                    Apps are declared in {configPath ? <span className="mono">{configPath}</span> : 'the TypeDaemon config file'}. Add or remove them there and this page updates live.
+                    Apps are declared in {configPath ? <span className="mono">{configPath}</span> : 'the TypeDaemon config file'}.
                 </p>
                 {this.props.children}
             </>

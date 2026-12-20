@@ -123,7 +123,7 @@ export function attentionItems({ apps, orphans, plugins, calls }: OverviewInput)
             const n = a.failedResumes;
             items.push({
                 key: `resume:${a.id}`, severity: 'warn', badge: { kind: 'resumable', state: 'failed' }, subject: a.name,
-                text: `has ${plural(n, 'resumable')} that failed to resume`, detail: 'Retried at every start until fixed or discarded', detailTone: 'muted',
+                text: `has ${plural(n, 'resumable')} that failed to resume`, detail: 'Retried each time the app starts', detailTone: 'muted',
                 href: appHref(a.id, 'resumables'), action: 'View resumables',
             });
         }

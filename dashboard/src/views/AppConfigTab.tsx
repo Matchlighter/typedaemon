@@ -30,7 +30,7 @@ export class AppConfigTab extends Component<{ appId: string }> {
                 >
                     {data && <>
                         <div className="cfg-head">
-                            <span className="note"><strong className="cfg-title">Resolved config</strong> read-only · after defaults &amp; merges</span>
+                            <span className="note"><strong className="cfg-title">Resolved config</strong></span>
                             {location && data.file && (
                                 <span className="cfg-file">
                                     <code className="cfg-path mono">{location}</code>
@@ -39,7 +39,7 @@ export class AppConfigTab extends Component<{ appId: string }> {
                             )}
                         </div>
                         <JsonViewer value={data.config} scope={`config/${this.props.appId}`} annotations={defaultAnnotations(data.defaults)} />
-                        <p className="note">Edit it in VS Code. Saving the file reloads this app.</p>
+                        <p className="note">Saving the config file reloads this app.</p>
                     </>}
                 </ListStates>
             </section>

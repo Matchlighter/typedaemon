@@ -60,7 +60,7 @@ describe('ResumableCard', () => {
         expect(out).toContain('resumable-card-failed');
         expect(out).toContain('Error: no method preheat_then_cool');
         expect(out).toContain('3 attempts');
-        expect(out).toContain('Retried on every start until fixed or discarded.');
+        expect(out).toContain('Retried each time the app starts.');
     });
 
     it('singular attempt; non-failed shows no failure bits', () => {

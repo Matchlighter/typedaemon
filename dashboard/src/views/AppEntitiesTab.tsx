@@ -68,8 +68,8 @@ export class AppEntitiesTab extends Component<{ appId: string }> {
                 </ListStates>
                 <p className="note ents-foot">
                     {this.ui.segment === 'unlinked'
-                        ? <>Unlinked: exists in HA / <code>auto_clean</code> registry, but no running app registers it. TypeDaemon removes them on the next start; delete them now here.</>
-                        : <>Showing {rows.length} of {total} · state updates live</>}
+                        ? <>These are still in Home Assistant, but no running app registers them. TypeDaemon removes them on its next start, or you can delete them now.</>
+                        : <>Showing {rows.length} of {total}</>}
                 </p>
                 <EntityDeleteDialog deletion={this.deletion} />
             </section>
