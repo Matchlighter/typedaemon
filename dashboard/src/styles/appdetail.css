@@ -44,10 +44,10 @@
 /* Phone: tabs become scrolling pills, actions stick to the bottom (above the tab bar) */
 @media (max-width: 640px) {
     .appd-tabs { border-bottom: 0; gap: 8px; }
-    .appd-tabs a { height: 36px; border-radius: 18px; border-bottom: 0; background: var(--sunk); }
+    .appd-tabs a { height: 36px; border-radius: 6px; border-bottom: 0; background: var(--sunk); }
     .appd-tabs a[aria-current="page"] { background: var(--prib); }
     .appd-actions { position: fixed; left: 0; right: 0; bottom: 56px; z-index: 5; padding: 8px 16px; background: var(--hdr); border-top: 1px solid var(--div); }
-    .appd-actions .btn { flex: 1; justify-content: center; height: 44px; border-radius: 22px; }
+    .appd-actions .btn { flex: 1; justify-content: center; height: 44px; border-radius: 6px; }
     .appd-actions .appd-phone-hide { display: none; }
     .appd-head { grid-template-columns: 1fr; }
     /* The top bar carries the back link and the app's name */

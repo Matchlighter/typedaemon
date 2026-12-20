@@ -37,5 +37,5 @@
     .errpanel-code { font-size: 11.5px; }
     .errpanel-stack summary { min-height: 44px; }
     .errpanel-actions { flex: 1 1 100%; }
-    .errpanel-actions .btn { height: 44px; border-radius: 22px; flex: 1; }
+    .errpanel-actions .btn { height: 44px; border-radius: 6px; flex: 1; }
 }
