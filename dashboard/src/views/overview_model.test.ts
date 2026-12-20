@@ -76,7 +76,9 @@ describe('attentionItems', () => {
     it('summarizes what an orphan left behind', () => {
         const summary = { removedAt: 5, entities: 3, storageKeys: 0, dirBytes: 48 * 1024, destroyers: ['A', 'B'] };
         const [item] = attentionItems(input({ orphans: [{ id: 'old', summary }] }));
-        expect(item).toMatchObject({ at: 5, detail: '3 entities still in HA · 2 pending destroyers · operating dir 48.0 KB' });
+        expect(item).toMatchObject({ at: 5, detail: '3 entities still in HA, 2 pending destroyers, operating dir 48.0 KB' });
+        const [bare] = attentionItems(input({ orphans: [{ id: 'old', summary: { ...summary, entities: 0, destroyers: [] } }] }));
+        expect(bare.detail).toBe('operating dir 48.0 KB');
     });
 
     it('flags calls stuck on a dead target, linking to the System page', () => {

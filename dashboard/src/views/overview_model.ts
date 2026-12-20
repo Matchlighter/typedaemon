@@ -85,7 +85,11 @@ function pluginProblem(p: PluginRow): PluginProblem | undefined {
 function orphanDetail(o: OrphanRow): string {
     const s = o.summary;
     if (!s) return 'Clean up its leftovers';
-    return [`${plural(s.entities, 'entity', 'entities')} still in HA`, `${plural(s.destroyers.length, 'pending destroyer')}`, `operating dir ${formatBytes(s.dirBytes)}`].join(' · ');
+    return [
+        s.entities > 0 && `${plural(s.entities, 'entity', 'entities')} still in HA`,
+        s.destroyers.length > 0 && plural(s.destroyers.length, 'pending destroyer'),
+        `operating dir ${formatBytes(s.dirBytes)}`,
+    ].filter(Boolean).join(', ');
 }
 
 /** Everything that needs the operator, errors first; each links to where it is fixed */
