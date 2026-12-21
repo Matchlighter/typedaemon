@@ -1,5 +1,4 @@
 
-import type { WebsocketEntityBackend } from "../backends/websocket";
 import { action } from "mobx";
 import { RawStatePayload } from "..";
 import { EntityClass, EntityOptionsCommon, definedProperties, discoveryPassOptions, requireOneOf } from "./base";
@@ -27,13 +26,8 @@ export class TDEvent extends EntityClass<boolean, {}, EventOptions> {
     /** Fire an event of type `event` (one of `event_types`) in HA, with extra `attributes` on the entity's state */
     @action fire(event: string, attributes?: Record<string, any>) {
         requireOneOf(event, this.options?.event_types, "event types");
-        const backend = this.backend;
-        if (backend.kind == "websocket") {
-            (backend as WebsocketEntityBackend).fire(this, { event_type: event, event_attributes: attributes });
-        } else {
-            // HA's MQTT event takes only a JSON object: `event_type` plus the attributes
-            this.mqttConn.publish(this.mqtt_state_topic, JSON.stringify({ ...attributes, event_type: event }));
-        }
+        // HA's MQTT event takes only a JSON object: `event_type` plus the attributes
+        this.fire_in_ha({ event_type: event, event_attributes: attributes }, JSON.stringify({ ...attributes, event_type: event }));
     }
 
     // #region MQTT encoding

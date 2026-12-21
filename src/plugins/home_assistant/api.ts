@@ -425,7 +425,10 @@ export type { HassBoolean } from "./entity_api/input";
 export type { EventDataFilter } from "./event_filter";
 
 export type { EntityClass, EntityClassConstructor, EntityClassOptions } from "./entity_api/domains/base";
-/** A domain of `ha.entity` */
+/**
+ * A key of `ha.entity`. Usually HA's domain, but not always: `infrared_emitter` and `infrared_receiver` are both HA's
+ * `infrared`, `radio_frequency_transmitter` is `radio_frequency`, `stream_camera` is `camera` (the class's static `domain` is HA's)
+ */
 export type EntityDomain = keyof typeof domain_entities;
 /** The entity class of a domain of `ha.entity` */
 export type EntityClassForDomain<D extends EntityDomain> = D extends keyof typeof domain_entities ? InstanceType<typeof domain_entities[D]> : never;

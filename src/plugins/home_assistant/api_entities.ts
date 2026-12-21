@@ -420,6 +420,12 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         /** Create a `button` entity and call the decorated method when it is pressed. Or `new ha.entity.button(id, options)` */
         button: handlerMethodApi(domain_entities.button, "pressed"),
+
+        /** Create an `infrared` emitter whose decorated method transmits HA's commands (`on_send_command`) */
+        infrared_emitter: handlerMethodApi(domain_entities.infrared_emitter, "send_command"),
+
+        /** Create a `radio_frequency` transmitter whose decorated method transmits HA's commands (`on_send_command`). Integration backend only */
+        radio_frequency_transmitter: handlerMethodApi(domain_entities.radio_frequency_transmitter, "send_command"),
         /** Create a `scene` entity and call the decorated method when it is activated. Or `new ha.entity.scene(id, options)` */
         scene: handlerMethodApi(domain_entities.scene, "pressed"),
     }

@@ -6,8 +6,9 @@ module is one `bridge_platform(...)` call: it builds the entity class from `Type
 the domain, with the service methods forwarded to TypeDaemon.
 
 HA only sets up an integration's entity platform from a module of that name, so every domain the bridge can create has a
-module here. Domains with a TypeDaemon encoding (switch, fan, ...) configure theirs with `bridge_platform(...)`; the rest
-are `generic_platform(__name__)` stubs. A platform is set up the first time TypeDaemon registers an entity of its domain.
+module here. Domains with a TypeDaemon encoding (switch, fan, ...) configure theirs with `bridge_platform(...)`, or
+`bridge_role_platform(...)` for domains with several HA entity classes (infrared's emitters and receivers); the rest are
+`generic_platform(__name__)` stubs. A platform is set up the first time TypeDaemon registers an entity of its domain.
 
 Custom entities (TypeDaemon's escape hatch; the register message carries `services`) use a generic class for the domain
 instead (`generic_entity_class`): HA's entity class for the domain, with each listed service forwarded by its HA entity
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 import contextlib
+from dataclasses import dataclass, field
 from enum import Enum, IntFlag
 import functools
 import importlib
@@ -238,9 +240,21 @@ class TypeDaemonEntity(Entity):
     # Properties an update keeps when it leaves them out (TypeDaemon sends them only when they change; null clears them)
     retained_properties: ClassVar[frozenset[str]] = frozenset()
 
+    # `(property, value)` the entity's properties must carry, for classes of a role (see `bridge_role_platform`)
+    td_role: ClassVar[tuple[str, Any] | None] = None
+
+    # Properties HA's class reads unchecked, so registers and updates must carry them (not null)
+    required_properties: ClassVar[frozenset[str]] = frozenset()
+
     @classmethod
     def coerce_properties(cls, properties: dict[str, Any]) -> dict[str, Any]:
-        """Convert property values per `property_types`. Raises InvalidProperties for values HA can't take."""
+        """Convert property values per `property_types`. Raises InvalidProperties for values HA can't take, for missing
+        `required_properties` and for a role other than the class's."""
+        if missing := sorted(key for key in cls.required_properties if properties.get(key) is None):
+            raise InvalidProperties(f"Missing {', '.join(missing)}")
+        if cls.td_role is not None and properties.get(cls.td_role[0]) != cls.td_role[1]:
+            name, value = cls.td_role
+            raise InvalidProperties(f"{name} must stay {value!r}, got {properties.get(name)!r}")
         coerced = dict(properties)
         for key, convert in cls.property_types.items():
             if coerced.get(key) is not None:
@@ -324,6 +338,12 @@ class TypeDaemonEntity(Entity):
         """Whether TypeDaemon handles `td_service`; when not, the HA entity class's own method runs."""
         return True
 
+    @callback
+    def async_fire(self, msg: dict[str, Any]) -> bool:
+        """Handle `typedaemon/entity/fire` (eg an event entity's event): whether the message fired the entity. Raises
+        HomeAssistantError for a message HA refuses. Domains that are fired override it (in a mixin)."""
+        return False
+
     async def async_call_td(self, service: str, data: dict[str, Any]) -> Any:
         """Have TypeDaemon run `service` on the entity; returns its handler's result (JSON) or raises its error."""
         if self.owner is None:
@@ -377,6 +397,8 @@ def bridge_entity_class(
     attr_properties: Iterable[str] = (),
     mixins: Iterable[type] = (),
     name: str | None = None,
+    role: tuple[str, Any] | None = None,
+    required_properties: Iterable[str] = (),
 ) -> type[TypeDaemonEntity]:
     """Build a bridge entity class for HA's entity class of a domain.
 
@@ -385,6 +407,8 @@ def bridge_entity_class(
     - `attr_properties`: properties HA's class computes from others (eg FanEntity's `is_on`) that should read
       `_attr_<name>`, as TypeDaemon sends them, instead
     - `mixins`: classes placed before `TypeDaemonEntity`, to override its hooks (eg `on_properties_applied`) or HA's methods
+    - `role`: `(property, value)` the class's properties must carry (see `bridge_role_platform`)
+    - `required_properties`: properties the class's properties must carry, not null (eg those HA's class reads unchecked)
 
     Properties of HA's class whose values are dataclasses (a todo list's `todo_items`, a calendar's `event`) are converted
     from JSON objects, and made to read `_attr_<name>` where HA's class doesn't (see `_data_properties`).
@@ -393,6 +417,8 @@ def bridge_entity_class(
     namespace: dict[str, Any] = {
         "ha_needs_hass": "hass" in inspect.signature(ha_entity_class.__init__).parameters,
         "property_types": {**TypeDaemonEntity.property_types, **data_properties, **(property_types or {})},
+        "td_role": role,
+        "required_properties": frozenset(required_properties),
         **{name: _attr_property(name) for name in attr_properties},
         **{
             method: _forward_service(method, td_service, getattr(ha_entity_class, method))
@@ -406,6 +432,45 @@ def bridge_entity_class(
     )
 
 
+@dataclass(frozen=True)
+class BridgeClass:
+    """A bridge entity class of a domain, as `bridge_entity_class` takes it (`bridge_role_platform` builds it).
+    `supported_features` and `device_class` are converted to the domain's enums unless `property_types` says otherwise
+    (see `domain_property_types`)."""
+
+    ha_entity_class: type[Entity]
+    services: Mapping[str, str] = field(default_factory=dict)
+    property_types: Mapping[str, Callable[[Any], Any]] | None = None
+    attr_properties: Iterable[str] = ()
+    mixins: Iterable[type] = ()
+    required_properties: Iterable[str] = ()
+
+    def build(self, domain: str, role: tuple[str, Any] | None = None) -> type[TypeDaemonEntity]:
+        """The entity class for `domain` entities (in `role`, if given)."""
+        return bridge_entity_class(
+            self.ha_entity_class,
+            self.services,
+            {**domain_property_types(_domain_module(domain)), **(self.property_types or {})},
+            self.attr_properties,
+            self.mixins,
+            role=role,
+            required_properties=self.required_properties,
+        )
+
+
+# The bridge class for a typed entity's registered properties (raises InvalidProperties when none fits)
+EntityClassSelector = Callable[[Mapping[str, Any]], type[TypeDaemonEntity]]
+
+
+def _platform_setup(domain: str, select: EntityClassSelector | None):
+    async def async_setup_entry(
+        hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    ) -> None:
+        hass.data[DOMAIN][DATA_BRIDGE_PLATFORMS][domain] = (select, async_add_entities)
+
+    return async_setup_entry
+
+
 def bridge_platform(
     domain: str,
     ha_entity_class: type[Entity],
@@ -413,24 +478,31 @@ def bridge_platform(
     property_types: Mapping[str, Callable[[Any], Any]] | None = None,
     attr_properties: Iterable[str] = (),
     mixins: Iterable[type] = (),
+    required_properties: Iterable[str] = (),
 ):
-    """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities (see `bridge_entity_class`).
-    `supported_features` and `device_class` are converted to the domain's enums unless `property_types` says otherwise
-    (see `domain_property_types`)."""
-    entity_class = bridge_entity_class(
-        ha_entity_class,
-        services,
-        {**domain_property_types(_domain_module(domain)), **(property_types or {})},
-        attr_properties,
-        mixins,
-    )
+    """A platform `async_setup_entry` that lets TypeDaemon create `domain` entities of HA's `ha_entity_class` (see
+    `BridgeClass`)."""
+    entity_class = BridgeClass(
+        ha_entity_class, services, property_types, attr_properties, mixins, required_properties
+    ).build(domain)
+    return _platform_setup(domain, lambda properties: entity_class)
 
-    async def async_setup_entry(
-        hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
-    ) -> None:
-        hass.data[DOMAIN][DATA_BRIDGE_PLATFORMS][domain] = (entity_class, async_add_entities)
 
-    return async_setup_entry
+def bridge_role_platform(domain: str, role_property: str, roles: Mapping[str, BridgeClass]):
+    """A platform `async_setup_entry` for a domain whose entities are of one of several HA entity classes (eg infrared's
+    emitters and receivers): TypeDaemon names the class by the `role_property` it registers (eg `device_class`), the
+    key of `roles`. An entity keeps its role: properties with another (or none) are refused as invalid."""
+    classes = {key: spec.build(domain, (role_property, key)) for key, spec in roles.items()}
+
+    def select(properties: Mapping[str, Any]) -> type[TypeDaemonEntity]:
+        if (entity_class := classes.get(properties.get(role_property))) is None:
+            raise InvalidProperties(
+                f"{domain} entities need {role_property} {' or '.join(map(str, classes))}, "
+                f"got {properties.get(role_property)!r}"
+            )
+        return entity_class
+
+    return _platform_setup(domain, select)
 
 
 def generic_platform(module_name: str):
@@ -438,14 +510,7 @@ def generic_platform(module_name: str):
 
     Pass the platform module's `__name__`, which names the domain.
     """
-    domain = module_name.rpartition(".")[2]
-
-    async def async_setup_entry(
-        hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
-    ) -> None:
-        hass.data[DOMAIN][DATA_BRIDGE_PLATFORMS][domain] = (None, async_add_entities)
-
-    return async_setup_entry
+    return _platform_setup(module_name.rpartition(".")[2], None)
 
 
 class UnsupportedDomain(HomeAssistantError):
@@ -461,9 +526,9 @@ _ENTITY_PLATFORMS = frozenset(Platform)
 
 async def async_setup_bridge_platform(
     hass: HomeAssistant, domain: str
-) -> tuple[type[TypeDaemonEntity] | None, AddConfigEntryEntitiesCallback]:
-    """Set up the bridge platform for `domain` unless it is already; returns `(domain's bridge class or None,
-    async_add_entities)`. Raises UnsupportedDomain when this integration has no platform for the domain."""
+) -> tuple[EntityClassSelector | None, AddConfigEntryEntitiesCallback]:
+    """Set up the bridge platform for `domain` unless it is already; returns `(selector of the domain's bridge class,
+    None for custom entities only; async_add_entities)`. Raises UnsupportedDomain when this integration has no platform for the domain."""
     data = hass.data[DOMAIN]
     platforms = data[DATA_BRIDGE_PLATFORMS]
     if domain not in platforms:
@@ -634,13 +699,15 @@ async def async_upsert_entity(
     A config with `services` makes a custom entity (see `generic_entity_class`). Raises UnsupportedDomain,
     InvalidServices or InvalidProperties (before creating or changing anything).
     """
-    entity_class, async_add_entities = await async_setup_bridge_platform(hass, domain)
+    select, async_add_entities = await async_setup_bridge_platform(hass, domain)
     td_services: frozenset[str] = frozenset()
     if (services := config.get(CONF_SERVICES)) is not None:
         entity_class = generic_entity_class(domain)
         td_services = entity_class.check_services(services)
-    elif entity_class is None:
+    elif select is None:
         raise UnsupportedDomain(f"TypeDaemon can only create {domain} entities as custom entities")
+    else:
+        entity_class = select(config["ha_properties"])
     properties = entity_class.coerce_properties(config["ha_properties"])
 
     key = (domain, config[CONF_UNIQUE_ID])

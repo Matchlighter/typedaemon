@@ -39,9 +39,22 @@ date_type = _iso(date.fromisoformat, "date")
 time_type = _iso(time.fromisoformat, "time")
 
 
+# Encoders of HA argument types JSON can't carry otherwise (eg an infrared command), registered by the platforms using them
+_ENCODERS: dict[type, Callable[[Any], Any]] = {}
+
+
+def register_json_encoder(cls: type, encode: Callable[[Any], Any]) -> None:
+    """Have `to_json` encode instances of `cls` (and subclasses) with `encode`, which returns JSON (or values `to_json`
+    takes)."""
+    _ENCODERS[cls] = encode
+
+
 def to_json(value: Any) -> Any:
     """`value` as JSON: dataclasses as objects without their None fields, dates and times as ISO 8601, enums as their
-    values, sets and tuples as lists."""
+    values, sets and tuples as lists, types with a registered encoder (see `register_json_encoder`) as it says."""
+    for cls, encode in _ENCODERS.items():
+        if isinstance(value, cls):
+            return to_json(encode(value))
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {
             field.name: to_json(item)

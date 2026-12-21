@@ -107,7 +107,8 @@ export const reregisterDelay = (failures: number) => backoffDelay(failures);
  * - `typedaemon/entity/update` replaces the `ha_properties` snapshot and/or sets `available`. Retained properties
  *   (`ws_retained_properties`, eg a camera's image) are left out while unchanged, and HA keeps them.
  * - `typedaemon/entity/fire` fires a device trigger (domain `device_automation`, which is no entity: HA lists it on the
- *   device and runs the automations attached to it) or an event entity (`event_type`, `event_attributes?`).
+ *   device and runs the automations attached to it), an event entity (`event_type`, `event_attributes?`) or an
+ *   infrared receiver (`signal`).
  * - `typedaemon/tag/scan` reports a tag scan to HA's tag component (tags aren't entities, nothing is registered).
  * - `typedaemon/entity/remove` deletes the entity and its registry entry.
  * - `typedaemon/entity/release` moves the entity's registry entry to MQTT (switching the entity to the MQTT backend).
@@ -327,9 +328,12 @@ export class WebsocketEntityBackend implements EntityBackend {
         await this.request("typedaemon/entity/update", { ...this.ident(entity), ...change });
     }
 
-    /** Fire a device trigger (`typedaemon/entity/fire`: HA runs the automations attached to it) or, with `event`, an event entity */
-    fire(entity: TDAbstractEntity<any>, event?: { event_type: string, event_attributes?: Record<string, any> }) {
-        this.request("typedaemon/entity/fire", { ...this.ident(entity), ...event }).catch(err => this.logError(entity, "firing", err));
+    /**
+     * Fire a device trigger (`typedaemon/entity/fire`: HA runs the automations attached to it), or an entity with the
+     * domain's `data`: an event entity's `{event_type, event_attributes?}`, an infrared receiver's `{signal}`
+     */
+    fire(entity: TDAbstractEntity<any>, data?: Record<string, any>) {
+        this.request("typedaemon/entity/fire", { ...this.ident(entity), ...data }).catch(err => this.logError(entity, "firing", err));
     }
 
     /** Report a scan of tag `tag_id` by the entity's device (`typedaemon/tag/scan`): HA fires `tag_scanned` */

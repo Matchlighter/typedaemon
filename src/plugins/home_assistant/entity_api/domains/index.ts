@@ -15,10 +15,12 @@ import { TDEvent } from "./event";
 import { TDFan } from "./fan";
 import { TDHumidifier } from "./humidifier";
 import { TDImage } from "./image";
+import { TDInfraredEmitter, TDInfraredReceiver } from "./infrared";
 import { TDLawnMower } from "./lawn_mower";
 import { TDLight } from "./light";
 import { TDLock } from "./lock";
 import { TDNumber } from "./number";
+import { TDRadioFrequencyTransmitter } from "./radio_frequency";
 import { TDScene } from "./scene";
 import { TDSiren } from "./siren";
 import { TDStreamCamera } from "./stream_camera";
@@ -67,6 +69,10 @@ export const domain_entities = {
     humidifier: TDHumidifier,
     /** The `image` entity class: `new ha.entity.image(id, options)`, then `ha.registerEntity()` */
     image: TDImage,
+    /** The `infrared` emitter entity class (HA's infrared consumers send commands through it): `new ha.entity.infrared_emitter(id, options)`, then `ha.registerEntity()` */
+    infrared_emitter: TDInfraredEmitter,
+    /** The `infrared` receiver entity class (reports received signals to HA): `new ha.entity.infrared_receiver(id, options)`, then `ha.registerEntity()` */
+    infrared_receiver: TDInfraredReceiver,
     /** The `lawn_mower` entity class: `new ha.entity.lawn_mower(id, options)`, then `ha.registerEntity()` */
     lawn_mower: TDLawnMower,
     /** The `light` entity class: `new ha.entity.light(id, options)`, then `ha.registerEntity()` */
@@ -75,6 +81,8 @@ export const domain_entities = {
     lock: TDLock,
     /** The `number` entity class: `new ha.entity.number(id, options)`, then `ha.registerEntity()` */
     number: TDNumber,
+    /** The `radio_frequency` transmitter entity class (HA's RF consumers send commands through it; integration backend only): `new ha.entity.radio_frequency_transmitter(id, options)`, then `ha.registerEntity()` */
+    radio_frequency_transmitter: TDRadioFrequencyTransmitter,
     /** The `scene` entity class: `new ha.entity.scene(id, options)`, then `ha.registerEntity()` */
     scene: TDScene,
     /** The `select` entity class: `new ha.entity.select(id, options)`, then `ha.registerEntity()` */
