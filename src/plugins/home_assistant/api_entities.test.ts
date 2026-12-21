@@ -13,6 +13,7 @@ import { EntityStore } from './entity_api/store';
 import { TDScene } from './entity_api/domains/scene';
 import { TDSensor } from './entity_api/domains/sensor';
 import { TDSwitch } from './entity_api/domains/switch';
+import type { WeatherState } from './entity_api/domains/weather';
 
 /** The HA API, with entities registering into a fake store; `send` delivers an MQTT command to the entity (MQTT only) */
 function setup(backend: "mqtt" | "websocket" = "mqtt") {
@@ -291,6 +292,29 @@ describe("ha.entity decorators", () => {
         await flushPluginAnnotations(app);
         await registered[0].invoke("send_command", [command]);
         expect(sent).toEqual([[app, command]]);
+    });
+
+    it("weather takes the condition and measurements from the decorated accessor", async () => {
+        const { api, registered } = setup("websocket");
+        class App {
+            @api.entity.weather({ id: "uuid:ent1" })
+            accessor now: WeatherState = { condition: "sunny", temperature: 21.5, humidity: 40 };
+
+            // @ts-expect-error: a weather state, not a bare condition
+            @api.entity.weather({ id: "uuid:ent2" })
+            get bad() { return "sunny" }
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        const w = registered.find(e => e.uuid.endsWith("ent1"));
+        expect([w.state, w.temperature, w.humidity]).toEqual(["sunny", 21.5, 40]);
+
+        app.now = { condition: "rainy", wind_speed: 12 };
+        expect([w.state, w.temperature, w.wind_speed]).toEqual(["rainy", undefined, 12]);
+
+        // A condition HA doesn't know is refused whole: nothing of it applies
+        app.now = { condition: "drizzly" as any, temperature: 3 };
+        expect([w.state, w.temperature, w.wind_speed]).toEqual(["rainy", undefined, 12]);
     });
 });
 

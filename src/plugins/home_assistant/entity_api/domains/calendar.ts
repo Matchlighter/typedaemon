@@ -1,5 +1,5 @@
 import type { EntityBackendKind } from "../backends";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, InvalidServiceCall, WsServiceDecoders } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, InvalidServiceCall, WsResultEncoders, WsServiceDecoders } from "./base";
 import { dateOrDatetimeText, isDateText } from "./date_text";
 
 /** Status of a calendar event (RFC 5545 `STATUS`, without `CANCELLED`: a calendar doesn't return cancelled events) */
@@ -194,11 +194,12 @@ export class TDCalendar extends EntityClass<CalendarEvent | null, CalendarServic
         };
     }
 
-    protected async ws_handle_service(service: string, data: Record<string, any>): Promise<unknown> {
-        if (service != "get_events") return super.ws_handle_service(service, data);
-        const args = this.ws_services().get_events!.call(this, data);
-        // The handler's events are the answer, as JSON
-        return checkEvents(await this.invoke("get_events", args));
+    protected ws_results(): WsResultEncoders<CalendarServices> {
+        return {
+            ...super.ws_results(),
+            // The handler's events are the answer, as JSON
+            get_events: checkEvents,
+        };
     }
 
     // #endregion

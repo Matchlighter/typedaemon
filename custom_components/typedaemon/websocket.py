@@ -564,6 +564,8 @@ SIGNAL = vol.Schema(
         vol.Optional("event_attributes"): dict,
         # For infrared receivers
         vol.Optional("signal"): SIGNAL,
+        # For weather entities
+        vol.Optional("forecast_types"): [vol.In(["daily", "hourly", "twice_daily"])],
     }
 )
 @callback
@@ -571,7 +573,8 @@ def websocket_fire_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Fire a device trigger (domain `device_automation`: run the automations attached to it), an event entity (record
-    the event given as `event_type`/`event_attributes`) or an infrared receiver (report the received `signal`)."""
+    the event given as `event_type`/`event_attributes`), an infrared receiver (report the received `signal`) or a weather
+    entity (push the forecasts of `forecast_types`, all if left out, to HA's forecast subscribers)."""
     if not _require_manager(hass, connection, msg):
         return
     unique_id = msg[CONF_UNIQUE_ID]

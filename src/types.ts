@@ -60,6 +60,7 @@ export type * from "./plugins/home_assistant/entity_api/domains/update"
 export type * from "./plugins/home_assistant/entity_api/domains/vacuum"
 export type * from "./plugins/home_assistant/entity_api/domains/valve"
 export type * from "./plugins/home_assistant/entity_api/domains/water_heater"
+export type * from "./plugins/home_assistant/entity_api/domains/weather"
 
 export type { MqttApi, SubscribeOptions, PublishOptions, MqttMessageHandler, Unsubscriber } from "./plugins/mqtt/api"
 export type { MQTTPluginConfig } from "./plugins/mqtt/plugin"
