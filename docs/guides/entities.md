@@ -131,6 +131,7 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `lawn_mower` | both | accessor (read/write activity) |
 | `light` | both | |
 | `lock` | both | |
+| `notify` | both | method (send_message) |
 | `number` | both | accessor (read/write) |
 | `radio_frequency_transmitter` | integration | method (send command) |
 | `scene` | both | method (activated) |
@@ -155,7 +156,28 @@ A `time`'s state is a time of day as `HH:MM:SS` text (`"07:30:00"`), and `on_set
 
 A `datetime`'s state is a JS `Date` (an instant), and `on_set_value` receives a `Date`. It reaches HA as ISO 8601 in UTC (`"2026-12-16T07:30:00.000Z"`), the zone HA stores datetimes in; HA shows it in the viewer's own zone, so there's no time zone option. A datetime that HA sends without a UTC offset is refused. `null` shows as unknown.
 
-A state that isn't a valid value for its domain (`"tomorrow"`, `"7:30"`, an invalid `Date`) throws a `TypeError` when assigned to `state`, or, from a decorated accessor or getter, when it's sent to HA. A `datetime` also accepts ISO 8601 text with a UTC offset, converted to a `Date`, so `persist_state` (which stores JSON) restores it.
+A state that isn't a valid value for its domain (`"tomorrow"`, `"7:30"`, an invalid `Date`) throws a `TypeError` when assigned to `state`; from a decorated accessor or getter, it's logged as the app's error and not sent. A `datetime` also accepts ISO 8601 text with a UTC offset, converted to a `Date`, so `persist_state` (which stores JSON) restores it.
+
+### Notify
+
+A `notify` entity receives notifications sent to it from HA. Set `on_send_message(message, title)`; without a handler the call fails with an error. Over MQTT HA sends only the message, so `title` is undefined there.
+
+Decorate a method to make it the handler:
+
+```ts
+@ha.entity.notify({ id: "alert" })
+alert(message: string, title?: string) {
+    console.log(title, message);
+}
+```
+
+Or create it in code:
+
+```ts
+const alert = new ha.entity.notify("alert");
+alert.on_send_message = (message, title) => console.log(title, message);
+ha.registerEntity(alert);
+```
 
 ## Entity backends
 

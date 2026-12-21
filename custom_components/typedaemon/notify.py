@@ -1,5 +1,12 @@
-"""Custom notify entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Notify entities created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.notify import NotifyEntity
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.NOTIFY,
+    NotifyEntity,
+    services={"async_send_message": "send_message"},
+)

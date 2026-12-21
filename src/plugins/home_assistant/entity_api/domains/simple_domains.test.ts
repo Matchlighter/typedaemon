@@ -5,6 +5,7 @@ import { TDDeviceTracker } from "./device_tracker";
 import { TDDeviceTrigger } from "./device_trigger";
 import { TDEvent } from "./event";
 import { TDImage } from "./image";
+import { TDNotify } from "./notify";
 import { TDNumber } from "./number";
 import { TDScene } from "./scene";
 import { TDSelect } from "./select";
@@ -79,6 +80,12 @@ const DOMAINS: Domain[] = [
         cases: [{ title: "press", cmd: { mqtt: [["command", "PRESS"]], ws: ["pressed"] }, invokes: [["pressed", []]] }],
     },
     {
+        name: "notify", make: () => new TDNotify("uuid:ent1"), services: ["send_message"],
+        cases: [
+            { title: "send_message", cmd: { mqtt: [["command", "hello"]], ws: ["send_message", { message: "hello" }] }, invokes: [["send_message", ["hello"]]] },
+        ],
+    },
+    {
         name: "scene", make: () => new TDScene("uuid:ent1"), services: ["pressed"],
         cases: [
             { title: "activate", cmd: { mqtt: [["command", "ON"]], ws: ["pressed"] }, invokes: [["pressed", []]] },
@@ -128,6 +135,14 @@ describe.each(Object.entries(ENTITY_ENCODINGS))("simple domain commands over %s"
             if (stateful) expect(entity.state).toBe(ok.invokes[0][1][0]);
             else expect(entity.state).toBeUndefined();
         });
+    });
+
+    it("notify passes the title over the integration only", async () => {
+        if (_encoding != "websocket") return;
+        const entity = new TDNotify("uuid:ent1");
+        const calls = recordHandlers(entity, ["send_message"]);
+        await (await connect(entity))({ mqtt: [], ws: ["send_message", { message: "hello", title: "Hi" }] });
+        expect(calls).toEqual([["send_message", ["hello", "Hi"]]]);
     });
 
     it("button ignores other payloads", async () => {
