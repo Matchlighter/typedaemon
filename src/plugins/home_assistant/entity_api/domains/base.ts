@@ -20,10 +20,41 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
     /** The options the entity was created with */
     declare readonly options: Readonly<TDAbstractEntityOptions & O>;
 
-    /** The state published to HA. Observable; assigning it updates HA */
-    @observable accessor state: T;
+    @observable private accessor _state: T;
+
+    /** The state published to HA. Observable; assigning it updates HA. Assigning a value `checkState` refuses throws */
+    get state(): T { return this._state }
+    set state(value: T) { this._state = this.checkState(value) }
+
     /** Extra attributes published to HA. Observable */
     @observable.struct accessor state_attrs: any = {};
+
+    /**
+     * `value` as a state: returns it (or a normalized copy, e.g. `HH:MM` as `HH:MM:SS`), or throws a `TypeError` if the
+     * domain can't take it. Runs on every assignment to `state`, decorated values included. Override to check states;
+     * `null` and `undefined` (unknown in HA) should pass.
+     */
+    protected checkState(value: T): T { return value }
+
+    /**
+     * Throw if the options can't be registered (a missing required option, a unit HA doesn't know). Runs on registering,
+     * not in the constructor: auto-clean builds stand-in instances without options. Override and call
+     * `super.validate_options()`.
+     */
+    protected validate_options(): void { }
+
+    /** Whether the app set the `on_<service>` handler (e.g. to offer the service's feature only then) */
+    protected hasHandler(service: keyof S & string): boolean {
+        return typeof (this as any)[`on_${service}`] == "function";
+    }
+
+    /**
+     * @internal Apply the value of the getter/accessor the entity is decorated onto (see `DecoratedValue`). Default:
+     * the value is `state`. Domains whose decorated value carries more (e.g. a location's coordinates) override it with
+     * the value's type. `any` here marks "not overridden" for `DecoratedValue`: `unknown` would be indistinguishable from
+     * an override taking an all-optional object (`{ a?: number } | null | undefined`).
+     */
+    applyDecoratedValue(value: any): void { this.state = value }
 
     /** @internal */
     getState(): T { return this.state }
@@ -49,14 +80,22 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
      */
     async invoke<K extends keyof S & string>(service: K, args: S[K]): Promise<unknown> {
         this.service_validators()[service]?.apply(this, args);
-        const handler: ((...args: S[K]) => unknown) | undefined = (this as any)[`on_${service}`];
-        if (handler) {
-            return await handler.apply(this, args);
+        if (this.hasHandler(service)) {
+            return await (this as any)[`on_${service}`].apply(this, args);
         }
-        const optimistic = this.optimistic_updates()[service];
         // Succeeding without doing anything would tell HA the command worked
-        if (!optimistic) throw new InvalidServiceCall(`No on_${service} handler: the app doesn't handle '${service}' on entity '${this.uuid}'`);
+        if (!this.applyOptimistic(service, args)) throw new InvalidServiceCall(`No on_${service} handler: the app doesn't handle '${service}' on entity '${this.uuid}'`);
+    }
+
+    /**
+     * @internal Apply `service`'s optimistic update (see `optimistic_updates()`), whether or not a handler is set.
+     * `false` if the service has none.
+     */
+    applyOptimistic<K extends keyof S & string>(service: K, args: S[K]): boolean {
+        const optimistic = this.optimistic_updates()[service];
+        if (!optimistic) return false;
         runInAction(() => optimistic.apply(this, args));
+        return true;
     }
 
     /**
@@ -84,6 +123,11 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         if (state_attrs != KEEP_ATTRS) {
             this.state_attrs = state_attrs || {};
         }
+    }
+
+    protected async _register_in_ha() {
+        this.validate_options();
+        await super._register_in_ha();
     }
 
     // #region MQTT encoding
@@ -152,6 +196,17 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
 export type EntityClassConstructor<E extends EntityClass<any, any, any>> = {
     new(id: string, options?: EntityClassOptions<E>): E
 }
+
+/**
+ * What a getter/accessor decorated with the entity class's decorator returns: the class's state, unless it takes more
+ * (see `EntityClass.applyDecoratedValue`)
+ */
+export type DecoratedValue<E extends EntityClass<any, any, any>> = Parameters<E["applyDecoratedValue"]>[0] extends infer V
+    ? 0 extends (1 & V) ? EntityClassType<E> : V
+    : never;
+
+/** The services of an {@link EntityClass} */
+export type EntityClassServices<T extends EntityClass<any, any, any>> = T extends EntityClass<any, infer S, any> ? S : never;
 
 /** The state type of an {@link EntityClass} */
 export type EntityClassType<T extends EntityClass<any, any>> = T extends EntityClass<infer S, any, any> ? S : never;
@@ -228,6 +283,26 @@ export class BooleanEntityClass<S extends Record<string, any[]>, O = {}> extends
         if (state === true) return "ON";
         if (state === false) return "OFF";
         return state;
+    }
+}
+
+/**
+ * Base for entities whose state is one of a fixed set of strings (`states`). Assigning another (a decorated value
+ * included) throws a `TypeError`. `null` and `undefined` (unknown) pass.
+ */
+export abstract class EnumEntityClass<T extends string, S extends Record<string, any[]>, O = {}> extends EntityClass<T, S, O> {
+    /** The states HA knows */
+    protected abstract get states(): readonly T[];
+    /** Names the state in errors (e.g. `activity`) */
+    protected get stateNoun() { return "state" }
+
+    /** Throws a `TypeError` for a state HA doesn't know */
+    protected checkState(value: T): T {
+        if (value != null && !this.states.includes(value)) {
+            const domain = (this.constructor as { domain?: string }).domain;
+            throw new TypeError(`'${value}' is not a valid ${domain} ${this.stateNoun} (one of ${this.states.join(", ")}; entity '${this.uuid}')`);
+        }
+        return super.checkState(value);
     }
 }
 

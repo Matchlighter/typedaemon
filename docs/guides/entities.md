@@ -57,10 +57,12 @@ export default class Garage extends Application {
 
 How the kinds of member behave:
 
-- **Getters** (`sensor`, `binary_sensor`, `device_tracker`, `image`, `camera`, `stream_camera`) become MobX `computed` values. The entity updates whenever an observable the getter reads changes: here, `ha.states["cover.garage_door"]`. You can also decorate an `accessor` and assign to it.
-- **Accessors** on `switch`, `select`, `number` and `text` are observable. Assign to the accessor to update HA. When HA changes the entity, the accessor is updated. Other code can react to it like any observable, for example with [`when`](./home-assistant#when).
-- **Methods** on `button` (MQTT), `scene` and `ha.button` (an `input_button` helper) run when the entity is pressed.
+- **Getters** (read-only domains, such as `sensor`) become MobX `computed` values. The entity updates whenever an observable the getter reads changes: here, `ha.states["cover.garage_door"]`. You can also decorate an `accessor` and assign to it.
+- **Accessors** on read/write domains (such as `switch`) are observable. Assign to the accessor to update HA. When HA changes the entity, the accessor is updated. Other code can react to it like any observable, for example with [`when`](./home-assistant#when).
+- **Methods** (such as `button`'s) become the entity's handler: they run when HA calls the entity's service (a press, an activation), with the service's arguments. `ha.button` (an `input_button` helper) works the same way.
 - **Helper accessors** (`ha.input.boolean`, `number`, `text`, `select`, `datetime`) read and write the helper's state in HA.
+
+Which form a domain takes is in the [domain table](#domains). A decorated value goes through the same checks as an assignment to the entity's `state`: a value the domain refuses is logged as the app's error and not sent.
 
 `id` defaults to the member name. For entities it is combined with the app's `uuid` to form the entity's unique ID, so ids only need to be unique within an app. `name` sets the friendly name and, unless you give an `object_id`, the entity ID that HA picks. With `object_id: "lamp"` on a switch, TypeDaemon asks HA for `switch.lamp` (sent as `default_entity_id`, plus `object_id` for older HA). This only applies when HA first creates the entity; HA may add a suffix on a clash.
 
@@ -96,11 +98,45 @@ export default class Sprinklers extends Application {
 }
 ```
 
-Commands from HA go to the entity's handlers. Most domains (switch, fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. A command with neither a handler nor an optimistic update (a button press, a lock's `lock`) fails with an error, so HA doesn't report it as done. A lock only offers `open` if `on_open` is set when it registers. The full list of domains is in `ha.entity`: alarm control panel, binary sensor, button, camera, climate, cover, device tracker, device trigger, event, fan, humidifier, image, light, lock, number, scene, select, sensor, siren, switch, tag, text, update, vacuum, water heater, and a `custom` escape hatch.
+Commands from HA go to the entity's handlers. Most domains (switch, fan, climate, cover, lock, vacuum and others) have one `on_<service>` handler per HA service, as with `on_set_percentage` above. When a handler isn't set, most domains apply the command optimistically so HA shows the change. A command with neither a handler nor an optimistic update (a button press, a lock's `lock`) fails with an error, so HA doesn't report it as done. A lock only offers `open` if `on_open` is set when it registers. The domains are listed [below](#domains).
 
 `light`'s `on_turn_on(params)` receives `brightness`, `color`, `color_temp` (mireds, or Kelvin with the `color_temp_kelvin` option), `effect`, `transition`, `flash` and `white` on both backends. Unhandled commands update `state`, `brightness`, `color`, `color_temp`, `color_mode` and `effect`. Over MQTT the light uses HA's JSON schema; over the integration, TypeDaemon sets HA's light properties directly.
 
 A lock with a `code_format` passes the code the user entered to `on_lock`, `on_unlock` and `on_open`, on both backends. A scene's `on_pressed(transition?)` gets the activation's transition (in seconds) over the integration only, since HA's MQTT scene doesn't send it. An event's `fire(type, attributes?)` puts `attributes` on the event entity's state. An update's `on_install(options?)` gets HA's chosen `version` and `backup` over the integration, when the `specific_version` / `backup` options are set; over MQTT those options are ignored with a warning (HA's MQTT update can't carry them) and `options` is not passed.
+
+### Domains
+
+Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and its [decorator](#decorators) form, if it has one:
+
+| Domain | Backends | Decorator |
+| --- | --- | --- |
+| `alarm_control_panel` | both | |
+| `binary_sensor` | both | getter/accessor |
+| `button` | both | method (pressed) |
+| `camera` | both (a live stream needs the integration) | getter/accessor (image) |
+| `climate` | both | |
+| `cover` | both | |
+| `custom` | both | |
+| `device_tracker` | both | getter/accessor |
+| `device_trigger` | both | |
+| `event` | both | |
+| `fan` | both | |
+| `humidifier` | both | |
+| `image` | both | getter/accessor |
+| `light` | both | |
+| `lock` | both | |
+| `number` | both | accessor (read/write) |
+| `scene` | both | method (activated) |
+| `select` | both | accessor (read/write) |
+| `sensor` | both | getter/accessor |
+| `siren` | both | |
+| `stream_camera` (deprecated) | integration | getter/accessor (stream URL) |
+| `switch` | both | accessor (read/write) |
+| `tag` | both | |
+| `text` | both | accessor (read/write) |
+| `update` | both | |
+| `vacuum` | both | |
+| `water_heater` | both | |
 
 ## Entity backends
 
@@ -135,7 +171,7 @@ These checks are stricter than in earlier releases. Commands that TypeDaemon use
 
 ### Classes with one transport
 
-The deprecated `stream_camera` always uses the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](#cameras)).
+Classes marked "integration" in the [domain table](#domains) always use the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](#cameras)).
 
 If an app's other entities use MQTT, its integration-only entities end up on a second app device: HA doesn't share a device between the MQTT integration and TypeDaemon's. The app's ["Running" sensor](#devices) is only on the MQTT one. Set `entities: "integration"` to keep them on one device.
 

@@ -1,5 +1,6 @@
 import "../../../../../test/helpers/entity_api";
-import { discoveryPassOptions, parseJsonOrRaw, parseNumberPayload, parseOnOff } from "./base";
+import { wsRegistered } from "../../../../../test/helpers/entity_api";
+import { EntityClass, EnumEntityClass, discoveryPassOptions, parseJsonOrRaw, parseNumberPayload, parseOnOff } from "./base";
 
 describe("command payload helpers", () => {
     it("parseNumberPayload parses numbers/strings and enforces optional bounds", () => {
@@ -32,5 +33,60 @@ describe("command payload helpers", () => {
     it("discoveryPassOptions skips undefined options", () => {
         expect(discoveryPassOptions<{ a?: number, b?: number }>({ a: 1, b: undefined }, ["a", "b"])).toEqual({ a: 1 });
         expect(Object.keys(discoveryPassOptions<{ a?: number }>(undefined, ["a"]))).toEqual([]);
+    });
+});
+
+describe("EntityClass hooks", () => {
+    type Services = { ping: [] };
+
+    it("checkState() checks and normalizes every assignment to `state`", () => {
+        class Upper extends EntityClass<string, Services> {
+            static domain = "text";
+            protected checkState(value: string) {
+                if (value == "bad") throw new TypeError("bad state");
+                return value?.toUpperCase();
+            }
+        }
+        const ent = new Upper("e");
+        ent.state = "a";
+        expect(ent.state).toBe("A");
+        ent.setState("b");
+        expect(ent.state).toBe("B");
+        expect(() => { ent.state = "bad" }).toThrow("bad state");
+        expect(ent.state).toBe("B");
+    });
+
+    it("EnumEntityClass refuses states outside `states`, letting unknown through", () => {
+        class Door extends EnumEntityClass<"open" | "closed", Services> {
+            static domain = "valve";
+            protected get states() { return ["open", "closed"] as const }
+        }
+        const ent = new Door("e");
+        ent.state = "open";
+        expect(() => { ent.state = "ajar" as any }).toThrow(TypeError);
+        expect(() => ent.applyDecoratedValue("ajar")).toThrow(TypeError);
+        expect(ent.state).toBe("open");
+        ent.state = undefined as any;
+        expect(ent.state).toBeUndefined();
+    });
+
+    it("validate_options() refuses the registration", async () => {
+        class Needy extends EntityClass<string, Services> {
+            static domain = "text";
+            protected validate_options() { throw new Error("needs an option") }
+        }
+        await expect(wsRegistered(new Needy("e"))).rejects.toThrow("needs an option");
+    });
+
+    it("hasHandler() tells whether the app set `on_<service>`", () => {
+        class Pinger extends EntityClass<string, Services> {
+            static domain = "text";
+            declare on_ping?: () => void;
+            handled() { return this.hasHandler("ping") }
+        }
+        const ent = new Pinger("e");
+        expect(ent.handled()).toBe(false);
+        ent.on_ping = () => { };
+        expect(ent.handled()).toBe(true);
     });
 });

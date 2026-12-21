@@ -13,22 +13,10 @@ import { Annotable, assert_application_context, client_call_safe, getOrCreateLoc
 import { appmobx } from "../mobx";
 import { ButtonOptions, HassBoolean, InputButton, InputEntity, InputOptions, InputSelect, NumberInputOptions, TDEntity } from "./entity_api";
 import { domain_entities } from "./entity_api/domains";
-import { EntityClass, EntityClassConstructor, EntityClassOptions, EntityClassType } from "./entity_api/domains/base";
+import { DecoratedValue, EntityClass, EntityClassConstructor, EntityClassOptions, EntityClassServices, EntityClassType } from "./entity_api/domains/base";
 import { EntityStore } from "./entity_api/store";
 import { HomeAssistantPlugin } from "./plugin";
 
-import type { TDBinarySensor } from "./entity_api/domains/binary_sensor";
-import type { TDButton } from "./entity_api/domains/button";
-import type { TDCamera } from "./entity_api/domains/camera";
-import type { TDDeviceTracker } from "./entity_api/domains/device_tracker";
-import type { TDImage } from "./entity_api/domains/image";
-import type { TDNumber } from "./entity_api/domains/number";
-import type { TDScene } from "./entity_api/domains/scene";
-import type { TDSelect } from "./entity_api/domains/select";
-import type { TDSensor } from "./entity_api/domains/sensor";
-import type { TDStreamCamera } from "./entity_api/domains/stream_camera";
-import type { TDSwitch } from "./entity_api/domains/switch";
-import type { TDText } from "./entity_api/domains/text";
 
 /** Options of `ha.registerEntity`, also accepted by the entity decorators */
 export interface EntityRegistrationOptions {
@@ -38,6 +26,15 @@ export interface EntityRegistrationOptions {
     /** TD Helper; If `true`, the entity's state will be persisted across app restarts using the persistence API */
     persist_state?: boolean,
 }
+
+/** Decorates a getter or an accessor whose value is a `V` */
+type StateDecorator<V> = {
+    <T extends V>(value: (this: any) => T, context: ClassGetterDecoratorContext): any;
+    <T extends V>(value: ClassAccessorDecoratorTarget<any, T>, context: ClassAccessorDecoratorContext): any;
+}
+
+/** Decorates a method taking the arguments `Args` (or fewer) */
+type HandlerMethodDecorator<Args extends any[]> = <F extends (...args: Args) => any>(value: F, context: ClassMethodDecoratorContext<any, F>) => F | void;
 
 function separateRegistrationOptions<O extends {}>(opts: O & EntityRegistrationOptions) {
     const entity_options = opts;
@@ -150,17 +147,23 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
     }
 
 
+    /**
+     * Keep the entity following the decorated getter/accessor: each value goes through `applyDecoratedValue`, so it is
+     * checked and encoded like an assignment to `state` (a value the entity refuses is logged as the app's error)
+     */
+    function _followDecorated(ent: EntityClass<any, any>, read: () => unknown) {
+        appmobx.reaction(read, (value) => client_call_safe(() => ent.applyDecoratedValue(value)), { fireImmediately: true });
+    }
+
     // ========= Read-Only Entity Helpers ========= //
 
     function _stateOnlyDecorator<E extends EntityClass<any, any>>(ecls: EntityClassConstructor<E>, options: EntityClassOptions<E> & EntityRegistrationOptions & { id?: string }) {
         return ((access, context: DecoratorContext) => {
-            // TODO Allow values to be objects and interpret as state & attrs (probably implement in getState() and getExtraAttributes() overrides)
-
             if (context.kind == 'getter') {
                 const comptd = (computed as any)(access, context);
 
                 _linkFieldEntityClass(ecls, options, context, (self, ent) => {
-                    ent.getState = () => self[context.name];
+                    _followDecorated(ent, () => self[context.name]);
                 })
 
                 return comptd;
@@ -170,18 +173,18 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
                 const obsvd = (observable as any)(access, context);
 
                 _linkFieldEntityClass(ecls, options, context, (self, ent) => {
-                    ent.getState = () => (obsvd.get as Function).call(self);
+                    _followDecorated(ent, () => (obsvd.get as Function).call(self));
                 })
 
                 return obsvd;
             }
-        }) as ClassAccessorDecorator<Annotable, any> & ClassGetterDecorator<Annotable, any>
+        }) as StateDecorator<DecoratedValue<E>>
     }
 
     /** API Factory for creating RO entities with either `new` or decorator syntax */
-    function stateOnlyApi<E extends EntityClass<any, any>>(entCls: EntityClassConstructor<E>) {
+    function stateOnlyApi<C extends EntityClassConstructor<any>, E extends EntityClass<any, any> = InstanceType<C>>(entCls: C) {
         return funcOrNew(
-            (options: EntityClassOptions<E> & EntityRegistrationOptions & { id?: string }) => _stateOnlyDecorator(entCls, options),
+            (options: EntityClassOptions<E> & EntityRegistrationOptions & { id?: string }) => _stateOnlyDecorator<E>(entCls, options),
             entCls,
         )
     }
@@ -200,9 +203,8 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         return chainedDecorators([
             dec_once(observable),
             dec_once({ loud: true, key: "@ha.entity" }, (access, context: DecoratorContext) => {
-                // TODO Allow values to be objects and interpret as state & attrs (probably implement in getState() and getExtraAttributes() overrides)
                 _linkFieldEntityClass(ecls, options as any, context, (self, ent) => {
-                    ent.getState = () => (access.get as Function).call(self);
+                    _followDecorated(ent, () => (access.get as Function).call(self));
                     const updateVal = (v) => (access.set as Function).call(self, v);
                     init_callback(self, ent, updateVal);
                 })
@@ -211,8 +213,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
     }
 
     /** API Factory for creating R/W entities with either `new` or decorator syntax */
-    // function basicRWApi<E extends EntityClass<any, any>>(entCls: EntityClassConstructor<E>, autoinit_callback: RWInitCallback<E>) {
-    function basicRWApi<E extends EntityClass<any, any>>(entCls: EntityClassConstructor<E>, autoinit_callback: RWInitCallback<E>) {
+    function basicRWApi<C extends EntityClassConstructor<any>, E extends EntityClass<any, any> = InstanceType<C>>(entCls: C, autoinit_callback: RWInitCallback<E>) {
         return funcOrNew(
             (options: EntityClassOptions<E> & EntityRegistrationOptions & { id?: string }) => _basicRWDecorator(entCls, options, autoinit_callback),
             entCls,
@@ -220,32 +221,43 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
     }
 
 
-    // ========= Misc Entity Helpers ========= //
-
-    /** Create a `button` entity and trigger the decorated method when pressed */
-    const _buttonDecorator = (options: EntityClassOptions<TDButton> & EntityRegistrationOptions & { id?: string }): ClassMethodDecorator => {
-        return (func, context) => {
-            _linkFieldEntityClass(domain_entities.button, options, context, (self, btn: TDButton) => {
-                // Listen to button press
-                btn.on_pressed = () => client_call_safe(() => self[context.name]());
-            })
-
-            // @action()
-            return action(func, context);
-        }
+    /**
+     * API Factory for R/W entities whose decorated accessor holds the state, set by `services`' optimistic updates
+     * (e.g. a valve's `open` sets it to `"open"`). The other services keep their `on_<service>` handlers
+     */
+    function optimisticRWApi<C extends EntityClassConstructor<any>, E extends EntityClass<any, any> = InstanceType<C>>(entCls: C, services: (keyof EntityClassServices<E> & string)[]) {
+        return basicRWApi<C, E>(entCls, (app, entity, set) => {
+            for (const service of services) {
+                (entity as any)[`on_${service}`] = (...args: any) => {
+                    entity.applyOptimistic(service, args);
+                    set(entity.state);
+                };
+            }
+        });
     }
 
-    /** Create a `scene` entity and trigger the decorated method when triggered */
-    const _sceneDecorator = (options: EntityClassOptions<TDScene> & EntityRegistrationOptions & { id?: string }): ClassMethodDecorator => {
-        return (func, context) => {
-            _linkFieldEntityClass(domain_entities.scene, options, context, (self, scene: TDScene) => {
-                // Listen to button press
-                scene.on_pressed = (...args) => client_call_safe(() => self[context.name](...args));
-            })
+    // ========= Handler Method Helpers ========= //
 
-            // @action()
-            return action(func, context);
-        }
+    /**
+     * API Factory for entities created with `new`, or by decorating a method that becomes the entity's
+     * `on_<service>` handler (called on the decorated method's instance, with the service's arguments)
+     */
+    function handlerMethodApi<C extends EntityClassConstructor<any>, K extends keyof EntityClassServices<InstanceType<C>> & string>(entCls: C, service: K) {
+        type E = InstanceType<C>;
+        type Args = EntityClassServices<E>[K];
+        return funcOrNew(
+            (options: EntityClassOptions<E> & EntityRegistrationOptions & { id?: string }): HandlerMethodDecorator<Args> => {
+                return (func, context) => {
+                    _linkFieldEntityClass(entCls, options, context, (self, ent: E) => {
+                        ent[`on_${service}`] = (...args: Args) => client_call_safe(() => self[context.name](...args));
+                    })
+
+                    // @action()
+                    return action(func, context) as typeof func;
+                }
+            },
+            entCls,
+        )
     }
 
 
@@ -326,54 +338,54 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         ...domain_entities,
 
         /** Create a `sensor` entity and update it whenever the decorated getter/accessor is updated */
-        sensor: stateOnlyApi<TDSensor>(domain_entities.sensor),
+        sensor: stateOnlyApi(domain_entities.sensor),
 
         /** Create a `binary_sensor` entity and update it whenever the decorated getter/accessor is updated */
-        binary_sensor: stateOnlyApi<TDBinarySensor>(domain_entities.binary_sensor),
+        binary_sensor: stateOnlyApi(domain_entities.binary_sensor),
 
         // /** Create a `weather` entity and update it whenever the decorated getter/accessor is updated */
         // weather: stateOnlyDecorator<{}, {}>("weather"), // TODO Not supported by MQTT
 
         /** Create a `device_tracker` entity and update it whenever the decorated getter/accessor is updated */
-        device_tracker: stateOnlyApi<TDDeviceTracker>(domain_entities.device_tracker),
+        device_tracker: stateOnlyApi(domain_entities.device_tracker),
 
         /** Create a `image` entity and update it whenever the decorated getter/accessor is updated */
-        image: stateOnlyApi<TDImage>(domain_entities.image),
+        image: stateOnlyApi(domain_entities.image),
 
         /**
          * Create a `camera` entity and update it whenever the decorated getter/accessor (image bytes) is updated. With the
          * integration entity backend it can also carry a live stream (`stream_source`) and `still_image_url`.
          */
-        camera: stateOnlyApi<TDCamera>(domain_entities.camera),
+        camera: stateOnlyApi(domain_entities.camera),
 
         /**
          * Create a streaming `camera` entity whose stream URL (RTSP/HLS/...) follows the decorated getter/accessor.
          * Requires the TypeDaemon companion integration in HA.
          * @deprecated Use `camera` with the `stream_source` option (a function for a URL that changes)
          */
-        stream_camera: stateOnlyApi<TDStreamCamera>(domain_entities.stream_camera),
+        stream_camera: stateOnlyApi(domain_entities.stream_camera),
 
         // /** Create a `person` entity and update it whenever the decorated getter/accessor is updated */
         // person: stateOnlyDecorator<{}, string>("person"), // TODO Not supported by MQTT
 
         /** Create a `switch` entity and update it whenever the decorated getter/accessor is updated */
-        switch: basicRWApi<TDSwitch>(domain_entities.switch, (app, entity, set) => {
+        switch: basicRWApi(domain_entities.switch, (app, entity, set) => {
             entity.on_turn_on = () => set(true);
             entity.on_turn_off = () => set(false);
         }),
 
         /** Create a `select` entity and update it whenever the decorated getter/accessor is updated */
-        select: basicRWApi<TDSelect>(domain_entities.select, (app, entity, set) => {
+        select: basicRWApi(domain_entities.select, (app, entity, set) => {
             entity.on_select_option = set;
         }),
 
         /** Create a `number` entity and update it whenever the decorated getter/accessor is updated */
-        number: basicRWApi<TDNumber>(domain_entities.number, (app, entity, set) => {
+        number: basicRWApi(domain_entities.number, (app, entity, set) => {
             entity.on_set_value = set;
         }),
 
         /** Create a `text` entity and update it whenever the decorated getter/accessor is updated */
-        text: basicRWApi<TDText>(domain_entities.text, (app, entity, set) => {
+        text: basicRWApi(domain_entities.text, (app, entity, set) => {
             entity.on_set_value = set;
         }),
 
@@ -382,9 +394,9 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         //  Can be used as an accessor decorator, or as a constructor to register an X with custom service callbacks and state management
 
         /** Create a `button` entity and call the decorated method when it is pressed. Or `new ha.entity.button(id, options)` */
-        button: funcOrNew(_buttonDecorator, domain_entities.button),
+        button: handlerMethodApi(domain_entities.button, "pressed"),
         /** Create a `scene` entity and call the decorated method when it is activated. Or `new ha.entity.scene(id, options)` */
-        scene: funcOrNew(_sceneDecorator, domain_entities.scene),
+        scene: handlerMethodApi(domain_entities.scene, "pressed"),
     }
 
     const input = {
@@ -422,7 +434,9 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         api_factories: {
             basicRWApi,
+            optimisticRWApi,
             stateOnlyApi,
+            handlerMethodApi,
             inputApi,
         }
     }

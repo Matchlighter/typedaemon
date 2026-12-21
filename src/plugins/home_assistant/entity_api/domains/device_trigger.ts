@@ -35,12 +35,12 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
      * so both would fire together), over MQTT as over the integration. Refuse the second one here so the clash is
      * reported to the app instead of surfacing as a log line in HA (MQTT) or as a double fire.
      */
-    protected async _register_in_ha() {
+    protected validate_options() {
+        super.validate_options();
         const other = this.clashingTrigger();
         if (other) {
             throw new Error(`Device trigger '${this.uuid}' clashes with '${other.uuid}': both are '${this.options.type}'${this.options.subtype != null ? ` '${this.options.subtype}'` : ""} on the same device. HA can't tell them apart, so give each a distinct type/subtype`);
         }
-        await super._register_in_ha();
     }
 
     private clashingTrigger() {
