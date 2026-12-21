@@ -15,10 +15,8 @@ mqtt.MqttClient.prototype._setupReconnect = function () {
             this._reconnect_tries = 0;
         }
 
-        // Implement exponential backoff
-        let reconnectTime = that.options.reconnectPeriod;
-        reconnectTime = reconnectTime * (1.2 ^ this._reconnect_tries);
-        reconnectTime = Math.min(reconnectTime, 30_000);
+        // Exponential backoff: reconnectPeriod, then 1.2x longer each try, up to 30 s
+        const reconnectTime = Math.min(that.options.reconnectPeriod * 1.2 ** this._reconnect_tries, 30_000);
 
         this._reconnect_tries += 1;
 
