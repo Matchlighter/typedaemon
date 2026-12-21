@@ -4,13 +4,14 @@
 .ov-title > h1 { flex-basis: 100%; }
 .ov-status { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
 .ov-status .muted, .ov .muted { color: var(--text2); }
-/* Summary line: "4 apps (1 dead)   2/2 plugins connected   ..." */
-.ov-counts { display: flex; flex-wrap: wrap; gap: 4px 24px; }
-.ov-count { color: var(--text2); text-decoration: none; overflow-wrap: anywhere; }
-.ov-count:hover { color: var(--text); }
-.ov-count:hover .ov-value { text-decoration: underline; }
-.ov-value { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.ov-card { display: flex; flex-direction: column; gap: 10px; color: var(--text); text-decoration: none; }
+.ov-card:hover { background: var(--sunk); }
+.ov-warn { box-shadow: inset 0 3px 0 var(--warnf); }
 .ov-warn .ov-value { color: var(--warnf); }
+.ov-value { font-size: 30px; line-height: 34px; }
+.ov-value .muted { font-size: 18px; }
+.ov-note { color: var(--text2); font-size: 12.5px; overflow-wrap: anywhere; }
 .ov-attention { display: grid; gap: 10px; }
 .ov-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .ov-item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--div); flex-wrap: wrap; }
@@ -62,12 +63,19 @@ a.ov-event-error:hover { text-decoration: underline; }
 .ov-resumable { align-items: flex-start; min-height: 52px; }
 .ov-resumable-call { font-size: 12.5px; overflow-wrap: anywhere; }
 
+/* Phone: two cards per row */
 @media (max-width: 640px) {
     .ov { gap: 14px; }
     .ov-title, .ov-status { display: none; }
     .ov-phone { display: block; }
     .ov-cols { display: none; }
-    .ov-counts { gap: 2px 16px; font-size: 13px; }
+    /* Only the Apps and Plugins cards, compact */
+    .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .ov-card:not([data-card="apps"]):not([data-card="plugins"]) { display: none; }
+    .ov-card { padding: 12px; gap: 6px; }
+    .ov-value { font-size: 24px; line-height: 28px; }
+    .ov-value .muted { font-size: 15px; }
+    .ov-note { font-size: 12px; }
     .ov-panel-head { padding: 12px 14px; }
     .ov-panel-head .lbl { font: 500 12.5px/20px var(--font); }
     .ov-row { padding: 8px 14px; min-height: 52px; }

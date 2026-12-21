@@ -24,7 +24,7 @@ const snapshot = (topic: TopicName, data: unknown) =>
     act(() => { sock.current.onmessage({ data: JSON.stringify({ type: 'snapshot', id: subId(topic), data } satisfies ServerMessage) }) });
 const delta = (topic: TopicName, data: unknown) =>
     act(() => { sock.current.onmessage({ data: JSON.stringify({ type: 'delta', id: subId(topic), data } satisfies ServerMessage) }) });
-const stat = (name: string) => host.querySelector(`[data-count="${name}"]`) as HTMLElement;
+const card = (name: string) => host.querySelector(`[data-card="${name}"]`) as HTMLElement;
 
 async function mount() {
     const { Overview } = await import('./Overview');
@@ -67,28 +67,22 @@ describe('Overview view', () => {
         expect(topics).toEqual(['apps', 'entities', 'lifecycle', 'plugins', 'resumables', 'schedules', 'system']);
     });
 
-    it('answers "is everything OK" in one summary line', async () => {
+    it('answers "is everything OK" with five summary cards', async () => {
         await mount();
         loadAll({
             apps: [row('a'), row('b', 'compiling'), row('c', 'dead'), row('d', 'started', { resumables: 3, failedResumes: 1 })],
             orphans: ['x'], plugins: [plug('p1'), plug('p2', { connection: 'disconnected' })],
             entities: [{ key: '1', app: 'a', linked: true }, { key: '2', app: 'x', linked: false, orphan: true }, { key: '3', app: 'x', linked: false, orphan: true }],
         });
-        expect(stat('apps').textContent).toBe('4 apps (2 started, 1 starting, 1 dead)');
-        expect(stat('plugins').textContent).toBe('1/2 plugins connected');
-        expect(stat('plugins').className).toContain('ov-warn');
-        expect(stat('orphans').textContent).toBe('1 orphan (x: 2 entities left in HA)');
-        expect(stat('orphans').className).toContain('ov-warn');
-        expect(stat('resumables').textContent).toBe('3 resumables (1 failed to resume)');
-        expect(stat('entities').textContent).toBe('3 entities (2 unlinked)');
-    });
-
-    it('leaves zero orphans out and skips notes that add nothing', async () => {
-        await mount();
-        loadAll();
-        expect(stat('orphans')).toBeNull();
-        expect(stat('apps').textContent).toBe('1 app');
-        expect(stat('plugins').className).not.toContain('ov-warn');
+        expect(card('apps').textContent).toContain('4');
+        expect(card('apps').textContent).toContain('2 started, 1 starting, 1 dead');
+        expect(card('apps').querySelectorAll('.pbar > span')).toHaveLength(3);
+        expect(card('plugins').textContent).toContain('1/2');
+        expect(card('plugins').textContent).toContain('1 not connected');
+        expect(card('orphans').textContent).toContain('x: 2 entities left in HA');
+        expect(card('orphans').className).toContain('ov-warn');
+        expect(card('resumables').textContent).toContain('2 waiting, 1 failed to resume');
+        expect(card('entities').textContent).toContain('1 linked, 2 unlinked');
     });
 
     it('shows the status strip', async () => {
@@ -126,11 +120,11 @@ describe('Overview view', () => {
         expect(host.querySelector('.ov-detail-error')!.textContent).toBe('boom');
     });
 
-    it('summary items link to the relevant view', async () => {
+    it('cards link to the relevant view', async () => {
         await mount();
         loadAll();
-        expect(stat('plugins').getAttribute('href')).toBe('#/plugins');
-        expect(stat('apps').getAttribute('href')).toBe('#/apps');
+        expect(card('plugins').getAttribute('href')).toBe('#/plugins');
+        expect(card('apps').getAttribute('href')).toBe('#/apps');
     });
 
     it('updates counts and attention live', async () => {
@@ -138,7 +132,7 @@ describe('Overview view', () => {
         loadAll({ apps: [row('a')] });
         expect(host.querySelector('[data-attention]')).toBeNull();
         delta('apps', { upsert: [row('a', 'dead', { error: { message: 'bad', phase: 'starting' } })] });
-        expect(stat('apps').textContent).toContain('1 dead');
+        expect(card('apps').textContent).toContain('1 dead');
         expect(host.querySelector('[data-attention="app:a"]')!.textContent).toContain('failed while starting');
     });
 

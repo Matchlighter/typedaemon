@@ -5,6 +5,7 @@ import { mdiChevronRight } from '@mdi/js';
 import { Component, type ReactNode } from 'react';
 import { app } from '../app';
 import { ActionError } from '../components/ActionError';
+import { ProportionBar, type BarSegment } from '../components/ProportionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { ListStates } from '../components/ListStates';
@@ -23,22 +24,24 @@ import { cancelResumableCopy } from './resumable_copy';
 import { sortApps } from './apps_model';
 import { pluginBadge, sortPlugins } from './plugins_model';
 
-interface CountProps {
+interface CardProps {
     name: string;
+    label: string;
     href: string;
-    /** `warn` colours the number amber: something to clean up or reconnect */
+    /** `warn` accents the card (amber top edge and number): something to clean up */
     tone?: 'warn';
     value: ReactNode;
-    label: string;
-    /** Muted detail after the label; left out when it would add nothing */
-    note?: string;
+    /** Proportion bar under the number */
+    bar?: BarSegment[];
+    note: ReactNode;
 }
-/** One item of the summary line under the title: "4 apps (1 dead)" */
-function HealthCount({ name, href, tone, value, label, note }: CountProps) {
+function HealthCard({ name, label, href, tone, value, bar, note }: CardProps) {
     return (
-        <a className={`ov-count${tone ? ` ov-${tone}` : ''}`} href={href} data-count={name}>
-            <span className="ov-value">{value}</span> {label}
-            {note && <span className="ov-note"> ({note})</span>}
+        <a className={`card ov-card${tone ? ` ov-${tone}` : ''}`} href={href} data-card={name}>
+            <span className="lbl">{label}</span>
+            <span className="ov-value">{value}</span>
+            {bar && <ProportionBar segments={bar} />}
+            <span className="ov-note">{note}</span>
         </a>
     );
 }
@@ -145,19 +148,20 @@ export class Overview extends Component {
                 >
                     {health && apps && (
                         <div className="ov">
-                            <section className="ov-counts" aria-label="Health summary">
-                                <HealthCount name="apps" href={RouteStore.href('/apps')} value={health.apps.total} label={health.apps.total === 1 ? 'app' : 'apps'}
-                                    note={health.apps.started === health.apps.total ? undefined : breakdown([[health.apps.started, 'started'], [health.apps.starting, 'starting'], [health.apps.dead, 'dead'], [health.apps.stopped, 'stopped']])} />
-                                <HealthCount name="plugins" href={RouteStore.href('/plugins')} tone={health.plugins.ok < health.plugins.total ? 'warn' : undefined}
-                                    value={`${health.plugins.ok}/${health.plugins.total}`} label="plugins connected" />
-                                {health.orphans > 0 && (
-                                    <HealthCount name="orphans" href={RouteStore.href('/apps')} tone="warn" value={health.orphans}
-                                        label={health.orphans === 1 ? 'orphan' : 'orphans'} note={orphanNote(apps.orphans, entities)} />
-                                )}
-                                <HealthCount name="resumables" href={RouteStore.href('/apps')} value={health.resumables} label={health.resumables === 1 ? 'resumable' : 'resumables'}
-                                    note={health.failedResumes ? `${health.failedResumes} failed to resume` : undefined} />
-                                <HealthCount name="entities" href={RouteStore.href('/entities')} value={entities.total} label={entities.total === 1 ? 'entity' : 'entities'}
-                                    note={entities.unlinked ? `${entities.unlinked} unlinked` : undefined} />
+                            <section className="ov-cards" aria-label="Health summary">
+                                <HealthCard name="apps" label="Apps" href={RouteStore.href('/apps')} value={health.apps.total}
+                                    bar={[{ count: health.apps.started, tone: 'ok' }, { count: health.apps.starting, tone: 'run' }, { count: health.apps.dead, tone: 'err' }, { count: health.apps.stopped, tone: 'off' }]}
+                                    note={breakdown([[health.apps.started, 'started'], [health.apps.starting, 'starting'], [health.apps.dead, 'dead'], [health.apps.stopped, 'stopped']]) || 'No apps'} />
+                                <HealthCard name="plugins" label="Plugins" href={RouteStore.href('/plugins')}
+                                    value={<>{health.plugins.ok}<span className="muted">/{health.plugins.total}</span></>}
+                                    bar={[{ count: health.plugins.ok, tone: 'ok' }, { count: health.plugins.total - health.plugins.ok, tone: 'err' }]}
+                                    note={health.plugins.ok === health.plugins.total ? 'All connected' : `${health.plugins.total - health.plugins.ok} not connected`} />
+                                <HealthCard name="orphans" label="Orphans" href={RouteStore.href('/apps')} tone={health.orphans ? 'warn' : undefined} value={health.orphans}
+                                    note={health.orphans ? orphanNote(apps.orphans, entities) : 'Nothing to clean up'} />
+                                <HealthCard name="resumables" label="Resumables" href={RouteStore.href('/apps')} value={health.resumables}
+                                    note={`${health.resumables - health.failedResumes} waiting, ${health.failedResumes} failed to resume`} />
+                                <HealthCard name="entities" label="Entities" href={RouteStore.href('/entities')} value={entities.total}
+                                    note={`${entities.linked} linked, ${entities.unlinked} unlinked`} />
                             </section>
 
                             <section className="card ov-attention" aria-label="Needs attention">
