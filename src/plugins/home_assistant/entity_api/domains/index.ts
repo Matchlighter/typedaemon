@@ -23,6 +23,7 @@ import { TDLock } from "./lock";
 import { TDNotify } from "./notify";
 import { TDNumber } from "./number";
 import { TDRadioFrequencyTransmitter } from "./radio_frequency";
+import { TDRemote } from "./remote";
 import { TDScene } from "./scene";
 import { TDSiren } from "./siren";
 import { TDStreamCamera } from "./stream_camera";
@@ -90,6 +91,8 @@ export const domain_entities = {
     number: TDNumber,
     /** The `radio_frequency` transmitter entity class (HA's RF consumers send commands through it; integration backend only): `new ha.entity.radio_frequency_transmitter(id, options)`, then `ha.registerEntity()` */
     radio_frequency_transmitter: TDRadioFrequencyTransmitter,
+    /** The `remote` entity class: `new ha.entity.remote(id, options)`, then `ha.registerEntity()`. Integration backend only */
+    remote: TDRemote,
     /** The `scene` entity class: `new ha.entity.scene(id, options)`, then `ha.registerEntity()` */
     scene: TDScene,
     /** The `select` entity class: `new ha.entity.select(id, options)`, then `ha.registerEntity()` */

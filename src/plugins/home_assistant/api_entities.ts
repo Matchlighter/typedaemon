@@ -437,11 +437,18 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         radio_frequency_transmitter: handlerMethodApi(domain_entities.radio_frequency_transmitter, "send_command"),
         /** Create a `scene` entity and call the decorated method when it is activated. Or `new ha.entity.scene(id, options)` */
         scene: handlerMethodApi(domain_entities.scene, "pressed"),
+
         /**
          * Create a `notify` entity and call the decorated method (`(message, title?)`) for each notification sent to it.
          * Or `new ha.entity.notify(id, options)`
          */
         notify: handlerMethodApi(domain_entities.notify, "send_message"),
+
+        /**
+         * Create a `remote` entity and call the decorated method (`(command, options?)`) for each `send_command`; on/off
+         * apply optimistically. Or `new ha.entity.remote(id, options)`
+         */
+        remote: handlerMethodApi(domain_entities.remote, "send_command"),
     }
 
     const input = {
