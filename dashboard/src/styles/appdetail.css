@@ -21,16 +21,12 @@
 .appd-tabs a[aria-current="page"] { color: var(--pri); border-bottom-color: var(--pri); }
 
 .appd-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.appd-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
 .appd-sum { display: grid; gap: 4px; align-content: start; /* siblings stretch to the tallest card: keep rows top-aligned, no footer => spare space at the bottom */ color: var(--text); text-decoration: none; }
 .appd-sum:hover { background: var(--sunk); }
 .appd-sum-value { font-size: 28px; line-height: 34px; font-weight: 400; }
 .appd-sum-unit { color: var(--text2); font-size: 14px; }
 .appd-sum-warn { color: var(--warnf); font-size: 12.5px; }
 .appd-sum-note, .appd-muted { color: var(--text2); font-size: 12.5px; }
-.appd-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
-.appd-split > .appd-logs { flex: 999 1 560px; min-width: 0; }
-.appd-split > .appd-details { flex: 1 1 340px; min-width: 0; }
 .appd-deps { display: flex; flex-wrap: wrap; gap: 6px; }
 .appd-logs { display: grid; gap: 8px; }
 .appd-logs-head { display: flex; align-items: center; justify-content: space-between; }

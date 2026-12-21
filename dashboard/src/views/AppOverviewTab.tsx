@@ -36,7 +36,7 @@ export function AppOverviewTab({ detail }: { detail: AppDetail }) {
     const { nextSchedule, storage, scripts } = detail.summary ?? {};
     return (
         <>
-            <div className="appd-sums">
+            <div className="cols-4 appd-sums">
                 <SummaryCard id="entities" label="Entities" href={appHref(id, 'entities')} value={val(counts.entities)}
                     warn={unlinked ? `${unlinked} unlinked` : undefined} />
                 <SummaryCard id="schedules" label="Schedules" href={appHref(id, 'schedules')} value={val(counts.schedules)}
@@ -47,7 +47,7 @@ export function AppOverviewTab({ detail }: { detail: AppDetail }) {
                 <SummaryCard id="scripts" label="Scripts" href={appHref(id, 'resumables')} value={val(counts.scripts)} unit="running"
                     note={scripts && `${scripts.running.join(', ') || 'none running'} · ${scripts.queued} queued`} />
             </div>
-            <div className="appd-split">
+            <div className="cols-main-side appd-split">
                 <section className="card appd-logs" data-card="logs">
                     <div className="appd-logs-head">
                         <h2>Recent logs</h2>
