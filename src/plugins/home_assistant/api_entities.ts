@@ -369,13 +369,6 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
          */
         camera: stateOnlyApi(domain_entities.camera),
 
-        /**
-         * Create a streaming `camera` entity whose stream URL (RTSP/HLS/...) follows the decorated getter/accessor.
-         * Requires the TypeDaemon companion integration in HA.
-         * @deprecated Use `camera` with the `stream_source` option (a function for a URL that changes)
-         */
-        stream_camera: stateOnlyApi(domain_entities.stream_camera),
-
         // /** Create a `person` entity and update it whenever the decorated getter/accessor is updated */
         // person: stateOnlyDecorator<{}, string>("person"), // TODO Not supported by MQTT
 

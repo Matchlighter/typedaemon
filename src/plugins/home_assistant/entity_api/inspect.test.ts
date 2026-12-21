@@ -32,10 +32,10 @@ describe('listEntityRows', () => {
 
     it('matches a tracked entity with an entity_kind override to its registry entry (not an unlinked twin)', () => {
         const rows = listEntityRows(input({
-            tracked: [{ uuid: 'cam', domain: 'camera', entity_kind: 'stream_camera' }],
-            registry: { 'cam-stream_camera': entry('cam', 'camera') },
+            tracked: [{ uuid: 'ir', domain: 'infrared', entity_kind: 'infrared_emitter' }],
+            registry: { 'ir-infrared_emitter': entry('ir', 'infrared') },
         }));
-        expect(rows.map(r => [r.key, r.linked, r.autoClean])).toEqual([['ha:cam-stream_camera', true, true]]);
+        expect(rows.map(r => [r.key, r.linked, r.autoClean])).toEqual([['ha:ir-infrared_emitter', true, true]]);
     });
 
     it('lists registry entries nobody tracks as unlinked (auto_clean), with HA entity_id if HA still has it', () => {

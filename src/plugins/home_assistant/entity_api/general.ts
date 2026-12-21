@@ -61,7 +61,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /** @internal */
     static _defaultAutocleaner() {
-        // Entries persisted before entries recorded a backend: classes with a fixed backend (stream camera) already had it
+        // Entries persisted before entries recorded a backend: classes with a fixed backend already had it
         const backend_of = (state): EntityBackendKind => state.backend ?? (this as typeof TDAbstractEntity).backend ?? LEGACY_ENTITY_BACKEND;
         setAutocleaner(this, {
             key: `td_abstract_entity-${(this as any).entity_kind || (this as any).domain}`,
@@ -110,8 +110,8 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     }
 
     /**
-     * Identifies the entity implementation when several classes back the same HA domain (e.g. `camera` vs the
-     * deprecated `stream_camera`). Namespaces the uuid and autoclean entries so they can't collide.
+     * Identifies the entity implementation when several classes back the same HA domain (e.g. `infrared`'s
+     * emitter and receiver). Namespaces the uuid and autoclean entries so they can't collide.
      * Set `static entity_kind` to override; defaults to `domain`.
      */
     get entity_kind(): string {

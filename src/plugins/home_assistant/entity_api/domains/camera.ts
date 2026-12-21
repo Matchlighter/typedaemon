@@ -1,4 +1,5 @@
 import { RawStatePayload, omitDiscoveryKeys } from "..";
+import type { EntityBackendKind } from "../backends";
 import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon } from "./base";
 
 export interface CameraOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
@@ -17,15 +18,6 @@ export interface CameraOptions extends EntityOptionsCommon, MqttEntityOptions<Mq
 
 /** Raw image file contents (e.g. JPEG), or a base64 string when `image_encoding: "b64"` */
 export type CameraImage = Buffer | Uint8Array | string;
-
-/**
- * Websocket (integration) encoding of a camera: the pushed still (base64) and the stream. Stills come from the pushed
- * image, else `still_image_url`, else the stream.
- * @internal
- */
-export function cameraProperties(props: { image: string | null, stream_source: string | null, still_image_url: string | null, content_type?: string | null }) {
-    return { ...props, content_type: props.content_type ?? null, supported_features: props.stream_source ? ["stream"] : [] };
-}
 
 /**
  * Camera. State is the current still image. Works with both entity backends:
@@ -103,17 +95,33 @@ export class TDCamera extends EntityClass<CameraImage | undefined, {}, CameraOpt
     }
 
     protected ha_properties() {
-        const stream_source = this.options?.stream_source;
+        // Stills come from the pushed image, else `still_image_url`, else the stream
+        const option = this.options?.stream_source;
+        const stream_source = (typeof option == "function" ? option() : option) || null;
         return {
             ...super.ha_properties(),
-            ...cameraProperties({
-                image: this.image_b64(),
-                stream_source: (typeof stream_source == "function" ? stream_source() : stream_source) || null,
-                still_image_url: this.options?.still_image_url ?? null,
-                content_type: this.options?.content_type ?? null,
-            }),
+            image: this.image_b64(),
+            stream_source,
+            still_image_url: this.options?.still_image_url ?? null,
+            content_type: this.options?.content_type ?? null,
+            supported_features: stream_source ? ["stream"] : [],
         };
     }
 
     // #endregion
+}
+
+/**
+ * Removes the HA cameras of the removed `ha.entity.stream_camera` (0.8 and earlier) that apps registered with auto-clean
+ * and no longer declare: their autoclean entries name its cleaner, its unique ids (`td-<app>-stream_camera-<id>`) and,
+ * if they predate entries recording a backend, none. Not an entity apps can declare.
+ * @internal
+ */
+class TDLegacyStreamCamera extends TDCamera {
+    /** @internal */
+    static entity_kind = "stream_camera";
+    /** @internal It was integration-only */
+    static backend: EntityBackendKind = "websocket";
+
+    static { this._defaultAutocleaner(); }
 }

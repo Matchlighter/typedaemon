@@ -427,7 +427,7 @@ export type { EventDataFilter } from "./event_filter";
 export type { EntityClass, EntityClassConstructor, EntityClassOptions } from "./entity_api/domains/base";
 /**
  * A key of `ha.entity`. Usually HA's domain, but not always: `infrared_emitter` and `infrared_receiver` are both HA's
- * `infrared`, `radio_frequency_transmitter` is `radio_frequency`, `stream_camera` is `camera` (the class's static `domain` is HA's)
+ * `infrared`, `radio_frequency_transmitter` is `radio_frequency` (the class's static `domain` is HA's)
  */
 export type EntityDomain = keyof typeof domain_entities;
 /** The entity class of a domain of `ha.entity` */

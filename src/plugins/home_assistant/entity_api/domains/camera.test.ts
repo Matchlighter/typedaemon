@@ -1,7 +1,8 @@
-import { BASE, discovered, fakeStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
-import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
+import { BASE, discovered, fakePlugin, fakeStore, fakeWsStore, flush, memoryStorage, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { Autocleaner, SymbolAutocleaner, autoCleanEntitiesKey, autocleanEntities } from "../auto_cleaning";
 import { observable, runInAction } from "mobx";
 import { TDCamera } from "./camera";
+import { domain_entities } from ".";
 
 describe("TDCamera", () => {
     it("discovers with image topic, no state/command topics", async () => {
@@ -149,5 +150,25 @@ describe("TDCamera autoclean", () => {
         await cleaner.destroy_entity({ id: "uuid:ent1", domain: "camera", backend: "mqtt", command_keys: [] }, store as any);
         expect(published).toContainEqual(expect.objectContaining({ topic: `${BASE}/image`, payload: null }));
         expect(published).toContainEqual(expect.objectContaining({ topic: "homeassistant/camera/ent1/config", payload: null }));
+    });
+});
+
+describe("removed stream_camera autoclean", () => {
+    it("removes a 0.8 stream camera the app no longer declares over the websocket backend, from an entry without a backend", async () => {
+        const ws = fakeWsStore();
+        const storage = memoryStorage();
+        const store: any = { ...ws.store, plugin: fakePlugin(), application: { ...ws.store.application, persistedStorage: storage } };
+        const key = autoCleanEntitiesKey(store.plugin);
+        storage.kv[key] = {
+            "door-stream_camera": { uuid: "door", cleaner_key: "td_abstract_entity-stream_camera", cleaner_opts: { id: "door", domain: "camera" } },
+        };
+
+        expect(await autocleanEntities(store)).toEqual([]);
+        expect(ws.requests).toEqual([{ type: "typedaemon/entity/remove", unique_id: "td-app1-stream_camera-door", domain: "camera" }]);
+        expect(storage.kv[key]).toEqual({});
+    });
+
+    it("can't be declared", () => {
+        expect(Object.values(domain_entities).map((cls: any) => cls.entity_kind)).not.toContain("stream_camera");
     });
 });

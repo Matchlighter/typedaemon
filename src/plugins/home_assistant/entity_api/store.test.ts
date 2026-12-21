@@ -1,26 +1,12 @@
-import { APP_DEVICE_MQTT, fakeStore, fakeWsStore } from "../../../../test/helpers/entity_api";
+import { APP_DEVICE_MQTT, fakeStore, fakeWsStore, memoryStorage } from "../../../../test/helpers/entity_api";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { EntityStore, SWITCH_ATTEMPTS } from "./store";
 import { autoCleanEntitiesKey, autocleanEntities, entityBackendsKey, entityLeftoversKey } from "./auto_cleaning";
 import { flush } from "../../../../test/helpers/entity_api";
-import { TDStreamCamera } from "./domains/stream_camera";
+import { TDRemote } from "./domains/remote";
 import { TDSwitch } from "./domains/switch";
 import { TDDeviceTrigger } from "./domains/device_trigger";
 import { TDTag } from "./domains/tag";
-
-/** The app's persisted storage (the calls the entity API makes), in memory */
-function memoryStorage() {
-    const kv: Record<string, any> = {};
-    return {
-        kv,
-        getValue: (k: string) => kv[k],
-        setValue: (k: string, v: any) => { kv[k] = v },
-        objectSet: (k: string, sub: string, v: any) => {
-            kv[k] ??= {};
-            if (v === undefined) delete kv[k][sub]; else kv[k][sub] = v;
-        },
-    };
-}
 
 function makeStore(config: any, mqtt?: any, { systemEntities = false, appConfig = undefined as any, available = { mqtt: false, integration: false } } = {}) {
     const plugin: any = {
@@ -111,7 +97,7 @@ describe("EntityStore system entities (\"Running\")", () => {
 
     it("still registers the app's entity when the diagnostic one fails", async () => {
         const store = makeStore({ entities: "mqtt" }, undefined, { systemEntities: true }); // No MQTT plugin
-        const ent = new TDStreamCamera("uuid:cam"); // Integration
+        const ent = new TDRemote("uuid:rem"); // Integration
         const registered = vi.fn(async () => { });
         (ent as any)._register_in_ha = registered;
         await store.registerEntity(ent);
@@ -127,7 +113,7 @@ describe("EntityStore backend routing", () => {
 
     it("registers entities whose class names a backend on it, whatever the `entities` option", async () => {
         const store = makeStore({ entities: "mqtt" });
-        const ent = new TDStreamCamera("cam");
+        const ent = new TDRemote("rem");
         (ent as any)._register_in_ha = async () => { };
         await store.registerEntity(ent);
         expect((ent as any).backend.kind).toBe("websocket");
@@ -258,9 +244,9 @@ describe("EntityStore backend switch", () => {
     it("takes an old entry without a backend from a class with a fixed one as that backend", async () => {
         const { store, log } = switchingStore("mqtt", undefined);
         (store.application.persistedStorage as any).kv[autoCleanEntitiesKey(store.plugin)] = {
-            "cam-stream_camera": { uuid: "cam", cleaner_key: "td_abstract_entity-stream_camera", cleaner_opts: { id: "uuid:cam", domain: "camera" } },
+            "rem-remote": { uuid: "rem", cleaner_key: "td_abstract_entity-remote", cleaner_opts: { id: "uuid:rem", domain: "remote" } },
         };
-        await store.registerEntity(new TDStreamCamera("uuid:cam"));
+        await store.registerEntity(new TDRemote("uuid:rem"));
         expect(log).toEqual(["typedaemon/entity/register"]);
     });
 

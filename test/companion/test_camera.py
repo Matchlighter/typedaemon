@@ -15,7 +15,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from bridge import command, register_entity
 
 DOMAIN = "typedaemon"
-UID = "td-app1-stream_camera-door"
+UID = "td-app1-camera-door"
 ENTITY_ID = "camera.app_device_front_door"
 
 
