@@ -49,7 +49,7 @@ describe("typedaemon/plugin typing", () => {
     typeTest("the calling app is a narrow AppHandle; the daemon's ApplicationInstance stays internal", () => {
         type AppHandle = import("./plugin").AppHandle;
         expectTypeOf<keyof AppHandle>().toEqualTypeOf<
-            "id" | "uuid" | "state" | "source_directory" | "cleanups" | "invoke" | "logMessage" | "logClientMessage" | "addLifeCycleHook"
+            "id" | "uuid" | "state" | "source_directory" | "cleanups" | "invoke" | "logMessage" | "logClientMessage" | "addLifeCycleHook" | "pluginConfig"
         >();
         // null outside an app call: assert_application_context() narrows it
         expectTypeOf(sdk.current.application).toEqualTypeOf<AppHandle | null>();

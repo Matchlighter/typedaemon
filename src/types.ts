@@ -56,7 +56,7 @@ export type { HttpApi, RequestHandler } from "./plugins/http/api"
 export type { HttpPluginConfig } from "./plugins/http/plugin"
 export type {
     PluginConfiguration, PluginEntryConfiguration, BasePluginConfig, OtherPluginConfig,
-    PluginRegistry, PluginRegistration, PluginType, PluginConfig, PluginApiOf,
+    PluginRegistry, PluginRegistration, PluginType, PluginConfig, PluginAppConfig, PluginApiOf, AppPluginsConfiguration,
     PluginTypeWithApi, SourcePluginConfig, PluginIdRegistry, PluginIdApi, PluginIdWithApi,
 } from "./hypervisor/config_plugin"
 export type { Annotable } from "./plugins/base"

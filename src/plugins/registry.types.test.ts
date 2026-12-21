@@ -2,13 +2,15 @@ import { typeTest } from "../../test/helpers/types";
 
 type Config = import("../hypervisor/config").Configuration;
 type PluginEntry = NonNullable<Config["plugins"]>[string];
+type AppPlugins = NonNullable<Config["apps"][string]["plugins"]>;
 type SDK = typeof import("../plugin");
 declare const sdk: SDK;
 declare const get_plugin: typeof import("../runtime").get_plugin;
 
 interface CounterConfig { type: "counter"; start?: number }
 interface CounterApi { bump(): number }
-declare const counterPlugin: import("./definition").PluginDefinition<CounterConfig>;
+interface CounterAppConfig { verbose?: boolean }
+declare const counterPlugin: import("./definition").PluginDefinition<CounterConfig, CounterAppConfig>;
 
 // An external plugin type registers exactly as a plugin author would (via the SDK module)
 // What the generated gen.plugins.d.ts adds for the config's plugin ids
@@ -83,6 +85,28 @@ describe("PluginRegistry", () => {
         const explicit = get_plugin<{ a: 1 }>("other");
         const a: 1 = explicit.a;
         void c; void m; void a; void u;
+    });
+
+    typeTest("an app's `plugins` settings are checked per configured plugin id, against its type's app config", () => {
+        const ok: AppPlugins[] = [
+            { counter: { verbose: true } },
+            { counter: {} },
+            {},
+        ];
+        // @ts-expect-error unknown option of the type's app config
+        const bad1: AppPlugins = { counter: { nope: 1 } };
+        // @ts-expect-error wrong option type for the type's app config
+        const bad2: AppPlugins = { counter: { verbose: "yes" } };
+        // @ts-expect-error `mqtt` takes no app config
+        const bad3: AppPlugins = { garage: {} };
+        // @ts-expect-error not a configured plugin id
+        const bad4: AppPlugins = { nope: {} };
+        void ok; void bad1; void bad2; void bad3; void bad4;
+    });
+
+    typeTest("PluginAppConfig resolves a registered type's app config", () => {
+        const cfg: import("../plugin").PluginAppConfig<"counter"> = { verbose: true };
+        void cfg;
     });
 
     typeTest("PluginConfig / PluginApiOf resolve registered types", () => {

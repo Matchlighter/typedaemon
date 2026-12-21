@@ -60,7 +60,8 @@ export async function flushPluginAnnotations(self: any) {
 
 export type { PluginConnectionState };
 
-export abstract class Plugin<C = any> extends BaseInstanceClient<PluginInstance> {
+/** A plugin. `C`: its config type; `A`: its per-app config type (an app's `plugins.<plugin id>`, see `appConfig()`) */
+export abstract class Plugin<C = any, A = unknown> extends BaseInstanceClient<PluginInstance> {
     abstract configuration_updated(new_config: C, old_config: C);
 
     /** Drop and re-establish the plugin's link. Throws when the plugin has no link or cannot reconnect (the default) */
@@ -84,6 +85,11 @@ export abstract class Plugin<C = any> extends BaseInstanceClient<PluginInstance>
 
     get config() {
         return this[HyperWrapper].options as any as BasePluginConfig & C;
+    }
+
+    /** `app`'s settings for this plugin: its `plugins.<plugin id>` config. Unchecked at runtime: treat it as user input */
+    appConfig(app: AppHandle): A | undefined {
+        return app.pluginConfig(this[HyperWrapper].id) as A | undefined;
     }
 
     getAPI<T>(): T {

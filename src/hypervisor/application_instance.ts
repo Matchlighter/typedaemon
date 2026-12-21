@@ -77,6 +77,8 @@ export interface AppHandle {
     logClientMessage(level: LogLevel, ...message: any[]): void;
     /** Run `hook` (as the app) once the app has started. Fires only if added before then: check `state` is `'starting'` */
     addLifeCycleHook(event: "started", hook: () => void): void;
+    /** The app's settings for plugin `plugin_id` (its `plugins.<plugin_id>` config), if any. Plugins read theirs with `Plugin.appConfig()` */
+    pluginConfig(plugin_id: string): unknown;
 }
 
 class ShuttingDown extends Error { };
@@ -91,6 +93,10 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
 
     get uuid() {
         return this.options.uuid || this.id;
+    }
+
+    pluginConfig(plugin_id: string): unknown {
+        return this.options.plugins?.[plugin_id];
     }
 
     get app_config() {

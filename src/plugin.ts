@@ -44,6 +44,7 @@ export type {
     BasePluginConfig,
     PluginApiOf,
     PluginConfig,
+    PluginAppConfig,
     PluginRegistration,
     PluginRegistry,
     PluginType,
