@@ -350,6 +350,12 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
          */
         weather: stateOnlyApi(domain_entities.weather),
 
+        /**
+         * Create a `geo_location` entity following the decorated getter/accessor (`{ distance, latitude, longitude }`).
+         * Requires the TypeDaemon companion integration in HA
+         */
+        geo_location: stateOnlyApi(domain_entities.geo_location),
+
         /** Create a `device_tracker` entity and update it whenever the decorated getter/accessor is updated */
         device_tracker: stateOnlyApi(domain_entities.device_tracker),
 

@@ -329,6 +329,21 @@ describe("ha.entity decorators", () => {
         await send("hello");
         expect(calls).toEqual([[app, "hello", undefined]]);
     });
+
+    it("geo_location takes the distance and coordinates from the decorated getter", async () => {
+        const { api, registered } = setup("websocket");
+        class App {
+            @api.entity.geo_location({ id: "uuid:ent1", source: "feed" })
+            get quake() { return { distance: 42.3, latitude: 35.1, longitude: -118.4 } }
+
+            // @ts-expect-error: coordinates are required
+            @api.entity.geo_location({ id: "uuid:ent2", source: "feed" })
+            get bad() { return 5 }
+        }
+        await flushPluginAnnotations(new App());
+        expect(registered[0].state).toBe(42.3);
+        expect(registered[0].state_attrs).toEqual({ latitude: 35.1, longitude: -118.4 });
+    });
 });
 
 describe("registerEntity persist_state", () => {
