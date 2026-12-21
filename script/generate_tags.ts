@@ -1,28 +1,35 @@
 #!/usr/bin/env ts-node --transpile-only
 /**
- * Version, channel and image tags for a release.yml run, written to $GITHUB_OUTPUT.
+ * Version, channel, image tags and publish targets for a release.yml run, written to $GITHUB_OUTPUT.
  *
- *   yarn generate-tags [--package-version <version>] [--package-version-changed true|false]
+ *   yarn generate-tags
  *
- * - release event: the tag is the version. `1.2[.3]` is a release (tags: version, beta, latest, stable, 1.2), `1.2[.3]b4`
- *   a beta (version, beta), anything else dev (version).
- * - master push: releases package.json's version when its tag doesn't exist yet (`--package-version-changed true`),
- *   as above; otherwise a dated dev build. Either way also tagged edge and branch-master.
+ * - release event: the tag is the version.
+ * - master or `release/<major>.<minor>` push: releases package.json's version when its tag doesn't exist yet (a release
+ *   branch only its own line's versions); otherwise a dated dev build. Master is also tagged edge. Either way also
+ *   tagged branch-<branch>.
  * - other branches: a dated dev build, tagged branch-<branch>.
  *
- * Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA and GITHUB_OUTPUT. The pure logic is exported for tests.
+ * `1.2[.3]` is a release, `1.2[.3]b4` a beta, anything else dev. Betas and releases are also tagged by the targets
+ * (script/version.ts `releaseTargets`) they're newest in: beta, latest + stable, and 1.2.
+ *
+ * Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, GITHUB_OUTPUT, package.json and origin's tags. The pure logic is
+ * exported for tests.
  */
+import { execFileSync } from "child_process";
 import * as fs from "fs";
-import { Channel, parseVersion } from "./version";
+import * as path from "path";
+import { Channel, parseVersion, releaseTargets, Target } from "./version";
 
 export interface TagInputs {
   event: string;
   ref: string;
   sha: string;
   now: Date;
-  /** package.json's version, and whether its tag doesn't exist yet (master then releases it). */
+  /** package.json's version: master and release branches release it while it's untagged. */
   packageVersion?: string;
-  packageVersionChanged?: boolean;
+  /** Versions already released: the repository's tags. */
+  released?: string[];
 }
 
 export interface TagOutputs {
@@ -30,15 +37,21 @@ export interface TagOutputs {
   channel: Channel;
   image: string;
   tags: string[];
+  targets: Target[];
 }
 
 const IMAGE = "ghcr.io/matchlighter/typedaemon";
 
-/** Tags a channel adds besides the version's own. A release goes to beta too. */
-function channelTags(channel: Channel, majorMinor?: string): string[] {
-  if (channel === "beta") return ["beta"];
-  if (channel === "release") return ["beta", "latest", "stable", majorMinor!];
-  return [];
+/** Branches that release package.json's version; `release/<major>.<minor>` only versions of that line. */
+const RELEASE_BRANCH = /^release\/(\d+\.\d+)$/;
+
+/** Image tags for the targets, besides the version's own. */
+function targetTags(targets: Target[], majorMinor?: string): string[] {
+  const tags: string[] = [];
+  if (targets.includes("beta")) tags.push("beta");
+  if (targets.includes("stable")) tags.push("latest", "stable");
+  if (targets.includes("line")) tags.push(majorMinor!);
+  return tags;
 }
 
 /** UTC, as Python's naive `datetime.now().isoformat()` gave on the (UTC) runner: microseconds, no zone. */
@@ -52,6 +65,7 @@ function dockerTag(name: string): string {
 }
 
 export function generateTags(inputs: TagInputs): TagOutputs {
+  const released = inputs.released ?? [];
   let version: string;
   const tags: string[] = [];
   if (inputs.event === "release") {
@@ -59,8 +73,12 @@ export function generateTags(inputs: TagInputs): TagOutputs {
     tags.push(version);
   } else {
     const branch = inputs.ref.replace("refs/heads/", "");
-    if (branch === "master" && inputs.packageVersionChanged) {
-      version = inputs.packageVersion!;
+    const line = branch.match(RELEASE_BRANCH)?.[1];
+    const pkg = inputs.packageVersion;
+    if ((branch === "master" || line) && pkg && !released.includes(pkg)) {
+      const pkgLine = parseVersion(pkg).majorMinor;
+      if (line && pkgLine !== line) throw new Error(`${branch} can only release ${line} versions, not ${pkg}`);
+      version = pkg;
       tags.push(version);
     } else {
       version = `${branch}-${inputs.sha}-${datecode(inputs.now)}`;
@@ -69,8 +87,9 @@ export function generateTags(inputs: TagInputs): TagOutputs {
     tags.push(dockerTag(`branch-${branch}`));
   }
   const { channel, majorMinor } = parseVersion(version);
-  tags.push(...channelTags(channel, majorMinor));
-  return { version, channel, image: IMAGE, tags: tags.map((t) => `${IMAGE}:${t}`) };
+  const targets = releaseTargets(version, released);
+  tags.push(...targetTags(targets, majorMinor));
+  return { version, channel, image: IMAGE, tags: tags.map((t) => `${IMAGE}:${t}`), targets };
 }
 
 export function githubOutput(out: TagOutputs): string {
@@ -80,26 +99,32 @@ export function githubOutput(out: TagOutputs): string {
     `image=${out.image}`,
     `tags=${out.tags.join(",")}`,
     `tags_json=${JSON.stringify(out.tags)}`,
+    // The newest release: GitHub's latest release, and the docs
+    `latest=${out.targets.includes("stable")}`,
+    // The add-on channels to re-render (script/hassio.ts --channels)
+    `addon_channels=${out.targets.filter((t) => t !== "line").join(",")}`,
     "",
   ].join("\n");
 }
 
+function remoteTags(): string[] {
+  const out = execFileSync("git", ["ls-remote", "--tags", "--refs", "origin"], { encoding: "utf8" });
+  return out.split("\n").filter(Boolean).map((l) => l.replace(/^.*\trefs\/tags\//, ""));
+}
+
 function main(argv: string[]) {
+  if (argv.length) throw new Error(`Unknown argument: ${argv[0]}`);
+  const file = process.env.GITHUB_OUTPUT;
+  if (!file) throw new Error("GITHUB_OUTPUT is not set");
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../package.json"), "utf8"));
   const inputs: TagInputs = {
     event: process.env.GITHUB_EVENT_NAME ?? "",
     ref: process.env.GITHUB_REF ?? "arbitrary",
     sha: process.env.GITHUB_SHA ?? "",
     now: new Date(),
+    packageVersion: pkg.version,
+    released: remoteTags(),
   };
-  for (let i = 0; i < argv.length; i++) {
-    const [flag, inline] = argv[i].split(/=(.*)/s);
-    const value = () => (inline !== undefined ? inline : argv[++i]);
-    if (flag === "--package-version") inputs.packageVersion = value();
-    else if (flag === "--package-version-changed") inputs.packageVersionChanged = value() === "true";
-    else throw new Error(`Unknown argument: ${argv[i]}`);
-  }
-  const file = process.env.GITHUB_OUTPUT;
-  if (!file) throw new Error("GITHUB_OUTPUT is not set");
   fs.appendFileSync(file, githubOutput(generateTags(inputs)));
 }
 
