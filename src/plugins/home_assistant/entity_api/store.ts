@@ -5,11 +5,25 @@ import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
 import { retrying } from "../../../util";
-import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, leftoversOf, recordEntityBackend, removeLeftover } from "./auto_cleaning";
+import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, leftoversOf, recordEntityBackend, removeLeftover, trackAutocleanEntity, untrackAutocleanEntity } from "./auto_cleaning";
 import { entityCuid } from "./inspect";
 import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
 import { WebsocketEntityBackend } from "./backends/websocket";
+import { TDAbstractEntity } from "./general";
+import { TDBinarySensor } from "./domains/binary_sensor";
+
+/** Values of the HA plugin's per-app `system_entities` setting (see `HomeAssistantAppConfig`) */
+export type SystemEntitiesMode = "always" | "lazy" | false;
+
+/** The app's `system_entities` setting for the HA plugin (default `"lazy"`). Throws on an unknown value */
+export function systemEntitiesMode(plugin: HomeAssistantPlugin, app: ApplicationInstance): SystemEntitiesMode {
+    const mode = plugin.appConfig(app)?.system_entities ?? "lazy";
+    if (mode !== "always" && mode !== "lazy" && mode !== false) {
+        throw new Error(`Unknown 'system_entities' value ${JSON.stringify(mode)} in app '${app.id}''s settings of plugin '${plugin[HyperWrapper].id}'; expected "always", "lazy" or false`);
+    }
+    return mode;
+}
 
 /** An entity's previous backend (see `EntityStore.switchedFrom`), with the entry that removes it from there */
 type BackendSwitch = { kind: EntityBackendKind, entry: AutoCleanEntry, cleaner: Autocleaner };
@@ -78,7 +92,11 @@ export class EntityStore {
         }
     }
 
-    async registerEntity(entity: TDEntity<any>) {
+    /**
+     * Create the entity in HA and track it. `auto_clean`: add it to the auto-clean registry (removed from HA if not
+     * registered again on the next app start); registering without it takes it off; `"unchanged"` leaves it as it was
+     */
+    async registerEntity(entity: TDEntity<any>, { auto_clean = false }: { auto_clean?: boolean | "unchanged" } = {}) {
         if (entity['_bound_store']) {
             throw new Error(`Entity ${entity.uuid} already registered!`)
         }
@@ -86,6 +104,8 @@ export class EntityStore {
         // Fail (before anything is bound) if the transport the entity's class needs isn't available
         const required: EntityBackendKind | undefined = entity.constructor['backend'];
         if (required) this.backendFor(required);
+
+        if (entity instanceof TDAbstractEntity && entity !== this.running_entity) await this.ensureSystemEntities();
 
         entity['_bound_store'] = this;
         logPluginClientMessage(this.plugin, "debug", `Registering entity '${entity.uuid}'`)
@@ -106,6 +126,41 @@ export class EntityStore {
         if (switched_from) addLeftover(this, entity, switched_from.kind, switched_from.entry);
         recordEntityBackend(this, entity);
         this.removeLeftovers(entity);
+
+        if (auto_clean == "unchanged") {
+            // Leave the auto-clean registry as it is
+        } else if (auto_clean) {
+            trackAutocleanEntity(this, entity);
+        } else {
+            untrackAutocleanEntity(this, entity);
+        }
+    }
+
+    private running_entity?: TDBinarySensor;
+    private system_entities_registration?: Promise<void>;
+
+    /**
+     * Give the app's service device an entity of its own, a diagnostic "Running" binary sensor (per the app's
+     * `system_entities` setting; before its first entity by default): a device exists in HA only through its entities,
+     * and devices connected through the app's device need it to exist (over MQTT, HA links them by identifier and drops
+     * or stubs a missing parent). Auto-cleaned like a decorator's entity when registered while the app starts: removed
+     * if not registered by the next start. Registered later (the app's first entity came after startup), its auto-clean
+     * tracking is left as it was, so an app that registers entities after each start doesn't have it removed and
+     * recreated every time.
+     */
+    ensureSystemEntities() {
+        if (systemEntitiesMode(this.plugin, this.application) === false) return;
+        return this.system_entities_registration ??= (async () => {
+            const running = this.running_entity = new TDBinarySensor(`uuid:td-${this.application.uuid}-running`, {
+                name: "Running",
+                device_class: "running",
+                entity_category: "diagnostic",
+            });
+            running.setState(true);
+            await this.registerEntity(running, { auto_clean: this.application.state == "starting" ? true : "unchanged" });
+        })().catch(ex => {
+            logPluginClientMessage(this.plugin, "warn", "Couldn't create the diagnostic entity of the app's device, so HA may not link the devices connected through it:", ex);
+        });
     }
 
     /**

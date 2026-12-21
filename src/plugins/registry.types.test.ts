@@ -15,7 +15,7 @@ declare const counterPlugin: import("./definition").PluginDefinition<CounterConf
 // An external plugin type registers exactly as a plugin author would (via the SDK module)
 // What the generated gen.plugins.d.ts adds for the config's plugin ids
 declare module "../index" {
-    interface PluginIdRegistry { counter: "counter"; garage: "mqtt"; hush: "quiet" }
+    interface PluginIdRegistry { counter: "counter"; garage: "mqtt"; hush: "quiet"; ha: "home_assistant" }
 }
 
 declare module "../plugin" {
@@ -102,6 +102,13 @@ describe("PluginRegistry", () => {
         // @ts-expect-error not a configured plugin id
         const bad4: AppPlugins = { nope: {} };
         void ok; void bad1; void bad2; void bad3; void bad4;
+    });
+
+    typeTest("the HA plugin's app settings are checked", () => {
+        const ok: AppPlugins[] = [{ ha: { system_entities: "always" } }, { ha: { system_entities: false } }];
+        // @ts-expect-error not a `system_entities` value
+        const bad: AppPlugins = { ha: { system_entities: "awlays" } };
+        void ok; void bad;
     });
 
     typeTest("PluginAppConfig resolves a registered type's app config", () => {
