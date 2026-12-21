@@ -124,6 +124,7 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `device_trigger` | both | |
 | `event` | both | |
 | `fan` | both | |
+| `geo_location` | integration | getter/accessor (`{ distance, latitude, longitude }`) |
 | `humidifier` | both | |
 | `image` | both | getter/accessor |
 | `infrared_emitter` | both | method (send command) |
@@ -292,6 +293,25 @@ await ha.registerEntity(tv, { auto_clean: true });
 - `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, dates and times as ISO 8601 strings (`Date`s work too), and the objects HA's entity class holds (a to-do list's items, a calendar's next event) as objects with the same fields.
 - `services` lists the HA services the app handles, under the names of HA's entity methods without `async_`. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ volume_level: 0.4 }`), converted to JSON the same way. HA's entity class handles any service you leave out, or refuses it.
 - Some methods return data rather than run an action. Their handler returns it, as JSON. HA waits up to 60 seconds for any handler.
+
+## Geo location
+
+A point of interest with a location, such as an entry of an earthquake or incident feed. It needs the integration (HA's MQTT has no geo location). `source` is required. `state` is the distance (HA rounds it to one decimal) and `unit_of_measurement` its unit. Put the coordinates in `state_attrs`:
+
+```ts
+const quake = new ha.entity.geo_location("quake", { source: "my_feed", unit_of_measurement: "km" });
+quake.setState(42.3, { latitude: 35.1, longitude: -118.4 });
+ha.registerEntity(quake);
+```
+
+Decorated, a getter or accessor returns the distance and the coordinates together:
+
+```ts
+@ha.entity.geo_location({ id: "quake", source: "my_feed", unit_of_measurement: "km" })
+get quake() {
+    return { distance: this.feed.distance, latitude: this.feed.lat, longitude: this.feed.lon };
+}
+```
 
 ## Registration options
 

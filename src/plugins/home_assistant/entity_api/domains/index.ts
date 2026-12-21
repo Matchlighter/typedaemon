@@ -13,6 +13,7 @@ import { TDDeviceTracker } from "./device_tracker";
 import { TDDeviceTrigger } from "./device_trigger";
 import { TDEvent } from "./event";
 import { TDFan } from "./fan";
+import { TDGeoLocation } from "./geo_location";
 import { TDHumidifier } from "./humidifier";
 import { TDImage } from "./image";
 import { TDInfraredEmitter, TDInfraredReceiver } from "./infrared";
@@ -67,6 +68,8 @@ export const domain_entities = {
     event: TDEvent,
     /** The `fan` entity class: `new ha.entity.fan(id, options)`, then `ha.registerEntity()` */
     fan: TDFan,
+    /** The `geo_location` entity class: `new ha.entity.geo_location(id, options)`, then `ha.registerEntity()`. Integration backend only */
+    geo_location: TDGeoLocation,
     /** The `humidifier` entity class: `new ha.entity.humidifier(id, options)`, then `ha.registerEntity()` */
     humidifier: TDHumidifier,
     /** The `image` entity class: `new ha.entity.image(id, options)`, then `ha.registerEntity()` */
