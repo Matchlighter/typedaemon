@@ -1,35 +1,27 @@
-const mockApplication = {
-    uuid: "app1",
-    state: "started",
-    invoke: (fn: Function, ...args: any[]) => fn(...args),
-    logClientMessage: vi.fn(),
-    cleanups: { append: vi.fn(), unorderedGroup: () => ({ addExposed: (f: Function) => f }) },
-};
-
-vi.mock('../../hypervisor/current', () => ({
-    current: {
-        get application() { return mockApplication },
-    },
-    assert_application_context: () => { },
-}));
-
+// The app (`current.application`) is test/helpers/entity_api's: it logs the app's errors with console.error
 vi.mock('../../hypervisor/logging', () => ({
     logMessage: vi.fn(),
     logPluginClientMessage: vi.fn(),
 }));
 
-import { BASE, fakeStore, flush, lastState } from '../../../test/helpers/entity_api';
+import { BASE, fakePlugin, fakeStore, fakeWsStore, flush, lastState } from '../../../test/helpers/entity_api';
 import { flushPluginAnnotations } from '../base';
 import { homeAssistantApi } from './api';
+import { _entitySubApi } from './api_entities';
 import { EntityStore } from './entity_api/store';
+import { TDScene } from './entity_api/domains/scene';
+import { TDSensor } from './entity_api/domains/sensor';
+import { TDSwitch } from './entity_api/domains/switch';
 
-/** The HA API, with entities registering into a fake MQTT store; `send` delivers an MQTT command to the entity */
-function setup() {
-    const ctx = fakeStore();
+/** The HA API, with entities registering into a fake store; `send` delivers an MQTT command to the entity (MQTT only) */
+function setup(backend: "mqtt" | "websocket" = "mqtt") {
+    const ctx: any = backend == "mqtt" ? fakeStore() : fakeWsStore();
+    const registered: any[] = [];
     vi.spyOn(EntityStore, "forApplication").mockReturnValue({
-        plugin: ctx.store.plugin,
+        plugin: ctx.store.plugin ?? fakePlugin(),
         application: ctx.store.application,
         async registerEntity(entity: any) {
+            registered.push(entity);
             entity._bound_store = ctx.store;
             await entity._register_in_ha();
         },
@@ -40,10 +32,13 @@ function setup() {
         ctx.subscriptions[topic](topic, payload);
         await flush();
     };
-    return { api, send, published: ctx.published };
+    return { api, send, published: ctx.published, registered };
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+/** The entity API factories (not part of the public API) */
+const factories = _entitySubApi(() => ({}) as any).api_factories;
 
 describe("ha.entity decorators", () => {
     it("sensor publishes the decorated getter", async () => {
@@ -112,5 +107,107 @@ describe("ha.entity decorators", () => {
         await flushPluginAnnotations(app);
         await send("ON");
         expect(calls).toEqual([[app, []]]);
+    });
+
+    it("a decorated accessor's value is the entity's `state`, so every encoding sees it", async () => {
+        const { api, registered } = setup();
+        class App {
+            @api.entity.number({ id: "uuid:ent1" })
+            accessor value = 3;
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        expect(registered[0].state).toBe(3);
+        app.value = 4;
+        expect(registered[0].state).toBe(4);
+    });
+
+    it("checks decorated values with the class's `checkState`, logging refused ones as the app's error", async () => {
+        const { api, registered } = setup();
+        class EvenSensor extends TDSensor {
+            protected checkState(value: any) {
+                if (value % 2) throw new TypeError(`${value} is odd`);
+                return value;
+            }
+        }
+        const even = factories.stateOnlyApi(EvenSensor);
+        class App {
+            @even({ id: "uuid:ent1" })
+            accessor value = 2;
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        const logged = vi.spyOn(console, "error").mockImplementation(() => { });
+        app.value = 3;
+        expect(registered[0].state).toBe(2);
+        expect(logged).toHaveBeenCalledWith(expect.objectContaining({ message: "3 is odd" }));
+    });
+
+    it("applies decorated values through `applyDecoratedValue`, typed by its parameter", async () => {
+        const { api, registered } = setup();
+        class LocatedSensor extends TDSensor {
+            applyDecoratedValue(value: { distance: number, latitude: number }) {
+                this.setState(value.distance, { latitude: value.latitude });
+            }
+        }
+        const located = factories.stateOnlyApi(LocatedSensor);
+        class App {
+            @located({ id: "uuid:ent1" })
+            get where() { return { distance: 5, latitude: 40 } }
+
+            // @ts-expect-error: not a LocatedSensor value
+            @located({ id: "uuid:ent2" })
+            get bad() { return 5 }
+        }
+        await flushPluginAnnotations(new App());
+        expect(registered[0].state).toBe(5);
+        expect(registered[0].state_attrs).toEqual({ latitude: 40 });
+    });
+
+    it("types a decorated value whose fields are all optional by `applyDecoratedValue`, not as the state", async () => {
+        const { api, registered } = setup();
+        class OptionalSensor extends TDSensor {
+            applyDecoratedValue(value: { reading?: number } | null | undefined) { this.state = value?.reading }
+        }
+        const optional = factories.stateOnlyApi(OptionalSensor);
+        class App {
+            @optional({ id: "uuid:ent1" })
+            get value(): { reading?: number } { return { reading: 7 } }
+        }
+        await flushPluginAnnotations(new App());
+        expect(registered[0].state).toBe(7);
+    });
+
+    it("handlerMethodApi makes the decorated method the `on_<service>` handler, with the service's arguments", async () => {
+        const { api, registered } = setup();
+        const scene = factories.handlerMethodApi(TDScene, "pressed");
+        const calls: any[] = [];
+        class App {
+            @scene({ id: "uuid:ent1" })
+            activate(transition?: number) { calls.push([this, transition]) }
+
+            // @ts-expect-error: `pressed` passes a number, not a string
+            @scene({ id: "uuid:ent2" })
+            wrong(transition: string) { }
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await registered[0].invoke("pressed", [2]);
+        expect(calls).toEqual([[app, 2]]);
+    });
+
+    it("optimisticRWApi sets the decorated accessor through the services' optimistic updates", async () => {
+        const { api, send } = setup();
+        const sw = factories.optimisticRWApi(TDSwitch, ["turn_on", "turn_off"]);
+        class App {
+            @sw({ id: "uuid:ent1" })
+            accessor on = false;
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await send("ON");
+        expect(app.on).toBe(true);
+        await send("OFF");
+        expect(app.on).toBe(false);
     });
 });

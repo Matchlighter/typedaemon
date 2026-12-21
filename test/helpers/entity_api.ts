@@ -14,7 +14,10 @@ vi.mock('../../src/hypervisor/current', () => ({
 }));
 vi.mock('../../src/plugins/mobx', async () => {
     const mobx = await vi.importActual<typeof import('mobx')>('mobx');
-    return { plgmobx: { reaction: (_app: any, ...args: any[]) => (mobx.reaction as any)(...args) } };
+    return {
+        plgmobx: { reaction: (_app: any, ...args: any[]) => (mobx.reaction as any)(...args) },
+        appmobx: { reaction: mobx.reaction },
+    };
 });
 
 import { MqttEntityBackend } from "../../src/plugins/home_assistant/entity_api/backends/mqtt";
