@@ -1,6 +1,6 @@
 import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, requireFeature, requireOneOf } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, requireFeature, requireOneOf } from "./base";
 
 /** State of a `vacuum` */
 export type VacuumState = "cleaning" | "docked" | "paused" | "idle" | "returning" | "error";
@@ -10,7 +10,7 @@ export type VacuumFeature = "start" | "stop" | "pause" | "return_home" | "status
 type VacuumCommand = "start" | "pause" | "stop" | "return_to_base" | "clean_spot" | "locate";
 const COMMANDS: VacuumCommand[] = ["start", "pause", "stop", "return_to_base", "clean_spot", "locate"];
 
-export interface VacuumOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface VacuumOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Features to advertise. HA default: start, stop, return_home, status, clean_spot */
     supported_features?: VacuumFeature[];
     /** Available fan speeds. Enables `fan_speed` reporting and `set_fan_speed` commands */

@@ -1,9 +1,9 @@
 
-import { OnOffEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, definedProperties, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityOptionsCommon, HATemplate, MqttEntityOptions, MqttOptionsCommonW, OnOffEntityClass, definedProperties, discoveryPassOptions } from "./base";
 
 type SwitchDeviceClass = string;
 
-export interface SwitchOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface SwitchOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** The type/class of the switch to set the icon in the frontend. The device_class can be null. */
     device_class?: SwitchDeviceClass;
 

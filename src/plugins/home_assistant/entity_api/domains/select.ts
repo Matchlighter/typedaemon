@@ -1,7 +1,7 @@
 
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, requireOneOf } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, requireOneOf } from "./base";
 
-export interface SelectOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface SelectOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** List of options that can be selected. An empty list or a list with a single item is allowed. */
     options: string[];
 }

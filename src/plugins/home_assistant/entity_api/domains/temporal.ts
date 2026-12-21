@@ -1,10 +1,13 @@
 
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, InvalidServiceCall, OptimisticUpdates, WsServiceDecoders, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, HATemplate, InvalidServiceCall, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, WsServiceDecoders, discoveryPassOptions } from "./base";
 
 /** Options of the date/time domains (`date`, `time`, `datetime`) */
-export interface TemporalOptions extends EntityOptionsCommon, EntityOptionsCommonW {
-    /** Defines a template to generate the payload to send to command_topic. */
-    command_template?: HATemplate;
+export interface TemporalOptions extends EntityOptionsCommon {
+    /** MQTT discovery options. The integration entity backend ignores them (and warns) */
+    mqtt?: MqttOptionsCommonW & {
+        /** Defines a template to generate the payload to send to command_topic. */
+        command_template?: HATemplate;
+    };
 }
 
 /** Services of the date/time domains: HA sets the value */
@@ -59,7 +62,7 @@ export abstract class TemporalEntityClass<V, O extends TemporalOptions = Tempora
 
     protected discovery_data() {
         const dd = super.discovery_data();
-        Object.assign(dd, discoveryPassOptions(this.options as TemporalOptions, ["command_template"]));
+        Object.assign(dd, discoveryPassOptions((this.options as TemporalOptions)?.mqtt, ["command_template"]));
         return dd;
     }
 

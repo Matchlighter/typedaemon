@@ -4,8 +4,11 @@ import { RawStatePayload } from "..";
 import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
 
 export interface TagOptions extends EntityOptionsCommon {
-    /** Template that extracts the tag ID from the scan payload. Defaults to the raw payload. */
-    value_template?: HATemplate;
+    /** MQTT discovery options. The integration entity backend ignores them (and warns) */
+    mqtt?: {
+        /** Template that extracts the tag ID from the scan payload. Defaults to the raw payload. */
+        value_template?: HATemplate;
+    };
 }
 
 /**
@@ -28,7 +31,7 @@ export class TDTag extends EntityClass<string, {}, TagOptions> {
         // HA's tag schema only accepts topic, value_template and device
         return {
             topic: base.state_topic,
-            ...discoveryPassOptions(this.options, ["value_template"]),
+            ...discoveryPassOptions(this.options?.mqtt, ["value_template"]),
             device: base.device,
         };
     }

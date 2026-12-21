@@ -1,11 +1,11 @@
 import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { OnOffEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseNumberPayload, requireFeature, requireOneOf } from "./base";
+import { CommandHandlers, EntityOptionsCommon, InvalidServiceCall, MqttEntityOptions, MqttOptionsCommonW, OnOffEntityClass, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseNumberPayload, requireFeature, requireOneOf } from "./base";
 
 /** Direction of a `fan` */
 export type FanDirection = "forward" | "reverse";
 
-export interface FanOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface FanOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /**
      * Enable speed reporting (`percentage`) and commands. With a speed range, `percentage` counts speed steps
      * (`speed_range_min - 1` is off) and HA shows them scaled to 0-100 %.

@@ -1,13 +1,13 @@
 import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireInRange, requireOneOf } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireInRange, requireOneOf } from "./base";
 
 /** Operation mode of a `water_heater` */
 export type WaterHeaterMode = "off" | "eco" | "electric" | "gas" | "heat_pump" | "high_demand" | "performance";
 
 const DEFAULT_MODES: WaterHeaterMode[] = ["off", "eco", "electric", "gas", "heat_pump", "high_demand", "performance"];
 
-export interface WaterHeaterOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface WaterHeaterOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Available modes; must be a subset of HA's list. HA default: all of them */
     modes?: WaterHeaterMode[];
     /** Lowest settable temperature. HA default: 43.3C / 110F */

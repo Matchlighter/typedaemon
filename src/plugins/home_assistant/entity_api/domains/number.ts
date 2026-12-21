@@ -1,9 +1,9 @@
 
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange } from "./base";
 
 type NumberDeviceClass = string;
 
-export interface NumberOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface NumberOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** The type/class of the number to set the icon in the frontend. The device_class can be null. */
     device_class?: NumberDeviceClass;
 

@@ -56,7 +56,7 @@ describe("TDInfraredEmitter encodings", () => {
     });
 
     it("discovers an emitter schema with a command topic over MQTT", async () => {
-        const { dd } = await discovered(new TDInfraredEmitter("uuid:ent1", { retain: true }));
+        const { dd } = await discovered(new TDInfraredEmitter("uuid:ent1", { mqtt: { retain: true } }));
         expect(dd).toMatchObject({ schema: "emitter", command_topic: `${BASE}/cmd`, retain: true });
         expect(dd).not.toHaveProperty("state_topic");
         expect(dd).not.toHaveProperty("value_template");

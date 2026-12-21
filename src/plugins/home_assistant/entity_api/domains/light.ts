@@ -1,9 +1,9 @@
 
 import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, parseNumberPayload, parseOnOff, pyRound, requireFeature, requireOneOf } from "./base";
+import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, InvalidServiceCall, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, parseNumberPayload, parseOnOff, pyRound, requireFeature, requireOneOf } from "./base";
 
-export interface LightOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface LightOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Flag that defines if the light supports brightness. */
     brightness?: boolean;
 

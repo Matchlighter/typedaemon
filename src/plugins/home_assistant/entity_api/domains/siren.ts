@@ -1,7 +1,7 @@
 import { useStateValueTemplate } from "../general";
-import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, parseOnOff, requireFeature, requireOneOf } from "./base";
+import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, InvalidServiceCall, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, parseOnOff, requireFeature, requireOneOf } from "./base";
 
-export interface SirenOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface SirenOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** List of available tones. Enables `tone` support and the `tone` attribute. */
     available_tones?: string[];
 

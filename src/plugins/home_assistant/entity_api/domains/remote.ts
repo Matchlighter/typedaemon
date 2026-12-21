@@ -1,8 +1,8 @@
 import { observable } from "mobx";
 import type { EntityBackendKind } from "../backends";
-import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, requireOneOf } from "./base";
+import { BooleanEntityClass, CommandHandlers, EntityOptionsCommon, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, requireOneOf } from "./base";
 
-export interface RemoteOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface RemoteOptions extends EntityOptionsCommon {
     /** Activities the remote can run (`Watch TV`, ...). Enables `turn_on`'s `activity` and HA's `current_activity` */
     activity_list?: string[];
 }

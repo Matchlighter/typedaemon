@@ -198,7 +198,7 @@ plugins: {
 | Transport | [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) | HA's websocket, through the [companion integration](./home-assistant#companion-integration) |
 | Needs | `mqtt` plugin, HA's MQTT integration | The companion integration, installed and added in HA |
 | While TypeDaemon is disconnected | Availability is published over MQTT | Entities are unavailable |
-| MQTT-only options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`, ...) | Used | Ignored, with a warning in the log |
+| `mqtt` options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `command_template`, ...) | Used | Ignored, with a warning in the log |
 | Integration-only options (an update's `specific_version` and `backup`) | Ignored, with a warning in the log | Used |
 
 Without the `entities` option, TypeDaemon picks the backend as each app registers its first entity: MQTT if TypeDaemon has the `mqtt` plugin and HA has the MQTT integration loaded, else the integration if it's set up in HA. If neither is set up, registering fails with an error in the app's log. An app keeps the backend it picked until it restarts.
@@ -207,7 +207,17 @@ Without the `entities` option, TypeDaemon picks the backend as each app register
 For now the integration is opt-in: with both set up, entities use MQTT unless you set `entities: "integration"`. A future release will pick the integration first when it's set up. To stay on MQTT after that, set `entities: "mqtt"`.
 :::
 
-The `optimistic` option is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `expire_after` (sensor) and `off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
+Options that only HA's MQTT discovery reads go under the entity's `mqtt` option:
+
+```ts
+const motion = new ha.entity.binary_sensor("motion", { device_class: "motion", mqtt: { off_delay: 30, qos: 1 } });
+```
+
+::: warning Deprecated: MQTT options at the top level
+Before 0.9 these options sat at the top level (`{ off_delay: 30 }`). That still works in 0.9, with a warning in the app's log, and stops working in the next release. Move them under `mqtt`. Where both are given, `mqtt` wins.
+:::
+
+`mqtt.optimistic` is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `mqtt.expire_after` (sensor and binary sensor) and `mqtt.off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
 
 Your code is the same with either backend: the same classes, options, `on_<service>` handlers and optimistic updates. Handlers get the same arguments, and both backends check HA's calls the same way. A call the entity can't take (a preset mode that isn't in `preset_modes`, a brightness out of range, a feature that isn't enabled) fails with an error: over the integration HA shows it to the caller, over MQTT the app log records it.
 

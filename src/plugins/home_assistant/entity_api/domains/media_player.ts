@@ -18,7 +18,7 @@ const DEVICE_CLASSES = ["tv", "speaker", "receiver", "projector"] as const;
 export type MediaPlayerDeviceClass = typeof DEVICE_CLASSES[number];
 
 /** Options of `ha.entity.media_player` */
-export interface MediaPlayerOptions extends Pick<EntityOptionsCommon, "icon" | "entity_category" | "enabled_by_default"> {
+export interface MediaPlayerOptions extends EntityOptionsCommon {
     device_class?: MediaPlayerDeviceClass;
     /** How much `volume_up`/`volume_down` change the volume, in (0, 1]. HA default: 0.1 */
     volume_step?: number;

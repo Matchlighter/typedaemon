@@ -1,8 +1,8 @@
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, WsServiceDecoders, definedProperties, discoveryPassOptions } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, WsServiceDecoders, definedProperties, discoveryPassOptions } from "./base";
 
 type ButtonDeviceClass = string;
 
-export interface ButtonOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface ButtonOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** The type/class of the button to set the icon in the frontend. The device_class can be null. */
     device_class?: ButtonDeviceClass;
 }

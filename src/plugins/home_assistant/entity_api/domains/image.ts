@@ -1,8 +1,8 @@
 
 import { RawStatePayload } from "..";
-import { EntityClass, EntityOptionsCommon } from "./base";
+import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon } from "./base";
 
-export interface ImageOptions extends EntityOptionsCommon {
+export interface ImageOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
     // /** The content type of and image data message received on image_topic.This option cannot be used with the url_topic because the content type is derived when downloading the image. */
     // content_type?: string;
 

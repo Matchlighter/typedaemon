@@ -1,6 +1,6 @@
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, WsServiceDecoders } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, WsServiceDecoders } from "./base";
 
-export interface NotifyOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface NotifyOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
 }
 
 type NotifyServices = {
