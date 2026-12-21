@@ -2,6 +2,7 @@
 import { TDAlarmControlPanel } from "./alarm_control_panel";
 import { TDBinarySensor } from "./binary_sensor";
 import { TDButton } from "./button";
+import { TDCalendar } from "./calendar";
 import { TDCamera } from "./camera";
 import { TDClimate } from "./climate";
 import { TDCover } from "./cover";
@@ -27,6 +28,7 @@ import { TDSwitch } from "./switch";
 import { TDTag } from "./tag";
 import { TDText } from "./text";
 import { TDTime } from "./time";
+import { TDTodoList } from "./todo";
 import { TDUpdate } from "./update";
 import { TDVacuum } from "./vacuum";
 import { TDValve } from "./valve";
@@ -39,6 +41,8 @@ export const domain_entities = {
     binary_sensor: TDBinarySensor,
     /** The `button` entity class: `new ha.entity.button(id, options)`, then `ha.registerEntity()` */
     button: TDButton,
+    /** The `calendar` entity class: `new ha.entity.calendar(id, options)`, then `ha.registerEntity()`. Integration backend only */
+    calendar: TDCalendar,
     /** The `camera` entity class: `new ha.entity.camera(id, options)`, then `ha.registerEntity()` */
     camera: TDCamera,
     /** The `climate` entity class: `new ha.entity.climate(id, options)`, then `ha.registerEntity()` */
@@ -89,6 +93,8 @@ export const domain_entities = {
     text: TDText,
     /** The `time` entity class: `new ha.entity.time(id, options)`, then `ha.registerEntity()` */
     time: TDTime,
+    /** The `todo` entity class: `new ha.entity.todo(id, options)`, then `ha.registerEntity()`. Integration backend only */
+    todo: TDTodoList,
     /** The `update` entity class: `new ha.entity.update(id, options)`, then `ha.registerEntity()` */
     update: TDUpdate,
     /** The `vacuum` entity class: `new ha.entity.vacuum(id, options)`, then `ha.registerEntity()` */

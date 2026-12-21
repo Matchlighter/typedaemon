@@ -385,10 +385,14 @@ def bridge_entity_class(
     - `attr_properties`: properties HA's class computes from others (eg FanEntity's `is_on`) that should read
       `_attr_<name>`, as TypeDaemon sends them, instead
     - `mixins`: classes placed before `TypeDaemonEntity`, to override its hooks (eg `on_properties_applied`) or HA's methods
+
+    Properties of HA's class whose values are dataclasses (a todo list's `todo_items`, a calendar's `event`) are converted
+    from JSON objects, and made to read `_attr_<name>` where HA's class doesn't (see `_data_properties`).
     """
+    data_properties = _data_properties(ha_entity_class)
     namespace: dict[str, Any] = {
         "ha_needs_hass": "hass" in inspect.signature(ha_entity_class.__init__).parameters,
-        "property_types": {**TypeDaemonEntity.property_types, **(property_types or {})},
+        "property_types": {**TypeDaemonEntity.property_types, **data_properties, **(property_types or {})},
         **{name: _attr_property(name) for name in attr_properties},
         **{
             method: _forward_service(method, td_service, getattr(ha_entity_class, method))
@@ -397,7 +401,7 @@ def bridge_entity_class(
     }
     return types.new_class(
         name or f"TypeDaemon{ha_entity_class.__name__}",
-        (*mixins, TypeDaemonEntity, ha_entity_class),
+        (*mixins, _attr_overrides(ha_entity_class, data_properties), TypeDaemonEntity, ha_entity_class),
         exec_body=lambda ns: ns.update(namespace),
     )
 
@@ -599,7 +603,6 @@ def generic_entity_class(domain: str) -> type[GenericEntity]:
     calendar's `event`) are made to."""
     module = _domain_module(domain)
     ha_entity_class = _domain_entity_class(domain, module)
-    data_properties = _data_properties(ha_entity_class)
     methods = [
         name
         for name in dir(ha_entity_class)
@@ -610,8 +613,8 @@ def generic_entity_class(domain: str) -> type[GenericEntity]:
     entity_class = bridge_entity_class(
         ha_entity_class,
         services={method: method.removeprefix("async_") for method in methods},
-        property_types={**domain_property_types(module), **data_properties},
-        mixins=(GenericEntity, _attr_overrides(ha_entity_class, data_properties)),
+        property_types=domain_property_types(module),
+        mixins=(GenericEntity,),
         name=f"TypeDaemonCustom{ha_entity_class.__name__}",
     )
     entity_class.forwardable_services = frozenset(method.removeprefix("async_") for method in methods)

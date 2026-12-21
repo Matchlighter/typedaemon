@@ -5,6 +5,7 @@ vi.mock('../../hypervisor/logging', () => ({
 }));
 
 import { BASE, fakePlugin, fakeStore, fakeWsStore, flush, lastState } from '../../../test/helpers/entity_api';
+import { current } from '../../hypervisor/current';
 import { flushPluginAnnotations } from '../base';
 import { homeAssistantApi } from './api';
 import { _entitySubApi } from './api_entities';
@@ -273,5 +274,30 @@ describe("ha.entity decorators", () => {
         await flushPluginAnnotations(app);
         app.state = "ajar";
         expect(registered[0].state).toBe("open");
+    });
+});
+
+describe("registerEntity persist_state", () => {
+    it("saves a state changed in place, not only a reassigned one", async () => {
+        const { api } = setup();
+        const saved = new Map<string, any>();
+        (current.application as any).persistedStorage = {
+            setValue: (k: string, v: any) => { saved.set(k, JSON.parse(JSON.stringify(v))) },
+            getValue: (k: string) => saved.get(k),
+            hasKey: (k: string) => saved.has(k),
+        };
+        try {
+            const list = new api.entity.todo("uuid:list1");
+            list.state = [{ uid: "1", summary: "Mow" }];
+            // Persistence alone: the fake store has no integration backend
+            vi.spyOn(list as any, "_register_in_ha").mockResolvedValue(undefined);
+            await api.registerEntity(list, { persist_state: true });
+            list.state.push({ uid: "2", summary: "Rake" });
+            expect([...saved.values()].at(-1).state).toEqual([{ uid: "1", summary: "Mow" }, { uid: "2", summary: "Rake" }]);
+            list.state[0].summary = "Mow lawn";
+            expect([...saved.values()].at(-1).state[0].summary).toBe("Mow lawn");
+        } finally {
+            delete (current.application as any).persistedStorage;
+        }
     });
 });
