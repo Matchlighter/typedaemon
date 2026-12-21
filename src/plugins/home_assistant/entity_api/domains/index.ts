@@ -6,6 +6,8 @@ import { TDCamera } from "./camera";
 import { TDClimate } from "./climate";
 import { TDCover } from "./cover";
 import { TDCustomEntity } from "./custom";
+import { TDDate } from "./date";
+import { TDDateTime } from "./datetime";
 import { TDDeviceTracker } from "./device_tracker";
 import { TDDeviceTrigger } from "./device_trigger";
 import { TDEvent } from "./event";
@@ -23,6 +25,7 @@ import { TDSensor } from "./sensor";
 import { TDSwitch } from "./switch";
 import { TDTag } from "./tag";
 import { TDText } from "./text";
+import { TDTime } from "./time";
 import { TDUpdate } from "./update";
 import { TDVacuum } from "./vacuum";
 import { TDWaterHeater } from "./water_heater";
@@ -42,6 +45,10 @@ export const domain_entities = {
     cover: TDCover,
     /** The `custom` entity class: `new ha.entity.custom(id, options)`, then `ha.registerEntity()` */
     custom: TDCustomEntity,
+    /** The `date` entity class: `new ha.entity.date(id, options)`, then `ha.registerEntity()` */
+    date: TDDate,
+    /** The `datetime` entity class: `new ha.entity.datetime(id, options)`, then `ha.registerEntity()` */
+    datetime: TDDateTime,
     /** The `device_tracker` entity class: `new ha.entity.device_tracker(id, options)`, then `ha.registerEntity()` */
     device_tracker: TDDeviceTracker,
     /** The `device_trigger` entity class: `new ha.entity.device_trigger(id, options)`, then `ha.registerEntity()` */
@@ -76,6 +83,8 @@ export const domain_entities = {
     tag: TDTag,
     /** The `text` entity class: `new ha.entity.text(id, options)`, then `ha.registerEntity()` */
     text: TDText,
+    /** The `time` entity class: `new ha.entity.time(id, options)`, then `ha.registerEntity()` */
+    time: TDTime,
     /** The `update` entity class: `new ha.entity.update(id, options)`, then `ha.registerEntity()` */
     update: TDUpdate,
     /** The `vacuum` entity class: `new ha.entity.vacuum(id, options)`, then `ha.registerEntity()` */

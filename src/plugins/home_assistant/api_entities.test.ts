@@ -83,6 +83,41 @@ describe("ha.entity decorators", () => {
         expect(app.value).toBe(value);
     });
 
+    it.each([
+        ["date", "2026-12-18", "2026-12-19", "2026-12-19"],
+        ["time", "07:30", "08:00", "08:00:00"],
+    ] as const)("%s publishes the decorated accessor and sets it from HA's value", async (kind, initial, payload, value) => {
+        const { api, send, published } = setup();
+        const decorator = (api.entity[kind] as any)({ id: "uuid:ent1" });
+        class App {
+            @decorator
+            accessor value: any = initial;
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await flush();
+        expect(lastState(published).state).toBe(kind == "time" ? "07:30:00" : initial);
+        await send(payload);
+        expect(app.value).toBe(value);
+        expect(lastState(published).state).toBe(value);
+    });
+
+    it("datetime publishes the decorated accessor's Date in UTC", async () => {
+        const { api, published } = setup();
+        class App {
+            @api.entity.datetime({ id: "uuid:ent1" })
+            accessor when: Date | null = new Date("2026-12-16T02:30:00-05:00");
+        }
+        await flushPluginAnnotations(new App());
+        await flush();
+        expect(lastState(published).state).toBe("2026-12-16T07:30:00.000Z");
+    });
+
+    it("date statics are on the API: ha.entity.date.localDate", () => {
+        const { api } = setup();
+        expect(api.entity.date.localDate(new Date(2026, 11, 31, 23, 59))).toBe("2026-12-31");
+    });
+
     it("button calls the decorated method on its instance", async () => {
         const { api, send } = setup();
         const presses: any[] = [];

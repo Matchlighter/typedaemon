@@ -1,5 +1,9 @@
-"""Custom date entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Dates created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.date import DateEntity
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+# native_value is parsed from ISO 8601 by domain_property_types
+async_setup_entry = bridge_platform(Platform.DATE, DateEntity, services={"async_set_value": "set_value"})
