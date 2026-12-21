@@ -174,6 +174,27 @@ describe('Overview view', () => {
         expect(host.querySelector('[data-panel="feed"] a.ov-panel-link')!.getAttribute('href')).toBe('#/logs');
     });
 
+    it('shows the newest FEED_ROWS feed lines until "Show more"', async () => {
+        const { FEED_ROWS } = await import('./Overview');
+        await mount();
+        loadAll({ events: Array.from({ length: FEED_ROWS + 3 }, (_, i) => ev(i + 1, { app: `a${i}`, name: `a${i}` })) });
+        const rows = () => host.querySelectorAll('[data-panel="feed"] [data-event]');
+        const more = () => host.querySelector('[data-panel="feed"] .ov-panel-more') as HTMLButtonElement;
+        expect(rows()).toHaveLength(FEED_ROWS);
+        expect(rows()[0].getAttribute('data-event')).toBe(String(FEED_ROWS + 3));
+        expect(more().textContent).toBe('Show 3 more');
+        await act(async () => { more().click() });
+        expect(rows()).toHaveLength(FEED_ROWS + 3);
+        expect(more().textContent).toBe('Show fewer');
+        expect(more().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('has no "Show more" when the feed fits', async () => {
+        await mount();
+        loadAll({ events: [ev(1)] });
+        expect(host.querySelector('.ov-panel-more')).toBeNull();
+    });
+
     it('lists plugins with their target', async () => {
         await mount();
         loadAll({ plugins: [plug('mqtt', { target: 'mqtt://broker:1883' }), plug('http', { type: 'http', connection: 'listening', target: ':9000' })] });

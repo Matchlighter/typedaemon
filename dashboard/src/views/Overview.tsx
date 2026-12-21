@@ -1,5 +1,6 @@
 import { store, with_meta_components } from '@matchlighter/meta_components';
 import type { GlobalResumableRow, OrphanRow, SystemSnapshot } from '@protocol';
+import { observable } from 'mobx';
 import { observer } from 'mobx-react';
 import { mdiChevronRight } from '@mdi/js';
 import { Component, type ReactNode } from 'react';
@@ -109,6 +110,9 @@ function Panel({ name, title, action, children }: { name: string; title: string;
     );
 }
 
+/** Feed lines shown until "Show more" */
+export const FEED_ROWS = 10;
+
 /** `#/overview`: is everything OK? Health cards, what needs attention (each item links to its fix), recent restarts. */
 @with_meta_components
 @observer
@@ -119,6 +123,9 @@ export class Overview extends Component {
     @store entitiesTopic = new TopicStore(app.connection, 'entities');
     @store schedules = new TopicStore(app.connection, 'schedules');
     @store resumables = new TopicStore(app.connection, 'resumables');
+
+    /** Whole feed shown, not just the newest `FEED_ROWS` */
+    private feedAll = observable.box(false);
 
     private cancel = new ConfirmedAction<GlobalResumableRow>({
         call: r => app.connection.call('resumable.cancel', { app: r.app, key: r.resumableKey }),
@@ -226,7 +233,12 @@ export class Overview extends Component {
                                 <Panel name="feed" title="Lifecycle events" action={<a className="ov-panel-link" href={RouteStore.href('/logs')}>All logs</a>}>
                                     {events.length === 0
                                         ? <p className="note ov-panel-note">No app has started, restarted or died since TypeDaemon started.</p>
-                                        : <ul className="ov-list">{events.map(e => <FeedRow key={e.event.id} entry={e} />)}</ul>}
+                                        : <ul className="ov-list">{(this.feedAll.get() ? events : events.slice(0, FEED_ROWS)).map(e => <FeedRow key={e.event.id} entry={e} />)}</ul>}
+                                    {events.length > FEED_ROWS && (
+                                        <button type="button" className="ov-panel-more" aria-expanded={this.feedAll.get()} onClick={() => this.feedAll.set(!this.feedAll.get())}>
+                                            {this.feedAll.get() ? 'Show fewer' : `Show ${events.length - FEED_ROWS} more`}
+                                        </button>
+                                    )}
                                 </Panel>
                                 <div className="ov-side">
                                     <Panel name="plugins" title="Plugins">

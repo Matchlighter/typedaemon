@@ -33,6 +33,9 @@
 .ov-panel-link { font-size: 13px; font-weight: 500; text-decoration: none; }
 .ov-panel-link:hover { text-decoration: underline; }
 .ov-panel-note { margin: 0; padding: 0 16px 16px; }
+/* Full-width footer toggle under a capped list */
+.ov-panel-more { display: block; width: 100%; min-height: 40px; padding: 0 16px; border: 0; border-top: 1px solid var(--div); background: none; color: var(--pri); font: 500 13px var(--font); cursor: pointer; text-align: left; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.ov-panel-more:hover { background: var(--sunk); }
 .ov-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--div); }
 .ov-event { align-items: flex-start; }
 .ov-event .status-dot { margin-top: 6px; }
