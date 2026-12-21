@@ -32,7 +32,7 @@ Either it couldn't be saved at shutdown (it was holding something that isn't JSO
 
 ### My entities don't show up in Home Assistant
 
-With the default `entities: mqtt`, entities need the `mqtt` plugin in TypeDaemon and the MQTT integration in HA, both pointed at the same broker. Check that the MQTT plugin is connected on the **Plugins** page. With `entities: integration`, they need the [companion integration](./home-assistant#companion-integration), on the same release as TypeDaemon, and the HA plugin connected. If the integration is missing (or too old), the app's log says Home Assistant doesn't know the integration's entity commands; if it's installed but not added, it says the integration isn't set up. Helpers (`ha.input.*`) don't use MQTT; if they are missing, check the HA plugin instead.
+With `entities: mqtt` (or the option left out, while MQTT is set up; see [Entity backends](./entities#entity-backends)), entities need the `mqtt` plugin in TypeDaemon and the MQTT integration in HA, both pointed at the same broker. Check that the MQTT plugin is connected on the **Plugins** page. With `entities: integration`, they need the [companion integration](./home-assistant#companion-integration), on the same release as TypeDaemon, and the HA plugin connected. If the integration is missing (or too old), the app's log says Home Assistant doesn't know the integration's entity commands; if it's installed but not added, it says the integration isn't set up. Helpers (`ha.input.*`) don't use MQTT; if they are missing, check the HA plugin instead.
 
 ### Entities from an old app are still in Home Assistant
 

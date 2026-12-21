@@ -22,9 +22,10 @@ function memoryStorage() {
     };
 }
 
-function makeStore(config: any, mqtt?: any, { systemEntities = false, appConfig = undefined as any } = {}) {
+function makeStore(config: any, mqtt?: any, { systemEntities = false, appConfig = undefined as any, available = { mqtt: false, integration: false } } = {}) {
     const plugin: any = {
         config,
+        entityBackendAvailability: vi.fn(async () => available),
         appConfig: () => appConfig,
         mqttPlugin: () => mqtt,
         mqttApi: () => mqtt?.api,
@@ -139,6 +140,29 @@ describe("EntityStore backend routing", () => {
         (ent as any)._register_in_ha = async () => { };
         await store.registerEntity(ent);
         expect((ent as any).backend.kind).toBe("websocket");
+    });
+
+    it.each([
+        [{ mqtt: true, integration: true }, "mqtt"],
+        [{ mqtt: false, integration: true }, "websocket"],
+    ])("without the `entities` option, picks the backend from what is set up (%o), once", async (available, kind) => {
+        const store = makeStore({}, undefined, { available });
+        const register = async (uuid: string) => {
+            const ent = new TDSwitch(uuid);
+            (ent as any)._register_in_ha = async () => { };
+            (store as any).backends = { [kind]: { kind } };
+            await store.registerEntity(ent);
+            return ent;
+        };
+        expect((await register("sw1") as any).backend.kind).toBe(kind);
+        await register("sw2");
+        expect(store.plugin.entityBackendAvailability).toHaveBeenCalledTimes(1);
+    });
+
+    it("without the `entities` option, refuses to register when no backend is set up", async () => {
+        const store = makeStore({});
+        await expect(store.registerEntity(new TDSwitch("sw"))).rejects.toThrow(/No entity backend is set up/);
+        expect(store.tracked_entities.size).toBe(0);
     });
 
     it("names the missing MQTT plugin when a class needs MQTT and there is none", async () => {

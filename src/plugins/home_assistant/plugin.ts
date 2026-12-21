@@ -20,7 +20,7 @@ import * as ws from "ws";
 import objectHash from 'object-hash';
 
 import { HAMobXStore } from 'ha-mobx-store';
-import { comparer, reaction, toJS } from 'mobx';
+import { comparer, reaction, toJS, when } from 'mobx';
 import { TypedEmitter } from 'tiny-typed-emitter';
 
 import type { ApplicationInstance } from '../../hypervisor/application_instance';
@@ -43,7 +43,7 @@ import { pickHaBaseUrl } from './base_url';
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore, systemEntitiesMode, type SystemEntitiesMode } from './entity_api/store';
-import type { EntitiesOption } from './entity_api/backends';
+import type { EntitiesOption, EntityBackendAvailability } from './entity_api/backends';
 
 // @ts-ignore
 global.WebSocket ||= ws.WebSocket
@@ -141,11 +141,15 @@ export interface HomeAssistantPluginConfig {
     mqtt_plugin?: string;
 
     /**
-     * How `ha.entity.*` entities are created in HA. Default `mqtt`.
+     * How `ha.entity.*` entities are created in HA.
      * - `mqtt`: MQTT discovery, through the MQTT plugin (`mqtt_plugin`)
      * - `integration`: through the TypeDaemon integration (`custom_components/typedaemon`) over HA's websocket. Entities
      *   are unavailable while TypeDaemon is disconnected. MQTT-only entity options (`qos`, `retain`, `optimistic`,
      *   `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`) are ignored, with a warning.
+     *
+     * Left out, it's picked from what is set up, as each app starts registering entities: `mqtt` if TypeDaemon has the
+     * MQTT plugin and HA the MQTT integration, else `integration` if the TypeDaemon integration is set up in HA, else
+     * registering fails. The integration is opt-in for now; in a future release it will be picked first when set up.
      *
      * Switching keeps each entity's `entity_id` and customizations (not device-level ones, nor entities registered
      * without auto-clean). TypeDaemon and the integration must be the same release.
@@ -175,6 +179,9 @@ export interface HomeAssistantAppConfig {
      */
     system_entities?: SystemEntitiesMode;
 }
+
+/** Max time `entityBackendAvailability()` waits for HA's config */
+const BACKEND_AVAILABILITY_TIMEOUT = 30_000;
 
 export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeAssistantAppConfig> {
     readonly api: HomeAssistantApi = homeAssistantApi(this);
@@ -309,6 +316,20 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeA
     /** Delete an unlinked entity (see `appEntities`) from HA and `app`'s autoclean registry. `cuid` = the registry key. */
     async deleteUnlinkedEntity(app: ApplicationInstance, cuid: string) {
         await destroyUnlinkedEntity(EntityStore.forApplication(this, app), cuid);
+    }
+
+    /** Which entity backends are set up, for when the `entities` option is left out. Waits for HA's config */
+    async entityBackendAvailability(): Promise<EntityBackendAvailability> {
+        try {
+            await when(() => !!this._synced_store?.ha_config?.components, { timeout: BACKEND_AVAILABILITY_TIMEOUT });
+        } catch {
+            throw new Error(`Home Assistant's config didn't load within ${BACKEND_AVAILABILITY_TIMEOUT / 1000}s, so TypeDaemon can't tell which entity backend is set up. Set the Home Assistant plugin's \`entities\` option to skip this`);
+        }
+        const components = this.ha_config.components;
+        return {
+            mqtt: components.includes("mqtt") && !!this.mqttPlugin(),
+            integration: components.includes("typedaemon"),
+        };
     }
 
     mqttPlugin() {

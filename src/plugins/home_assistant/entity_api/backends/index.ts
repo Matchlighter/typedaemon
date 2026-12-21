@@ -73,11 +73,28 @@ export function warnIgnoredOptions(kind: EntityBackendKind, entity: TDAbstractEn
 /** Values of the HA plugin's `entities` option */
 export type EntitiesOption = "mqtt" | "integration";
 
-/** The backend the HA plugin's `entities` option selects (default MQTT) */
-export function backendKindForOption(option: EntitiesOption | undefined): EntityBackendKind {
-    switch (option ?? "mqtt") {
+/** What is set up for each backend, for picking one when the `entities` option is left out */
+export interface EntityBackendAvailability {
+    /** HA's MQTT integration is loaded and TypeDaemon has the MQTT plugin */
+    mqtt: boolean;
+    /** The TypeDaemon integration is set up in HA */
+    integration: boolean;
+}
+
+/**
+ * The backend the HA plugin's `entities` option selects. Left out: MQTT if it's set up, else the integration if it's
+ * set up, else an error (`available` is only needed then). The integration will come first once it becomes the default.
+ */
+export function backendKindForOption(option: EntitiesOption | undefined, available?: EntityBackendAvailability): EntityBackendKind {
+    switch (option) {
         case "mqtt": return "mqtt";
         case "integration": return "websocket";
+        case undefined: {
+            const { mqtt, integration } = available ?? { mqtt: false, integration: false };
+            if (mqtt) return "mqtt";
+            if (integration) return "websocket";
+            throw new Error("No entity backend is set up: either add the MQTT plugin to TypeDaemon and the MQTT integration to Home Assistant, or set up the TypeDaemon integration in Home Assistant (or pick one with the Home Assistant plugin's 'entities' option)");
+        }
         default: throw new Error(`Unknown 'entities' option '${option}' of the Home Assistant plugin; expected 'mqtt' or 'integration'`);
     }
 }

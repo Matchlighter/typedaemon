@@ -62,9 +62,23 @@ export class EntityStore {
 
     tracked_entities = new Set<TDEntity<any>>();
 
-    /** Transport the HA plugin's `entities` option selects: used by entities that don't need a specific one */
+    private default_backend_kind?: EntityBackendKind;
+
+    /**
+     * Pick the backend of entities that don't need a specific one: the HA plugin's `entities` option, or what is set up
+     * when it's left out. Once per app run, so its entities stay on one backend. Throws if none is set up.
+     */
+    private async resolveDefaultBackend() {
+        if (this.default_backend_kind) return;
+        const option = this.plugin.config.entities;
+        const available = option === undefined ? await this.plugin.entityBackendAvailability() : undefined;
+        this.default_backend_kind ??= backendKindForOption(option, available);
+    }
+
+    /** Transport of entities that don't need a specific one (see `resolveDefaultBackend`, done on registering) */
     get backend(): EntityBackend {
-        return this.backendFor(backendKindForOption(this.plugin.config.entities));
+        if (!this.default_backend_kind) throw new Error("The entity backend is picked on registering the app's first entity");
+        return this.backendFor(this.default_backend_kind);
     }
 
     private readonly backends: Partial<Record<EntityBackendKind, EntityBackend>> = {};
@@ -104,6 +118,7 @@ export class EntityStore {
         // Fail (before anything is bound) if the transport the entity's class needs isn't available
         const required: EntityBackendKind | undefined = entity.constructor['backend'];
         if (required) this.backendFor(required);
+        else if (entity instanceof TDAbstractEntity) await this.resolveDefaultBackend(); // Helpers need no backend
 
         if (entity instanceof TDAbstractEntity && entity !== this.running_entity) await this.ensureSystemEntities();
 
