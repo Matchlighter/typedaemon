@@ -1,4 +1,4 @@
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, requireFeature } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, InvalidServiceCall, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, discoveryPassOptions, parseJsonOrRaw, requireFeature } from "./base";
 
 /** State of an `alarm_control_panel` */
 export type AlarmState =
@@ -8,7 +8,7 @@ export type AlarmState =
 /** An arming mode/feature an `alarm_control_panel` supports */
 export type AlarmFeature = "arm_home" | "arm_away" | "arm_night" | "arm_vacation" | "arm_custom_bypass" | "trigger";
 
-export interface AlarmControlPanelOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface AlarmControlPanelOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Features to offer in HA. HA default: all */
     supported_features?: AlarmFeature[];
     /** Local code HA validates, or `REMOTE_CODE` / `REMOTE_CODE_TEXT` to receive the entered code in handlers for validation */

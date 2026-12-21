@@ -1,10 +1,10 @@
 import { observable } from "mobx";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, openCloseStopService, parseNumberPayload, pyRound, requireFeature, requireInRange } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, openCloseStopService, parseNumberPayload, pyRound, requireFeature, requireInRange } from "./base";
 
 /** State of a `cover` */
 export type CoverState = "open" | "opening" | "closed" | "closing" | "stopped";
 
-export interface CoverOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface CoverOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Device class (e.g. `garage`, `blind`, `shade`); controls icon and open/close arrows */
     device_class?: string;
 

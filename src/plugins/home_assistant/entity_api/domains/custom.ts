@@ -1,4 +1,4 @@
-import { CommandHandlers, EntityClass, EntityOptionsCommon, WsServiceDecoders } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon, WsServiceDecoders } from "./base";
 
 /**
  * Services of a custom entity over the websocket: HA's entity method names without `async_` (`turn_on`,
@@ -8,7 +8,7 @@ import { CommandHandlers, EntityClass, EntityOptionsCommon, WsServiceDecoders } 
  */
 export type CustomEntityServices = Record<string, [data: Record<string, any>]>;
 
-export interface CustomEntityOptions extends EntityOptionsCommon {
+export interface CustomEntityOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
     /** The HA domain (`media_player`, `todo`, ...) */
     domain: string;
     /** MQTT encoding: merged into the generated MQTT discovery config */

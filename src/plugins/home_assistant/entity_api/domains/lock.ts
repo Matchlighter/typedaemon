@@ -1,7 +1,7 @@
 
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, WsServiceDecoders, definedProperties, discoveryPassOptions, parseJsonOrRaw } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, HATemplate, MqttEntityOptions, MqttOptionsCommonW, WsServiceDecoders, definedProperties, discoveryPassOptions, parseJsonOrRaw } from "./base";
 
-export interface LockOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface LockOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** A regular expression to validate a supplied code when it is set during the service call to open, lock or unlock the MQTT lock. */
     code_format?: string;
 

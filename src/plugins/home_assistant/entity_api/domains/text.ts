@@ -1,10 +1,7 @@
 
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, InvalidServiceCall, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, requireInRange } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, HATemplate, InvalidServiceCall, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, requireInRange } from "./base";
 
-export interface TextOptions extends EntityOptionsCommon, EntityOptionsCommonW {
-    /** Defines a template to generate the payload to send to command_topic. */
-    command_template?: HATemplate;
-
+export interface TextOptions extends EntityOptionsCommon {
     /** The maximum size of a text being set or received (maximum is 255). */
     max?: number;
 
@@ -16,6 +13,12 @@ export interface TextOptions extends EntityOptionsCommon, EntityOptionsCommonW {
 
     /** A valid regular expression the text being set or received must match with. */
     pattern?: string;
+
+    /** MQTT discovery options. The integration entity backend ignores them (and warns) */
+    mqtt?: MqttOptionsCommonW & {
+        /** Defines a template to generate the payload to send to command_topic. */
+        command_template?: HATemplate;
+    };
 }
 
 type TextServices = {
@@ -65,8 +68,8 @@ export class TDText extends EntityClass<string, TextServices, TextOptions> {
                 "max",
                 "mode",
                 "pattern",
-                "command_template",
             ]),
+            ...discoveryPassOptions(this.options?.mqtt, ["command_template"]),
         })
         return dd;
     }

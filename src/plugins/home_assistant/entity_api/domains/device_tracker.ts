@@ -1,7 +1,7 @@
 
-import { EntityClass, EntityOptionsCommon, definedProperties, discoveryPassOptions } from "./base";
+import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon, definedProperties, discoveryPassOptions } from "./base";
 
-export interface DeviceTrackerOptions extends EntityOptionsCommon {
+export interface DeviceTrackerOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
     // /** The payload that represents the available state. */
     // payload_available?: string;
 

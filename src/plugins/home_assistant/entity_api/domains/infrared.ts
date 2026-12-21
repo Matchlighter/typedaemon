@@ -1,6 +1,6 @@
 import { omitDiscoveryKeys } from "../general";
 import { action } from "mobx";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, ServiceValidators, WsServiceDecoders, parseJsonOrRaw } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon, ServiceValidators, WsServiceDecoders, parseJsonOrRaw } from "./base";
 import { RawSignal, RawSignalCommand, requirePositiveInt, requireRawSignal, requireRawSignalCommand } from "./raw_signal";
 
 /**
@@ -21,12 +21,15 @@ export interface InfraredSignal extends RawSignal {
 }
 
 /** Options of infrared emitters and receivers */
-export interface InfraredOptions extends EntityOptionsCommon { }
+export interface InfraredOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> { }
 
 /** Options of infrared emitters */
 export interface InfraredEmitterOptions extends InfraredOptions {
-    /** MQTT: whether HA publishes commands retained */
-    retain?: boolean;
+    /** MQTT discovery options. The integration entity backend ignores them (and warns) */
+    mqtt?: MqttOptionsCommon & {
+        /** Whether HA publishes commands retained */
+        retain?: boolean;
+    };
 }
 
 type InfraredEmitterServices = {

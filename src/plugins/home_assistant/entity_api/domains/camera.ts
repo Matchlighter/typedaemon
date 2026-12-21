@@ -1,7 +1,7 @@
 import { RawStatePayload, omitDiscoveryKeys } from "..";
-import { EntityClass, EntityOptionsCommon } from "./base";
+import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon } from "./base";
 
-export interface CameraOptions extends EntityOptionsCommon {
+export interface CameraOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
     /** Set to "b64" if the state is a base64-encoded string. If unset, the state must be raw image bytes. */
     image_encoding?: "b64";
     /**

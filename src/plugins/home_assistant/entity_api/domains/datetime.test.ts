@@ -42,7 +42,7 @@ describe.each(Object.entries(ENTITY_ENCODINGS))("TDDateTime commands over %s", (
 
 describe("TDDateTime MQTT encoding", () => {
     it("discovers a command and state topic, passing command_template", async () => {
-        const { dd } = await discovered(new TDDateTime("uuid:ent1", { command_template: "{{ value }}" }));
+        const { dd } = await discovered(new TDDateTime("uuid:ent1", { mqtt: { command_template: "{{ value }}" } }));
         expect(dd).toMatchObject({
             command_topic: `${BASE}/cmd`, command_template: "{{ value }}",
             state_topic: `${BASE}/stat`, value_template: "{{ value_json.state }}",

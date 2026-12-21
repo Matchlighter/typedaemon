@@ -1,6 +1,6 @@
 import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { CommandHandlers, OnOffEntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange, requireOneOf } from "./base";
+import { CommandHandlers, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OnOffEntityClass, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange, requireOneOf } from "./base";
 
 /** Kind of `humidifier` */
 export type HumidifierDeviceClass = "humidifier" | "dehumidifier";
@@ -11,7 +11,7 @@ export type HumidifierAction = "off" | "humidifying" | "drying" | "idle";
 const DEFAULT_MIN_HUMIDITY = 0;
 const DEFAULT_MAX_HUMIDITY = 100;
 
-export interface HumidifierOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface HumidifierOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** `humidifier` (default) or `dehumidifier` */
     device_class?: HumidifierDeviceClass;
     /** Lowest settable target humidity. HA default: 0 */

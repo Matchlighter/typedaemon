@@ -1,8 +1,8 @@
 import { action } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, requireFeature } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, requireFeature } from "./base";
 
-export interface UpdateOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface UpdateOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Device class, e.g. `firmware` */
     device_class?: string;
     /** Software/firmware title */

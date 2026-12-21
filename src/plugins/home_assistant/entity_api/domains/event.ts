@@ -1,11 +1,11 @@
 
 import { action } from "mobx";
 import { RawStatePayload } from "..";
-import { EntityClass, EntityOptionsCommon, definedProperties, discoveryPassOptions, requireOneOf } from "./base";
+import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon, definedProperties, discoveryPassOptions, requireOneOf } from "./base";
 
 type EventDeviceClass = string;
 
-export interface EventOptions extends EntityOptionsCommon {
+export interface EventOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
     /** The type/class of the event to set the icon in the frontend. The device_class can be null. */
     device_class?: EventDeviceClass;
 

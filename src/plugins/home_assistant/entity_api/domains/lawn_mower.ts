@@ -1,4 +1,4 @@
-import { CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, EnumEntityClass, OptimisticUpdates, WsServiceDecoders } from "./base";
+import { CommandHandlers, EntityOptionsCommon, EnumEntityClass, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, WsServiceDecoders } from "./base";
 import { omitDiscoveryKeys } from "../general";
 
 /** Activity of a `lawn_mower` */
@@ -6,7 +6,7 @@ export type LawnMowerActivity = "mowing" | "docked" | "paused" | "returning" | "
 
 const ACTIVITIES: readonly LawnMowerActivity[] = ["mowing", "docked", "paused", "returning", "idle", "error"];
 
-export interface LawnMowerOptions extends EntityOptionsCommon, EntityOptionsCommonW { }
+export interface LawnMowerOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> { }
 
 type LawnMowerServices = {
     start_mowing: [];

@@ -16,7 +16,7 @@ const cmd = `${BASE}/cmd`;
 
 describe("MQTT encoding: discovery payloads of the simpler domains", () => {
     it("binary_sensor passes its options through", async () => {
-        const { dd } = await discovered(new TDBinarySensor("uuid:ent1", { device_class: "door", expire_after: 30, off_delay: 5, force_update: true }));
+        const { dd } = await discovered(new TDBinarySensor("uuid:ent1", { device_class: "door", force_update: true, mqtt: { expire_after: 30, off_delay: 5 } }));
         expect(dd).toMatchObject({ device_class: "door", expire_after: 30, off_delay: 5, force_update: true, state_topic: `${BASE}/stat` });
     });
 
@@ -219,8 +219,8 @@ describe("websocket encoding of the simpler domains", () => {
     });
 
     it("warns about the MQTT-only expire_after and off_delay", async () => {
-        const { logs } = await wsRegistered(new TDBinarySensor("ent1", { expire_after: 30, off_delay: 5 }));
-        expect(logs.map(l => l.message).join()).toMatch(/expire_after, off_delay/);
+        const { logs } = await wsRegistered(new TDBinarySensor("ent1", { mqtt: { expire_after: 30, off_delay: 5 } }));
+        expect(logs.map(l => l.message).join()).toMatch(/mqtt\.expire_after, mqtt\.off_delay/);
     });
 
     it("scene passes the activation's transition to on_pressed", async () => {

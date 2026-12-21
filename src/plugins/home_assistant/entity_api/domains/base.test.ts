@@ -1,6 +1,6 @@
 import "../../../../../test/helpers/entity_api";
 import { wsRegistered } from "../../../../../test/helpers/entity_api";
-import { EntityClass, EnumEntityClass, discoveryPassOptions, parseJsonOrRaw, parseNumberPayload, parseOnOff } from "./base";
+import { EntityClass, EnumEntityClass, discoveryPassOptions, liftLegacyMqttOptions, parseJsonOrRaw, parseNumberPayload, parseOnOff } from "./base";
 
 describe("command payload helpers", () => {
     it("parseNumberPayload parses numbers/strings and enforces optional bounds", () => {
@@ -88,5 +88,18 @@ describe("EntityClass hooks", () => {
         expect(ent.handled()).toBe(false);
         ent.on_ping = () => { };
         expect(ent.handled()).toBe(true);
+    });
+});
+
+describe("liftLegacyMqttOptions", () => {
+    it("moves top-level MQTT-only options under `mqtt`, where it doesn't set them", () => {
+        expect(liftLegacyMqttOptions({ icon: "i", qos: 1, foo_template: "t", state_topic: "s", mqtt: { qos: 2 } }))
+            .toEqual({ options: { icon: "i", mqtt: { qos: 2, foo_template: "t", state_topic: "s" } }, moved: ["qos", "foo_template", "state_topic"] });
+    });
+
+    it("leaves options without any (or undefined ones) as they are", () => {
+        const options = { icon: "i", qos: undefined, mqtt: { qos: 1 } };
+        expect(liftLegacyMqttOptions(options)).toEqual({ options, moved: [] });
+        expect(liftLegacyMqttOptions(undefined)).toEqual({ options: undefined, moved: [] });
     });
 });

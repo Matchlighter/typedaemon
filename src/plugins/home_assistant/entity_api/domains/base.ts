@@ -13,12 +13,17 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
      * @param id The entity's id; defaults to the property name when created with a decorator
      * @param options The domain's options
      */
-    constructor(id: string, options?: TDAbstractEntityOptions & O) {
-        super(id, options);
+    constructor(id: string, options?: TDAbstractEntityOptions & O & LegacyMqttOptions<O>) {
+        const { options: lifted, moved } = liftLegacyMqttOptions(options);
+        super(id, lifted);
+        this.legacy_mqtt_options = moved;
     }
 
-    /** The options the entity was created with */
+    /** The options the entity was created with (MQTT-only ones given at the top level moved under `mqtt`) */
     declare readonly options: Readonly<TDAbstractEntityOptions & O>;
+
+    /** @internal MQTT-only options the app gave at the top level, moved under `mqtt` (warned about on registering) */
+    readonly legacy_mqtt_options: readonly string[];
 
     @observable private accessor _state: T;
 
@@ -145,17 +150,10 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
 
     protected discovery_data() {
         const dd = super.discovery_data();
-        Object.assign(dd, discoveryPassOptions(this.options as EntityOptionsCommon & EntityOptionsCommonW, [
-            "enabled_by_default",
-            "encoding",
-            "entity_category",
-            "icon",
-            // "json_attributes_template",
-            // "json_attributes_topic",
-            "qos",
-            "optimistic",
-            "retain",
-        ]))
+        Object.assign(dd,
+            discoveryPassOptions(this.options as EntityOptionsCommon, ["enabled_by_default", "entity_category", "icon"]),
+            discoveryPassOptions((this.options as MqttEntityOptions<MqttOptionsCommonW>)?.mqtt, ["encoding", "qos", "optimistic", "retain"]),
+        );
         return dd;
     }
 
@@ -221,8 +219,8 @@ export type EntityClassServices<T extends EntityClass<any, any, any>> = T extend
 
 /** The state type of an {@link EntityClass} */
 export type EntityClassType<T extends EntityClass<any, any>> = T extends EntityClass<infer S, any, any> ? S : never;
-/** The options of an {@link EntityClass} */
-export type EntityClassOptions<T extends EntityClass<any, any>> = T extends EntityClass<any, any, infer O> ? O & TDAbstractEntityOptions : never;
+/** The options of an {@link EntityClass} (with, for one release, its `mqtt` options at the top level: see `LegacyMqttOptions`) */
+export type EntityClassOptions<T extends EntityClass<any, any>> = T extends EntityClass<any, any, infer O> ? O & TDAbstractEntityOptions & LegacyMqttOptions<O> : never;
 
 /** Copy the given (defined) options into discovery data verbatim */
 export function discoveryPassOptions<O extends {}>(options: O | undefined, keys: (keyof O)[]) {
@@ -412,41 +410,66 @@ type HAIcon = string;
 /** A Home Assistant template string */
 export type HATemplate = `{{${string}}}`;
 
-/** MQTT discovery options common to most domains */
+/** Options common to most domains, on both entity backends */
 export interface EntityOptionsCommon {
     /** Flag which defines if the entity should be enabled when first added. */
     enabled_by_default?: boolean;
-
-    /** The encoding of the payloads received and published messages. Set to "" to disable decoding of incoming payload. */
-    encoding?: string;
 
     /** The category of the entity. */
     entity_category?: string;
 
     /** Icon for the entity. */
     icon?: HAIcon;
+}
 
-    // /** Defines a template to extract the JSON dictionary from messages received on the json_attributes_topic. Usage example can be found in MQTT sensor documentation. */
-    // json_attributes_template?: HATemplate;
-
-    // /** The MQTT topic subscribed to receive a JSON dictionary payload and then set as sensor attributes. Usage example can be found in MQTT sensor documentation. */
-    // json_attributes_topic?: string;
+/** MQTT discovery options common to most domains: under the entity's `mqtt` option */
+export interface MqttOptionsCommon {
+    /** The encoding of the payloads received and published messages. Set to "" to disable decoding of incoming payload. */
+    encoding?: string;
 
     /** The maximum QoS level of the state topic. */
     qos?: 0 | 1 | 2;
-
-    // /** Used instead of name for automatic generation of entity_id */
-    // object_id?: string;
 }
 
-/** MQTT discovery options common to domains that accept commands */
-export interface EntityOptionsCommonW {
+/** MQTT discovery options common to domains that accept commands: under the entity's `mqtt` option */
+export interface MqttOptionsCommonW extends MqttOptionsCommon {
     /**
-     * Flag that defines if the light works in optimistic mode.
-     * Default: true if no state topic defined, else false.
+     * HA's own optimistic mode (MQTT): HA shows a command's result without waiting for the state.
+     * Default: true if no state topic defined, else false. Not TypeDaemon's optimistic updates (see the entities guide).
      */
     optimistic?: boolean;
 
     /** If the published message should have the retain flag on or not. */
     retain?: boolean;
+}
+
+/** The `mqtt` option of domains HA's MQTT integration has: discovery options the integration backend ignores */
+export interface MqttEntityOptions<M = MqttOptionsCommon> {
+    /** MQTT discovery options. The integration entity backend ignores them (and warns) */
+    mqtt?: M;
+}
+
+/** @deprecated The MQTT options moved under `mqtt` (`MqttOptionsCommonW`); top-level ones still work for one release */
+export type EntityOptionsCommonW = MqttOptionsCommonW;
+
+/**
+ * Deprecated, for one release: an entity's `mqtt` options given at the top level (`{ qos: 1 }` for `{ mqtt: { qos: 1 } }`).
+ * They're moved under `mqtt` (where `mqtt` doesn't set them) with a warning.
+ */
+export type LegacyMqttOptions<O> = O extends { mqtt?: infer M } ? { [K in keyof NonNullable<M>]?: NonNullable<M>[K] } : {};
+
+/** Options that only ever meant something to HA's MQTT discovery, when given at the top level (see `LegacyMqttOptions`) */
+const LEGACY_MQTT_OPTION = (key: string) =>
+    ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"].includes(key) || key.endsWith("_template") || key.endsWith("_topic");
+
+/** `options` with the top-level MQTT-only ones moved under `mqtt` (where it doesn't set them), and the keys moved */
+export function liftLegacyMqttOptions<O extends {}>(options: O | undefined): { options: O | undefined, moved: string[] } {
+    const moved = Object.keys(options ?? {}).filter(k => k != "mqtt" && options![k] !== undefined && LEGACY_MQTT_OPTION(k));
+    if (!moved.length) return { options, moved };
+    const rest: Record<string, any> = { ...options }, mqtt: Record<string, any> = { ...(options as any).mqtt };
+    for (const k of moved) {
+        if (mqtt[k] === undefined) mqtt[k] = rest[k];
+        delete rest[k];
+    }
+    return { options: { ...rest, mqtt } as unknown as O, moved };
 }

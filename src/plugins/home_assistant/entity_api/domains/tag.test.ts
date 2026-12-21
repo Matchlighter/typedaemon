@@ -3,7 +3,7 @@ import { TDTag } from "./tag";
 
 describe("TDTag MQTT encoding", () => {
     it("discovers on tag domain with only topic, value_template and device", async () => {
-        const tag = new TDTag("uuid:ent1", { value_template: "{{ value_json.uid }}" });
+        const tag = new TDTag("uuid:ent1", { mqtt: { value_template: "{{ value_json.uid }}" } });
         const { published } = bindFakeStore(tag);
         await (tag as any)._register_in_ha();
         const cfg = published.find(p => p.topic == "homeassistant/tag/ent1/config")!;

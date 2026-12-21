@@ -291,13 +291,22 @@ describe("websocket entity backend", () => {
         });
     });
 
-    it("warns about MQTT-only options, which it ignores", async () => {
-        const sw = new TDSwitch("ent1", { qos: 1, retain: true, optimistic: true, encoding: "utf-8", icon: "mdi:x", value_template: "{{ x }}" } as any);
+    it("warns about `mqtt` options, which it ignores", async () => {
+        const sw = new TDSwitch("ent1", { icon: "mdi:x", mqtt: { qos: 1, retain: true } });
         const { logs } = await wsRegistered(sw);
         expect(logs).toEqual([{
             level: "warn",
-            message: expect.stringMatching(/'td-app1-switch-ent1'.*MQTT-only options.*qos, retain, optimistic, encoding, value_template/),
+            message: expect.stringMatching(/'td-app1-switch-ent1'.*MQTT-only options.*mqtt\.qos, mqtt\.retain/),
         }]);
+    });
+
+    it("warns about top-level MQTT options as deprecated, and as ignored", async () => {
+        const sw = new TDSwitch("ent1", { qos: 1, retain: true, optimistic: true, encoding: "utf-8", icon: "mdi:x", value_template: "{{ x }}" } as any);
+        const { logs } = await wsRegistered(sw);
+        expect(logs).toEqual([
+            { level: "warn", message: expect.stringMatching(/'td-app1-switch-ent1'.*deprecated.*under `mqtt`: qos, retain, optimistic, encoding, value_template/) },
+            { level: "warn", message: expect.stringMatching(/MQTT-only options.*mqtt\.qos, mqtt\.retain, mqtt\.optimistic, mqtt\.encoding, mqtt\.value_template/) },
+        ]);
     });
 
     it("destroy removes the entity (and its registry entry) from HA", async () => {

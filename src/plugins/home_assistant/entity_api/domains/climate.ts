@@ -1,6 +1,6 @@
 import { observable } from "mobx";
 import { omitDiscoveryKeys } from "../general";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireFeature, requireInRange, requireOneOf } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, parseOnOff, requireFeature, requireInRange, requireOneOf } from "./base";
 
 /** An HVAC mode of a `climate` entity */
 export type ClimateMode = "auto" | "off" | "cool" | "heat" | "dry" | "fan_only" | "heat_cool";
@@ -12,7 +12,7 @@ const DEFAULT_MODES: string[] = ["auto", "off", "cool", "heat", "dry", "fan_only
 const DEFAULT_MIN_HUMIDITY = 30;
 const DEFAULT_MAX_HUMIDITY = 99;
 
-export interface ClimateOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface ClimateOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Available HVAC modes; subset of HA's list. HA default: auto, off, cool, heat, dry, fan_only */
     modes?: ClimateMode[];
     /** Lowest settable temperature. HA default: 7C / 44.6F */

@@ -1,12 +1,12 @@
 import { observable } from "mobx";
-import { CommandHandlers, EntityOptionsCommon, EntityOptionsCommonW, EnumEntityClass, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, openCloseStopService, parseNumberPayload, requireFeature, requireInRange } from "./base";
+import { CommandHandlers, EntityOptionsCommon, EnumEntityClass, MqttEntityOptions, MqttOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, openCloseStopService, parseNumberPayload, requireFeature, requireInRange } from "./base";
 
 /** State of a `valve` */
 export type ValveState = "open" | "opening" | "closed" | "closing";
 
 const STATES: readonly ValveState[] = ["open", "opening", "closed", "closing"];
 
-export interface ValveOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface ValveOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** Device class: `water` or `gas` */
     device_class?: "water" | "gas";
 
