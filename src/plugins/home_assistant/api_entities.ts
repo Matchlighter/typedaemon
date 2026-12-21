@@ -77,9 +77,10 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
                 ent.setState(p?.state, p?.attrs);
             }
 
-            appmobx.reaction(() => ({ state: ent.state, attrs: ent.state_attrs }), (x) => {
+            // Read deeply, as the backends do, so a state changed in place (a to-do list's `push()`) is saved too
+            appmobx.reaction(() => ({ state: appmobx.toJS(ent.state), attrs: appmobx.toJS(ent.state_attrs) }), (x) => {
                 persistence.set(pkey, x);
-            });
+            }, { equals: appmobx.comparer.structural });
         }
 
         return entity;

@@ -1,6 +1,6 @@
 /**
  * Shared harness for entity domain tests. Import it BEFORE the module under test so the mocks below are registered
- * before the entity code (and its `ha`/`plgmobx` imports) load.
+ * before the entity code (and its `ha`/`plgmobx`/`appmobx` imports) load.
  */
 vi.mock('../../src/plugins', () => ({ ha: {} }));
 // The app entities (and `ha.device()`s) are created in: default devices are its built-in ones
@@ -14,10 +14,7 @@ vi.mock('../../src/hypervisor/current', () => ({
 }));
 vi.mock('../../src/plugins/mobx', async () => {
     const mobx = await vi.importActual<typeof import('mobx')>('mobx');
-    return {
-        plgmobx: { reaction: (_app: any, ...args: any[]) => (mobx.reaction as any)(...args) },
-        appmobx: { reaction: mobx.reaction },
-    };
+    return { appmobx: mobx, plgmobx: { reaction: (_app: any, ...args: any[]) => (mobx.reaction as any)(...args) } };
 });
 
 import { MqttEntityBackend } from "../../src/plugins/home_assistant/entity_api/backends/mqtt";

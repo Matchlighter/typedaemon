@@ -113,6 +113,7 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `alarm_control_panel` | both | |
 | `binary_sensor` | both | getter/accessor |
 | `button` | both | method (pressed) |
+| `calendar` | integration | |
 | `camera` | both (a live stream needs the integration) | getter/accessor (image) |
 | `climate` | both | |
 | `cover` | both | |
@@ -138,10 +139,12 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `tag` | both | |
 | `text` | both | accessor (read/write) |
 | `time` | both | accessor (read/write, `HH:MM:SS`) |
+| `todo` | integration | |
 | `update` | both | |
 | `vacuum` | both | |
 | `valve` | both | accessor (read/write state) |
 | `water_heater` | both | |
+
 A `date`'s state is a calendar date as `YYYY-MM-DD` text (`"2026-12-18"`), and `on_set_value` receives the same. It isn't a JS `Date`, which is an instant: its calendar date depends on the time zone it's read in, so it could land on a different day in HA. To show an instant's date, convert it yourself: `ha.entity.date.localDate(new Date())` for TypeDaemon's time zone, or `new Date().toISOString().slice(0, 10)` for UTC. `null` shows as unknown.
 
 A `time`'s state is a time of day as `HH:MM:SS` text (`"07:30:00"`), and `on_set_value` receives the same. `HH:MM` is accepted too, in the state and from HA, with seconds filled in as `00`. Fractions of a second and time zones aren't supported. `null` shows as unknown.
@@ -205,6 +208,40 @@ Change `entities` and restart TypeDaemon. Each entity moves to the other backend
 
 With `entities: "integration"`, HA lets only the TypeDaemon instance that registered an entity change or remove it. The instance proves this with an owner key, a file per HA plugin in `.typedaemon/instance_keys/`. Whoever holds that key can manage every entity the instance registered through that HA plugin, so keep it private and don't copy it to another TypeDaemon instance.
 
+### To-do lists
+
+`ha.entity.todo` shows a list of items in HA. Its `state` is the items (`{ uid, summary, status?, due?, description? }`). HA's own state, the number of items that need action, follows the list, so you never set it. Assign a new list or change it in place; it is observable. Items are checked: a missing `uid` or `summary`, an unknown `status`, a `due` that isn't a date or a datetime with a zone, or a repeated `uid` throws a `TypeError`.
+
+HA's commands go to `on_create_todo_item(item)` (a new item without a `uid`), `on_update_todo_item(item)`, `on_delete_todo_items(uids)` and `on_move_todo_item(uid, previous_uid)`. HA offers a command only if its handler is set when the entity registers. Setting `on_create_todo_item` or `on_update_todo_item` also lets HA set due dates, due datetimes and descriptions.
+
+There are no optimistic updates: a handler changes the list itself, and HA shows what the list then holds. The app assigns the `uid`, and it can refuse or alter a change.
+
+```ts
+const list = new ha.entity.todo("chores");
+list.state = [{ uid: "1", summary: "Mow", due: "2026-12-20" }];
+list.on_create_todo_item = (item) => { list.state = [...list.state, { ...item, uid: crypto.randomUUID() }]; };
+list.on_delete_todo_items = (uids) => { list.state = list.state.filter(i => !uids.includes(i.uid)); };
+await ha.registerEntity(list, { persist_state: true });
+```
+
+### Calendars
+
+`ha.entity.calendar` shows a calendar in HA. Its `state` is the calendar's current or next event (`{ summary, start, end, description?, location?, uid?, recurrence_id?, rrule?, status? }`), or `null` for none. HA's own state is `on` while that event is under way and `off` otherwise, and it shows the event's details as attributes. HA switches between them itself when the event starts and ends. Once the event is over, assign the next one. The event is observable and checked: a missing `summary`, `start` or `end`, an `end` before the `start`, a `start` and `end` of different kinds, or an unknown `status` throws a `TypeError`.
+
+`start` and `end` are either dates or datetimes. Date-only text (`"2026-12-24"`) makes an all-day event, and `end` is then the day after its last day. Text with a zone (`"2026-12-24T09:30:00+01:00"`) or a `Date` (a point in time) makes a timed event. Both are sent as text, so events survive a JSON round trip, such as `persist_state`.
+
+HA asks for a calendar's events in a time range when it shows the calendar or an automation reads it: `on_get_events({ start, end })` returns them as a list of events (the range is `Date`s). Without the handler HA's request fails. HA's changes go to `on_create_event(event)`, `on_update_event(uid, event, recurrence)` and `on_delete_event(uid, recurrence)`, where `recurrence` is `{ recurrence_id?, recurrence_range? }`. HA offers a change only if its handler is set when the entity registers.
+
+There are no optimistic updates: a handler changes the app's calendar itself, and HA reads the result back from `state` and `on_get_events`.
+
+```ts
+const bins = new ha.entity.calendar("bins");
+bins.state = { summary: "Recycling", start: "2026-12-17", end: "2026-12-18" };
+bins.on_get_events = ({ start, end }) => events.filter(e => new Date(e.start) < end && new Date(e.end) > start);
+bins.on_delete_event = (uid) => { events = events.filter(e => e.uid != uid); };
+await ha.registerEntity(bins);
+```
+
 ### Custom entities
 
 `ha.entity.custom` exposes an HA domain TypeDaemon has no class for. Over MQTT you give it the raw discovery config (`discovery_data`) and read raw commands from `handle_command`. Over the integration you give it the HA domain, the entity's properties and the services it handles:
@@ -228,40 +265,14 @@ await ha.registerEntity(tv, { auto_clean: true });
 - `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error.
 - `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, dates and times as ISO 8601 strings (`Date`s work too), and the objects HA's entity class holds (a to-do list's items, a calendar's next event) as objects with the same fields.
 - `services` lists the HA services the app handles, under the names of HA's entity methods without `async_`. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ volume_level: 0.4 }`), converted to JSON the same way. HA's entity class handles any service you leave out, or refuses it.
-- Some methods return data rather than run an action, such as a calendar's `get_events`. Their handler returns it, as JSON. HA waits up to 60 seconds for any handler.
-
-A to-do list keeps its items in `todo_items`, and HA calls `create_todo_item`, `update_todo_item`, `delete_todo_items` and `move_todo_item` to change them:
-
-```ts
-import { observable } from "mobx";
-
-const chores = observable.array([{ uid: "1", summary: "Mow", status: "needs_action" }]);
-const list = new ha.entity.custom("chores", {
-    domain: "todo",
-    ha_properties: () => ({ todo_items: chores.slice(), supported_features: ["create_todo_item"] }),
-    services: ["create_todo_item"],
-});
-list.on_create_todo_item = ({ item }) => { chores.push({ ...item, uid: String(Date.now()) }); };
-```
-
-A calendar shows its current or next event (`event`) as its state. HA asks for the events in a time range (`start_date` and `end_date`, ISO 8601) when someone opens the calendar or an automation needs them. All-day events have date-only `start` and `end`:
-
-```ts
-const bins = new ha.entity.custom("bins", {
-    domain: "calendar",
-    services: ["get_events"],
-});
-bins.on_get_events = async ({ start_date, end_date }) => [
-    { summary: "Recycling", start: "2026-12-17", end: "2026-12-18" },
-];
-```
+- Some methods return data rather than run an action. Their handler returns it, as JSON. HA waits up to 60 seconds for any handler.
 
 ## Registration options
 
 `registerEntity` (and the decorators) accept:
 
 - **`auto_clean`**: remember the entity, and remove it from HA if the app starts and doesn't register it again. Decorator entities are auto-cleaned by default, so deleting a decorated member removes its entity once the app restarts. Code-created entities aren't, unless you pass `auto_clean: true`.
-- **`persist_state`**: save the entity's state and attributes with the app's [persisted data](./resumable#persistence) and restore them at the next start. Useful for code-created entities whose state isn't derived from anything else.
+- **`persist_state`**: save the entity's state and attributes with the app's [persisted data](./resumable#persistence) and restore them at the next start. A state changed in place (a to-do list's `push()`) is saved too. Useful for code-created entities whose state isn't derived from anything else.
 
 ```ts
 const select = new ha.entity.select("abc", { options: ["a", "b", "c"] });
