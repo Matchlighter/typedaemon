@@ -30,7 +30,7 @@ export interface CustomEntityOptions extends EntityOptionsCommon {
 }
 
 /**
- * Escape hatch for HA domains TypeDaemon has no class for. Works with both entity backends:
+ * Escape hatch for HA domains TypeDaemon has no class for, or what its class doesn't cover. Works with both entity backends:
  * - MQTT: give the discovery config (`discovery_data`); assign `handle_command` to receive raw command payloads.
  * - Integration (websocket): give `ha_properties` and `services`. The integration creates an entity of `domain` on
  *   HA's own entity class for it and forwards calls of the listed services to their `on_<service>(data)` handlers.

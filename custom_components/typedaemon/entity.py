@@ -7,8 +7,8 @@ the domain, with the service methods forwarded to TypeDaemon.
 
 HA only sets up an integration's entity platform from a module of that name, so every domain the bridge can create has a
 module here. Domains with a TypeDaemon encoding (switch, fan, ...) configure theirs with `bridge_platform(...)`, or
-`bridge_role_platform(...)` for domains with several HA entity classes (infrared's emitters and receivers); the rest are
-`generic_platform(__name__)` stubs. A platform is set up the first time TypeDaemon registers an entity of its domain.
+`bridge_role_platform(...)` for domains with several HA entity classes (infrared's emitters and receivers). A platform
+is set up the first time TypeDaemon registers an entity of its domain.
 
 Custom entities (TypeDaemon's escape hatch; the register message carries `services`) use a generic class for the domain
 instead (`generic_entity_class`): HA's entity class for the domain, with each listed service forwarded by its HA entity
@@ -462,7 +462,7 @@ class BridgeClass:
 EntityClassSelector = Callable[[Mapping[str, Any]], type[TypeDaemonEntity]]
 
 
-def _platform_setup(domain: str, select: EntityClassSelector | None):
+def _platform_setup(domain: str, select: EntityClassSelector):
     async def async_setup_entry(
         hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
     ) -> None:
@@ -505,16 +505,8 @@ def bridge_role_platform(domain: str, role_property: str, roles: Mapping[str, Br
     return _platform_setup(domain, select)
 
 
-def generic_platform(module_name: str):
-    """The platform `async_setup_entry` of a domain TypeDaemon has no encoding for: only custom entities.
-
-    Pass the platform module's `__name__`, which names the domain.
-    """
-    return _platform_setup(module_name.rpartition(".")[2], None)
-
-
 class UnsupportedDomain(HomeAssistantError):
-    """TypeDaemon can't create entities of the domain (or not this way)."""
+    """TypeDaemon can't create entities of the domain."""
 
 
 class InvalidServices(HomeAssistantError):
@@ -526,9 +518,9 @@ _ENTITY_PLATFORMS = frozenset(Platform)
 
 async def async_setup_bridge_platform(
     hass: HomeAssistant, domain: str
-) -> tuple[EntityClassSelector | None, AddConfigEntryEntitiesCallback]:
+) -> tuple[EntityClassSelector, AddConfigEntryEntitiesCallback]:
     """Set up the bridge platform for `domain` unless it is already; returns `(selector of the domain's bridge class,
-    None for custom entities only; async_add_entities)`. Raises UnsupportedDomain when this integration has no platform for the domain."""
+    async_add_entities)`. Raises UnsupportedDomain when this integration has no platform for the domain."""
     data = hass.data[DOMAIN]
     platforms = data[DATA_BRIDGE_PLATFORMS]
     if domain not in platforms:
@@ -704,8 +696,6 @@ async def async_upsert_entity(
     if (services := config.get(CONF_SERVICES)) is not None:
         entity_class = generic_entity_class(domain)
         td_services = entity_class.check_services(services)
-    elif select is None:
-        raise UnsupportedDomain(f"TypeDaemon can only create {domain} entities as custom entities")
     else:
         entity_class = select(config["ha_properties"])
     properties = entity_class.coerce_properties(config["ha_properties"])

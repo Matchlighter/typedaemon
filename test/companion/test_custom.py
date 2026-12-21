@@ -1,4 +1,5 @@
-"""Custom entities through the entity bridge: domains TypeDaemon has no encoding for, services forwarded by name."""
+"""Custom entities through the entity bridge: HA's entity class for the domain, in place of TypeDaemon's encoding, with
+the listed services forwarded by name."""
 
 import pytest
 
@@ -26,7 +27,7 @@ async def register_player(hass: HomeAssistant, ws, services=("turn_on", "turn_of
     return sub_id
 
 
-async def test_unmodelled_domain_is_created_from_raw_properties(hass: HomeAssistant, ws) -> None:
+async def test_custom_entity_is_created_from_raw_properties(hass: HomeAssistant, ws) -> None:
     await register_player(hass, ws, extra_state_attributes={"battery": 80})
     state = hass.states.get(ENTITY_ID)
     assert state.state == STATE_ON
@@ -148,12 +149,6 @@ async def test_unsupported_domain_errors(hass: HomeAssistant, ws, domain) -> Non
     )
     assert msg["error"]["code"] == "unsupported_domain"
     assert domain in msg["error"]["message"]
-
-
-async def test_domain_without_encoding_needs_custom_entity(hass: HomeAssistant, ws) -> None:
-    msg = await command(ws, "typedaemon/entity/register", unique_id=UID, domain="media_player", ha_properties=PLAYER)
-    assert msg["error"]["code"] == "unsupported_domain"
-    assert "custom" in msg["error"]["message"]
 
 
 async def test_platform_is_unloaded_with_the_entry(hass: HomeAssistant, ws, setup) -> None:
