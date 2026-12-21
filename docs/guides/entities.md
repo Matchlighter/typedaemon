@@ -200,7 +200,7 @@ Classes marked "integration" in the [domain table](#domains) always use the inte
 
 If an app's other entities use MQTT, its integration-only entities end up on a second app device: HA doesn't share a device between the MQTT integration and TypeDaemon's. The app's ["Running" sensor](#devices) is only on the MQTT one. Set `entities: "integration"` to keep them on one device.
 
-Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"`, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
+Everything else works over both, including [`custom`](./entities/custom), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"`, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
 
 ### Upgrading
 
