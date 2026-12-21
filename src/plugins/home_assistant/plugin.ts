@@ -42,7 +42,7 @@ import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_c
 import { pickHaBaseUrl } from './base_url';
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
-import { EntityStore } from './entity_api/store';
+import { EntityStore, systemEntitiesMode, type SystemEntitiesMode } from './entity_api/store';
 import type { EntitiesOption } from './entity_api/backends';
 
 // @ts-ignore
@@ -164,11 +164,45 @@ export interface HomeAssistantPluginConfig {
     entity_types?: EntityTypesConfig | false;
 }
 
-export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
+/** An app's settings for a Home Assistant plugin: `plugins: { <plugin id>: { ... } }` in the app's config entry */
+export interface HomeAssistantAppConfig {
+    /**
+     * The diagnostic "Running" binary sensor on the app's device, which keeps the device in HA (and devices connected
+     * through it linked) even when no entity of the app sits on it:
+     * - `"lazy"` (default): created with the app's first entity.
+     * - `"always"`: created as the app starts, whether or not it registers entities.
+     * - `false`: never (an existing one is removed by auto-clean).
+     */
+    system_entities?: SystemEntitiesMode;
+}
+
+export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeAssistantAppConfig> {
     readonly api: HomeAssistantApi = homeAssistantApi(this);
 
     async initialize() {
         await this.connect();
+        this.watchAlwaysSystemEntities();
+    }
+
+    /** Give apps with `system_entities: "always"` their system entities as they start (and those already running now) */
+    private watchAlwaysSystemEntities() {
+        const hypervisor = this[HyperWrapper].hypervisor;
+        const ensure = (app: ApplicationInstance) => {
+            try {
+                if (systemEntitiesMode(this, app) != "always") return;
+                app.invoke(() => EntityStore.forApplication(this, app).ensureSystemEntities());
+            } catch (ex) {
+                app.logMessage("error", ex);
+            }
+        };
+        const onLifecycle = (app: ApplicationInstance, state: string) => {
+            if (state == "starting") ensure(app);
+        };
+        hypervisor.on("app_lifecycle", onLifecycle);
+        this.addCleanup(() => hypervisor.off("app_lifecycle", onLifecycle));
+        for (const app of hypervisor.listApplications()) {
+            if (app.state == "started") ensure(app);
+        }
     }
 
     async shutdown() {

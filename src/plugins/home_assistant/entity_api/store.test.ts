@@ -1,4 +1,4 @@
-import { fakeStore, fakeWsStore } from "../../../../test/helpers/entity_api";
+import { APP_DEVICE_MQTT, fakeStore, fakeWsStore } from "../../../../test/helpers/entity_api";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { EntityStore, SWITCH_ATTEMPTS } from "./store";
 import { autoCleanEntitiesKey, autocleanEntities, entityBackendsKey, entityLeftoversKey } from "./auto_cleaning";
@@ -22,9 +22,10 @@ function memoryStorage() {
     };
 }
 
-function makeStore(config: any, mqtt?: any) {
+function makeStore(config: any, mqtt?: any, { systemEntities = false, appConfig = undefined as any } = {}) {
     const plugin: any = {
         config,
+        appConfig: () => appConfig,
         mqttPlugin: () => mqtt,
         mqttApi: () => mqtt?.api,
         entityEvents: { emit: () => { } },
@@ -38,8 +39,85 @@ function makeStore(config: any, mqtt?: any) {
         addLifeCycleHook: () => { },
         persistedStorage: memoryStorage(),
     };
-    return new EntityStore(plugin, application);
+    const store = new EntityStore(plugin, application);
+    // Most tests watch one entity: skip the app device's diagnostic entity (see its own tests)
+    if (!systemEntities) (store as any).system_entities_registration = Promise.resolve();
+    return store;
 }
+
+describe("EntityStore system entities (\"Running\")", () => {
+    const appDeviceStore = (appConfig?: any) => {
+        const store = makeStore({ entities: "mqtt" }, undefined, { systemEntities: true, appConfig });
+        const mqtt = fakeStore();
+        (store as any).backends = { mqtt: mqtt.store.backend };
+        const discoveries = () => mqtt.published.filter(p => p.topic.endsWith("/config") && p.payload).map(p => ({ topic: p.topic, ...JSON.parse(p.payload) }));
+        return { store, discoveries };
+    };
+
+    it("registers a diagnostic entity on the app's service device before the app's first entity, once", async () => {
+        const { store, discoveries } = appDeviceStore();
+        await store.registerEntity(new TDSwitch("uuid:ent1", { device: "device" }));
+        await store.registerEntity(new TDSwitch("uuid:ent2"));
+        expect(discoveries().map(d => d.unique_id)).toEqual(["td-app1-running", "ent1", "ent2"]);
+        expect(discoveries()[0]).toMatchObject({
+            topic: "homeassistant/binary_sensor/td-app1-running/config",
+            name: "Running", device_class: "running", entity_category: "diagnostic", device: APP_DEVICE_MQTT,
+        });
+        expect(store.tracked_entities.size).toBe(3);
+    });
+
+    it("auto-cleans it only when registered while the app starts", async () => {
+        const { store } = appDeviceStore();
+        (store.application as any).state = "starting";
+        await store.registerEntity(new TDSwitch("uuid:ent1"));
+        const entries = (store.application.persistedStorage as any).kv[autoCleanEntitiesKey(store.plugin)];
+        expect(Object.values(entries).map((e: any) => e.uuid)).toEqual(["td-app1-running"]);
+    });
+
+    it("leaves its auto-clean tracking as it was when registered after the app started", async () => {
+        const key = (store: EntityStore) => autoCleanEntitiesKey(store.plugin);
+        const uuids = (store: EntityStore) => Object.values((store.application.persistedStorage as any).kv[key(store)] ?? {}).map((e: any) => e.uuid);
+
+        const first = appDeviceStore();
+        (first.store.application as any).state = "starting";
+        await first.store.registerEntity(new TDSwitch("uuid:ent1"));
+        expect(uuids(first.store)).toEqual(["td-app1-running"]);
+
+        // Next run: the app's first entity comes after startup
+        const { store } = appDeviceStore();
+        (store.application as any).persistedStorage = first.store.application.persistedStorage;
+        (store.application as any).state = "started";
+        await store.registerEntity(new TDSwitch("uuid:ent2"));
+        expect(uuids(store)).toEqual(["td-app1-running"]);
+    });
+
+    it("registers none with `system_entities: false`", async () => {
+        const { store, discoveries } = appDeviceStore({ system_entities: false });
+        await store.registerEntity(new TDSwitch("uuid:ent1"));
+        expect(discoveries().map(d => d.unique_id)).toEqual(["ent1"]);
+    });
+
+    it("refuses an unknown `system_entities` value, naming it", async () => {
+        const { store } = appDeviceStore({ system_entities: "awlays" });
+        await expect(store.registerEntity(new TDSwitch("uuid:ent1"))).rejects.toThrow(/Unknown 'system_entities' value "awlays"/);
+    });
+
+    it("registers it on its own with `ensureSystemEntities()` (`\"always\"`)", async () => {
+        const { store, discoveries } = appDeviceStore({ system_entities: "always" });
+        await store.ensureSystemEntities();
+        expect(discoveries().map(d => d.unique_id)).toEqual(["td-app1-running"]);
+    });
+
+    it("still registers the app's entity when the diagnostic one fails", async () => {
+        const store = makeStore({ entities: "mqtt" }, undefined, { systemEntities: true }); // No MQTT plugin
+        const ent = new TDStreamCamera("uuid:cam"); // Integration
+        const registered = vi.fn(async () => { });
+        (ent as any)._register_in_ha = registered;
+        await store.registerEntity(ent);
+        expect(registered).toHaveBeenCalled();
+        expect(store.tracked_entities.has(ent)).toBe(true);
+    });
+});
 
 describe("EntityStore backend routing", () => {
     it("constructs without MQTT under the default option when nothing uses MQTT", () => {

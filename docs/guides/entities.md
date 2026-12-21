@@ -217,6 +217,17 @@ This snippet is taken from [`script_app.ts`](https://github.com/Matchlighter/typ
 
 Each entity belongs to a device in HA. By default that is the app's own device, a service device (HA lists it under Services rather than Devices) named after the app's `human_name`. `ha.application_device` returns it.
 
+Once an app registers an entity, TypeDaemon also puts a diagnostic "Running" binary sensor on the app's device. That way the app's device always exists in HA, and devices connected through it can link to it. It's auto-cleaned like a decorator's entity when the app's first entity comes during startup; when it comes later, its auto-clean status is left as it was, so it isn't removed and recreated on every start. The app's `system_entities` setting for the HA plugin changes this: `"always"` creates it as the app starts, even if the app registers no entities, and `false` turns it off. The default is `"lazy"`.
+
+```ts
+apps: {
+    garden: {
+        source: "./apps/garden",
+        plugins: { home_assistant: { system_entities: "always" } },
+    },
+},
+```
+
 To group entities under a device of your own, create one with `new ha.device(key, options)` and pass it as the entity's `device` option, as in the sprinkler example. Create it anywhere in the app's code: at module level, in decorator options, or in a method.
 
 ```ts

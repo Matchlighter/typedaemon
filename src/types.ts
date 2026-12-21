@@ -18,7 +18,7 @@ export type { PersistentEntryOptions } from "./hypervisor/persistent_storage";
 
 export type { HomeAssistantApi, FullState, ActionField, ActionOptions, ActionCall, ActionResponse, WebhookMethods, WebhookOptions, WebhookPayload, HassEntities, HassEntity, HassEvent, HassService, HassServiceTarget, HassBoolean, EventDataFilter, EntityClass, EntityClassConstructor, EntityClassOptions, EntityDomain, EntityClassForDomain, EntityOptionsForDomain } from "./plugins/home_assistant/api"
 export type { EntityRegistrationOptions } from "./plugins/home_assistant/api_entities"
-export type { HomeAssistantPluginConfig } from "./plugins/home_assistant/plugin"
+export type { HomeAssistantPluginConfig, HomeAssistantAppConfig } from "./plugins/home_assistant/plugin"
 export type { TDDevice, TDDeviceOptions, TDDeviceInfo, EntityDeviceOption, TDEntity, EntityOptions, InputEntity, InputButton, InputSelect, InputOptions, HelperOptions as InputHelperOptions, NumberInputOptions, ButtonOptions as InputButtonOptions, SelectOptions as InputSelectOptions } from "./plugins/home_assistant/entity_api"
 export type { TDAbstractEntity, TDAbstractEntityOptions, DiscoveryData } from "./plugins/home_assistant/entity_api/general"
 export type { BooleanEntityClass, EntityClassType, CommandHandlers, HATemplate, EntityOptionsCommon, EntityOptionsCommonW } from "./plugins/home_assistant/entity_api/domains/base"

@@ -12,7 +12,6 @@ import { persistence } from "../../runtime/persistence";
 import { Annotable, assert_application_context, client_call_safe, getOrCreateLocalData, notePluginAnnotation } from "../base";
 import { appmobx } from "../mobx";
 import { ButtonOptions, HassBoolean, InputButton, InputEntity, InputOptions, InputSelect, NumberInputOptions, TDEntity } from "./entity_api";
-import { trackAutocleanEntity, untrackAutocleanEntity } from "./entity_api/auto_cleaning";
 import { domain_entities } from "./entity_api/domains";
 import { EntityClass, EntityClassConstructor, EntityClassOptions, EntityClassType } from "./entity_api/domains/base";
 import { EntityStore } from "./entity_api/store";
@@ -70,13 +69,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
     async function registerEntity<T extends TDEntity<any>>(entity: T, options?: Omit<EntityRegistrationOptions, 'persist_state'>): Promise<T>
     async function registerEntity(entity: TDEntity<any>, options?: EntityRegistrationOptions) {
         const store = _entity_store();
-        await store.registerEntity(entity);
-
-        if (options?.auto_clean) {
-            trackAutocleanEntity(store, entity);
-        } else {
-            untrackAutocleanEntity(store, entity);
-        }
+        await store.registerEntity(entity, { auto_clean: options?.auto_clean });
 
         if (options?.persist_state) {
             const ent = entity as EntityClass<any, any>;
