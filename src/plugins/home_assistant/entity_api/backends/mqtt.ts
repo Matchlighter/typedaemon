@@ -8,6 +8,7 @@ import type { HomeAssistantPlugin } from "../../plugin";
 import { HA_DISCOVERY_PREFIX } from "../../../mqtt/constants";
 import type { MqttPlugin } from "../../../mqtt/plugin";
 import type { TDAbstractEntity, RawStatePayload } from "../general";
+import { isBuiltinDevice } from "../device";
 import { type EntityBackend, warnIgnoredOptions } from ".";
 
 /** What the MQTT backend needs from the MQTT plugin, bound to one app */
@@ -31,6 +32,16 @@ export class MqttEntityBackend implements EntityBackend {
     readonly kind = "mqtt";
 
     constructor(readonly transport: MqttEntityTransport) { }
+
+    private warned_service_device = false;
+
+    /** MQTT discovery has no device kind, so a device the app made a service becomes a regular one: say so, once per app (the app's own service device does so silently) */
+    private warnServiceDevice(entity: TDAbstractEntity<any>) {
+        const device = entity["device"];
+        if (this.warned_service_device || isBuiltinDevice(device) || device.entry_type != "service") return;
+        this.warned_service_device = true;
+        this.transport.log("warn", `Device '${device.name ?? device.identifiers[0]}' of entity '${entity.uuid}' asks to be a service, which MQTT discovery can't express: HA shows it as a regular device. Use the integration entity backend for service devices`);
+    }
 
     /** The backend for `application`'s entities, over the MQTT plugin of the HA plugin `plugin` (which must have one) */
     static forApplication(plugin: HomeAssistantPlugin, application: Parameters<MqttPlugin["getInstanceTopic"]>[0]) {
@@ -83,6 +94,7 @@ export class MqttEntityBackend implements EntityBackend {
         const mqtt = this.transport.api();
         if (!mqtt) throw new Error("HA Plugin not associated with an MQTT Plugin");
         warnIgnoredOptions(this.kind, entity, this.transport.log);
+        this.warnServiceDevice(entity);
 
         // Dispatch MQTT Discovery message
         await this.reconfigure(entity);

@@ -21,7 +21,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_set_service_schema
 
 from .backend_switch import MQTT_DOMAIN, NoTargetPlatform, async_release_entity
@@ -46,7 +46,6 @@ from .const import (
     CONF_WEBHOOK_ID,
     DATA_ENTITIES,
     DATA_ENTITY_LOCKS,
-    DATA_ENTRY,
     DATA_PENDING_CALLS,
     DATA_SERVICES,
     DATA_WEBHOOKS,
@@ -66,10 +65,11 @@ from .entity import (
     InvalidServices,
     Registration,
     UnsupportedDomain,
+    async_ensure_device,
+    async_resolve_parent_device,
     async_remove_entity,
     async_update_entity,
     async_upsert_entity,
-    device_info_from_td,
     get_entity,
     managed_by,
     valid_property_name,
@@ -437,8 +437,13 @@ async def websocket_register_entity(
     owner = Registration(connection, CallForwarder(hass, connection, msg[CONF_ID]), msg.get(CONF_OWNER_KEY))
     # Before awaiting: the connection may close meanwhile
     connection.subscriptions[msg[CONF_ID]] = owner.end
+    config = _message_config(msg)
     try:
-        await _kind(msg[CONF_DOMAIN]).upsert(hass, msg[CONF_DOMAIN], _message_config(msg), owner)
+        # Parents first: HA links a new entity's device to its parent only if that exists
+        config[CONF_DEVICE] = async_resolve_parent_device(hass, config.get(CONF_DEVICE))
+        await _kind(msg[CONF_DOMAIN]).upsert(hass, msg[CONF_DOMAIN], config, owner)
+        # HA applies an entity's device only when it adds the entity: update it for one taken over (eg its kind changed)
+        async_ensure_device(hass, config.get(CONF_DEVICE))
     except (UnsupportedDomain, InvalidProperties, InvalidServices) as err:
         connection.subscriptions.pop(msg[CONF_ID], None)
         owner.end()
@@ -577,10 +582,12 @@ async def websocket_scan_tag(
     """Report a tag scan to HA's tag component (it fires `tag_scanned` and keeps the tag's last scan), by the app's device."""
     if _require_loaded(hass, connection, msg, DATA_ENTITIES) is None:
         return
-    device_id = None
-    if device_info := device_info_from_td(msg.get(CONF_DEVICE)):
-        entry = hass.data[DOMAIN][DATA_ENTRY]
-        device_id = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **device_info).id
+    try:
+        device = async_ensure_device(hass, msg.get(CONF_DEVICE))
+    except InvalidProperties as err:
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_INVALID_FORMAT, str(err))
+        return
+    device_id = device.id if device else None
     try:
         await tag.async_scan_tag(hass, msg["tag_id"], device_id, connection.context(msg))
     except HomeAssistantError as err:

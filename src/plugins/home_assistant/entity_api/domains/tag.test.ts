@@ -1,4 +1,4 @@
-import { BASE, bindFakeStore, fakeWsStore, flush } from "../../../../../test/helpers/entity_api";
+import { APP_DEVICE_MQTT, APP_DEVICE_WS, BASE, bindFakeStore, fakeWsStore, flush } from "../../../../../test/helpers/entity_api";
 import { TDTag } from "./tag";
 
 describe("TDTag MQTT encoding", () => {
@@ -10,7 +10,7 @@ describe("TDTag MQTT encoding", () => {
         expect(JSON.parse(cfg.payload)).toEqual({
             topic: `${BASE}/stat`,
             value_template: "{{ value_json.uid }}",
-            device: { name: "App Device" },
+            device: APP_DEVICE_MQTT,
         });
     });
 
@@ -51,6 +51,6 @@ describe("TDTag websocket encoding", () => {
         const { tag, requests } = wsTag();
         tag.scan("04A1B2");
         await flush();
-        expect(requests).toEqual([expect.objectContaining({ type: "typedaemon/tag/scan", tag_id: "04A1B2", device: expect.anything() })]);
+        expect(requests).toEqual([expect.objectContaining({ type: "typedaemon/tag/scan", tag_id: "04A1B2", device: APP_DEVICE_WS })]);
     });
 });

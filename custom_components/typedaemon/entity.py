@@ -34,12 +34,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityCategory
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .backend_switch import async_adopt_mqtt_entity
+from .compat import set_via_device
 from .calls import CallForwarder
 from .const import (
     CONF_DEVICE,
@@ -124,11 +125,18 @@ class SystemTemperatureUnit:
         return getattr(self, "_attr_temperature_unit", None) or self.hass.config.units.temperature_unit
 
 
+# TypeDaemon's device kinds (`entry_type`): None makes a service device regular again
+_ENTRY_TYPES = {"service": DeviceEntryType.SERVICE, "device": None}
+
+
 def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
     """Convert TypeDaemon's (MQTT-discovery style) device description to DeviceInfo.
 
     Devices belong to a single config entry (HA >= 2026.x), so this yields a TypeDaemon-integration device mirroring the
     app's MQTT device (same name/identifiers/connections) rather than the MQTT device itself.
+
+    `entry_type` is `"service"` or `"device"` (left out: HA keeps the device's kind). `via_device` links the parent
+    only once `async_resolve_parent_device` replaced the parent's description with its registry entry.
     """
     if not device:
         return None
@@ -145,7 +153,33 @@ def device_info_from_td(device: dict[str, Any] | None) -> DeviceInfo | None:
             info[key] = device[key]
     if "identifiers" not in info and "connections" not in info:
         return None
+    if (entry_type := device.get("entry_type")) in _ENTRY_TYPES:
+        info["entry_type"] = _ENTRY_TYPES[entry_type]
+    if isinstance(parent := device.get("via_device"), dr.DeviceEntry):
+        set_via_device(info, parent)
     return info
+
+
+@callback
+def async_resolve_parent_device(hass: HomeAssistant, device: Any) -> Any:
+    """`device` with its `via_device` chain created (outermost first) and replaced by the parent's registry entry, so
+    `device_info_from_td` links HA's device to it. Raises InvalidProperties on a description HA refuses."""
+    if not isinstance(device, dict) or not isinstance(device.get("via_device"), dict):
+        return device
+    return {**device, "via_device": async_ensure_device(hass, device["via_device"])}
+
+
+@callback
+def async_ensure_device(hass: HomeAssistant, device: Any) -> dr.DeviceEntry | None:
+    """Create or update the device a TypeDaemon device description names, and its parents (see
+    `async_resolve_parent_device`). None if it names no device. Raises InvalidProperties on a description HA refuses."""
+    if not (info := device_info_from_td(async_resolve_parent_device(hass, device))):
+        return None
+    entry = hass.data[DOMAIN][DATA_ENTRY]
+    try:
+        return dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, **info)
+    except ValueError as err:  # eg an invalid configuration_url
+        raise InvalidProperties(f"Invalid device: {err}") from err
 
 
 class Registration:

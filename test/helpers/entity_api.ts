@@ -2,7 +2,16 @@
  * Shared harness for entity domain tests. Import it BEFORE the module under test so the mocks below are registered
  * before the entity code (and its `ha`/`plgmobx` imports) load.
  */
-vi.mock('../../src/plugins', () => ({ ha: { application_device: { name: "App Device" } } }));
+vi.mock('../../src/plugins', () => ({ ha: {} }));
+// The app entities (and `ha.device()`s) are created in: default devices are its built-in ones
+vi.mock('../../src/hypervisor/current', () => ({
+    current: {
+        application: {
+            uuid: "app1", id: "app1", options: { human_name: "App Device" },
+            logClientMessage: (_level: string, ...args: any[]) => console.error(...args),
+        },
+    },
+}));
 vi.mock('../../src/plugins/mobx', async () => {
     const mobx = await vi.importActual<typeof import('mobx')>('mobx');
     return { plgmobx: { reaction: (_app: any, ...args: any[]) => (mobx.reaction as any)(...args) } };
@@ -11,6 +20,11 @@ vi.mock('../../src/plugins/mobx', async () => {
 import { MqttEntityBackend } from "../../src/plugins/home_assistant/entity_api/backends/mqtt";
 import { WebsocketEntityBackend } from "../../src/plugins/home_assistant/entity_api/backends/websocket";
 import { HyperWrapper } from "../../src/hypervisor/managed_apps";
+
+/** The fake app's service device (entities' default), as the MQTT backend sends it */
+export const APP_DEVICE_MQTT = { name: "App Device", manufacturer: "TypeDaemon", connections: [["td_app", "app1"]], identifiers: ["td-app1"] };
+/** The fake app's service device, as the websocket backend sends it */
+export const APP_DEVICE_WS = { ...APP_DEVICE_MQTT, entry_type: "service" };
 
 /** Topic prefix of an entity created with id `"uuid:ent1"` */
 export const BASE = "td/apps/app1/entities/ent1";
@@ -168,7 +182,7 @@ export const ENTITY_ENCODINGS: Record<"mqtt" | "websocket", (entity: object) => 
     async mqtt(entity) {
         const { send } = await discovered(entity);
         return async ({ mqtt }) => {
-            // Without an application, the backend reports a handler's (async) error with console.error
+            // The (fake) app logs a handler's (async) error with console.error
             const spy = vi.spyOn(console, "error").mockImplementation(() => { });
             try {
                 for (const [key, payload] of mqtt) send(key, payload);

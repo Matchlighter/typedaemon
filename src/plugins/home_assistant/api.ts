@@ -9,6 +9,7 @@ import { assert_application_context, bind_callback_env, makeApiExport, notePlugi
 import { callback_or_decorator2, COD2Executor } from "../util";
 import { _entitySubApi } from "./api_entities";
 import { TDDevice } from "./entity_api";
+import { applicationDevice } from "./entity_api/device";
 import { EventDataFilter, matchEventData } from "./event_filter";
 import { domain_entities } from "./entity_api/domains";
 import type { HassEntityIdLike, HassEntityRecord, HassServiceName, ServiceCallArgs, StringLike } from "./entity_ids";
@@ -385,20 +386,13 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             },
         },
 
-        /** The HA device that represents the calling app. Entities can be attached to it with `device` */
-        get application_device(): Readonly<TDDevice> {
-            const app = current.application;
-            return {
-                name: app.options?.human_name || `TypeDaemon - ${app.id}`,
-                manufacturer: "TypeDaemon",
-                connections: [
-                    ["td_app", app.uuid],
-                ],
-                identifiers: [
-                    `td-${app.uuid}`,
-                ],
-            }
+        /** The calling app's service device (HA lists it under Services): the default `device` of entities, also given as `"service"` */
+        get application_device(): TDDevice {
+            return applicationDevice(current.application);
         },
+
+        /** A device entities can belong to: `new ha.device("pump", { name: "Pump" })`. See the Devices section of the entities guide */
+        device: TDDevice,
 
         /** Register an entity created with `new` (eg `new ha.entity.switch(...)`) in HA. Decorators register theirs themselves */
         registerEntity,

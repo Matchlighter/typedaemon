@@ -1,4 +1,4 @@
-import { fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { APP_DEVICE_WS, fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -52,7 +52,7 @@ describe("websocket entity backend", () => {
             type: "typedaemon/entity/register",
             unique_id: UID,
             domain: "switch",
-            device: { name: "App Device" },
+            device: APP_DEVICE_WS,
             default_entity_id: "switch.pump",
             available: true,
             ha_properties: {

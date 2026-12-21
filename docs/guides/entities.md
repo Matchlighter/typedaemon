@@ -78,7 +78,7 @@ const ZONES = ["front", "back", "side"];
 export default class Sprinklers extends Application {
     @lifecycle.on_started
     async create_entities() {
-        const device = { name: "Sprinkler controller", identifiers: ["sprinkler-1"], manufacturer: "DIY" };
+        const device = new ha.device("controller", { name: "Sprinkler controller", manufacturer: "DIY" });
 
         for (const zone of ZONES) {
             const sw = new ha.entity.switch(`zone_${zone}`, { name: `Sprinkler ${zone}`, device });
@@ -144,6 +144,7 @@ Snapshot cameras (`ha.entity.camera`) used to stay on MQTT whatever the `entitie
 Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). The two backends use different HA devices; your customizations of the old device (name, area, labels, disabled) are copied to the new one, unless it already has its own. Some limits:
 
 - TypeDaemon remembers which backend each entity was created on, auto-cleaned or not. An entity you register by hand without `auto_clean` only moves once the app has registered it on TypeDaemon 0.9 or later. Switch before that and HA keeps the old entity and creates a duplicate (`_2`).
+- MQTT discovery has no service devices, so switching from the integration to MQTT turns the app's device (and any device you made a service) back into a regular device. Switching back makes it a service again.
 - If TypeDaemon can't remove an entity from the old backend after moving it (eg MQTT is unreachable), it retries for about half a minute, then again at each app start until it works, even if you switch again in the meantime. Until then, HA may pick up the old MQTT discovery again and show a duplicate, which goes away once the removal succeeds.
 
 With `entities: "integration"`, HA lets only the TypeDaemon instance that registered an entity change or remove it. The instance proves this with an owner key, a file per HA plugin in `.typedaemon/instance_keys/`. Whoever holds that key can manage every entity the instance registered through that HA plugin, so keep it private and don't copy it to another TypeDaemon instance.
@@ -214,7 +215,35 @@ This snippet is taken from [`script_app.ts`](https://github.com/Matchlighter/typ
 
 ## Devices
 
-Each entity belongs to a device in HA. By default that is a device for the app itself, named after the app's `human_name` (`ha.application_device` holds its definition). Pass a `device` option to group entities under a device of your own, as in the sprinkler example. The fields follow HA's MQTT device schema (both backends use it): `name`, `identifiers`, `connections`, `manufacturer`, `model`, `configuration_url` and so on.
+Each entity belongs to a device in HA. By default that is the app's own device, a service device (HA lists it under Services rather than Devices) named after the app's `human_name`. `ha.application_device` returns it.
+
+To group entities under a device of your own, create one with `new ha.device(key, options)` and pass it as the entity's `device` option, as in the sprinkler example. Create it anywhere in the app's code: at module level, in decorator options, or in a method.
+
+```ts
+const pump = new ha.device("pump", { name: "Pump", manufacturer: "Acme", model: "P-100" });
+
+export default class Garden extends Application {
+    @ha.entity.switch({ device: pump })
+    get pump_power() { return this.running; }
+}
+```
+
+The options are HA's device fields (`name`, `manufacturer`, `model`, `sw_version`, `configuration_url`, `connections`) and:
+
+- `entry_type`: `"device"` (default) or `"service"`.
+- `via_device`: the device this one is connected through. A regular device defaults to the app's device, so HA shows it as connected via the app. Pass another device, or `null` for none.
+- `scoped_identifiers`: identifiers scoped to the app instance, each sent as `td-<app uuid>-<value>`, eg `scoped_identifiers: [config.serial]`.
+- `identifiers`: identifiers sent as given.
+
+TypeDaemon always gives the device the identifier `td-<app uuid>-dev-<key>`, so two instances of an app get separate devices, and you rarely need `identifiers`. HA merges devices that share any identifier, so an identifier you pass in `identifiers` and repeat across app instances merges their devices into one. Removing the shared identifier later doesn't split them again: HA only ever adds identifiers to a device, so the merged device keeps matching each instance. Delete the device in HA to start over.
+
+The `device` option also takes:
+
+- `"service"`: the app's device (the default).
+- `"device"`: a regular device for the app, named "<App Name> Default" and connected via the app's device.
+- A plain object in HA's MQTT device schema (`{ name, identifiers, ... }`), sent as is.
+
+Service devices need the integration backend. MQTT discovery has no service devices, so over MQTT the app's device is a regular device, and a device you create with `entry_type: "service"` logs a warning and shows as a regular device.
 
 ## Cameras
 
