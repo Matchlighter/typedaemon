@@ -214,13 +214,16 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         process.on('SIGTERM', async () => {
             if (this.sigterm_count == 0) {
                 this.logMessage("info", "SIGTERM received. Shutting down...");
-                this.sigint_count += 1;
+                this.sigterm_count += 1;
                 startShutdownTimer();
 
-                await this.shutdown();
-                this._logger.info('Done')
-                await internal_sleep(500);
-                // await new Promise(accept => this._logger.info('Done', accept))
+                try {
+                    await this.shutdown();
+                    this._logger.info('Done')
+                    await internal_sleep(500);
+                } catch (ex) {
+                    console.error("Error while shutting down; Forcing", ex)
+                }
                 process.exit(0);
             } else {
                 this.logMessage("info", "SIGTERM received again. Killing...");

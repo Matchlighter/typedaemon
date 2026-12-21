@@ -39,7 +39,8 @@ cli.commandDir('commands', {
     visit(commandModule) {
         return commandModule.default;
     },
-    exclude: /\.d\.ts$/,
+    // Tests sit next to the commands; under ts-node (`yarn dev`) their top-level vi.mock would throw
+    exclude: /\.(d|test|spec)\.ts$/,
     extensions: ['ts', 'js'],
 })
 
