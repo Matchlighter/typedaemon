@@ -19,6 +19,7 @@ import { TDInfraredEmitter, TDInfraredReceiver } from "./infrared";
 import { TDLawnMower } from "./lawn_mower";
 import { TDLight } from "./light";
 import { TDLock } from "./lock";
+import { TDNotify } from "./notify";
 import { TDNumber } from "./number";
 import { TDRadioFrequencyTransmitter } from "./radio_frequency";
 import { TDScene } from "./scene";
@@ -80,6 +81,8 @@ export const domain_entities = {
     light: TDLight,
     /** The `lock` entity class: `new ha.entity.lock(id, options)`, then `ha.registerEntity()` */
     lock: TDLock,
+    /** The `notify` entity class: `new ha.entity.notify(id, options)`, then `ha.registerEntity()` */
+    notify: TDNotify,
     /** The `number` entity class: `new ha.entity.number(id, options)`, then `ha.registerEntity()` */
     number: TDNumber,
     /** The `radio_frequency` transmitter entity class (HA's RF consumers send commands through it; integration backend only): `new ha.entity.radio_frequency_transmitter(id, options)`, then `ha.registerEntity()` */

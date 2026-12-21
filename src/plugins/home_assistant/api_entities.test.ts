@@ -316,6 +316,19 @@ describe("ha.entity decorators", () => {
         app.now = { condition: "drizzly" as any, temperature: 3 };
         expect([w.state, w.temperature, w.wind_speed]).toEqual(["rainy", undefined, 12]);
     });
+
+    it("notify calls the decorated method with each message", async () => {
+        const { api, send } = setup();
+        const calls: any[] = [];
+        class App {
+            @api.entity.notify({ id: "uuid:ent1" })
+            alert(message: string, title?: string) { calls.push([this, message, title]) }
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await send("hello");
+        expect(calls).toEqual([[app, "hello", undefined]]);
+    });
 });
 
 describe("registerEntity persist_state", () => {

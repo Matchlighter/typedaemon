@@ -1,4 +1,4 @@
-"""The simple domains through the entity bridge: sensor, binary_sensor, button, number, select, text, scene, device_tracker."""
+"""The simple domains through the entity bridge: sensor, binary_sensor, button, notify, number, select, text, scene, device_tracker."""
 
 from datetime import UTC, datetime
 
@@ -104,6 +104,26 @@ class TestButton:
     async def test_handler_error_reaches_the_caller(self, hass: HomeAssistant, ws) -> None:
         eid = await register(hass, ws, "button", "go")
         call = call_service(hass, "button", "press", eid)
+        event = (await ws.receive_json())["event"]
+        await command(ws, "typedaemon/action/response", call_id=event["call_id"], error="nope")
+        with pytest.raises(HomeAssistantError, match="nope"):
+            await call
+
+
+class TestNotify:
+    async def test_message_is_forwarded(self, hass: HomeAssistant, ws) -> None:
+        eid = await register(hass, ws, "notify", "alert")
+        event = await forwarded(hass, ws, "notify", "send_message", eid, message="hello")
+        assert (event["service"], event["data"]) == ("send_message", {"message": "hello"})
+
+    async def test_title_is_forwarded(self, hass: HomeAssistant, ws) -> None:
+        eid = await register(hass, ws, "notify", "alert")
+        event = await forwarded(hass, ws, "notify", "send_message", eid, message="hello", title="Hi")
+        assert event["data"] == {"message": "hello", "title": "Hi"}
+
+    async def test_handler_error_reaches_the_caller(self, hass: HomeAssistant, ws) -> None:
+        eid = await register(hass, ws, "notify", "alert")
+        call = call_service(hass, "notify", "send_message", eid, message="x")
         event = (await ws.receive_json())["event"]
         await command(ws, "typedaemon/action/response", call_id=event["call_id"], error="nope")
         with pytest.raises(HomeAssistantError, match="nope"):
