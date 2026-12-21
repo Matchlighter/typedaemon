@@ -41,6 +41,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .backend_switch import async_adopt_mqtt_entity
 from .compat import set_via_device
+from .devices import async_prune_device
 from .calls import CallForwarder
 from .const import (
     CONF_DEVICE,
@@ -699,7 +700,9 @@ async def async_remove_entity(hass: HomeAssistant, domain: str, unique_id: str) 
         entity: TypeDaemonEntity | None = hass.data[DOMAIN][DATA_ENTITIES].pop((domain, unique_id), None)
         registry = er.async_get(hass)
         if entity_id := registry.async_get_entity_id(domain, DOMAIN, unique_id):
+            device_id = registry.async_get(entity_id).device_id
             # Removing the registry entry also removes a loaded entity
             registry.async_remove(entity_id)
+            async_prune_device(hass, device_id)
         elif entity is not None and entity.hass is not None and entity.entity_id:
             await entity.async_remove(force_remove=True)
