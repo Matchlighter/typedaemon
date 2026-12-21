@@ -389,6 +389,21 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
             entity.on_set_value = set;
         }),
 
+        /** Create a `date` entity (`YYYY-MM-DD` text) and update it whenever the decorated getter/accessor is updated */
+        date: basicRWApi(domain_entities.date, (app, entity, set) => {
+            entity.on_set_value = set;
+        }),
+
+        /** Create a `datetime` entity (a `Date`) and update it whenever the decorated getter/accessor is updated */
+        datetime: basicRWApi(domain_entities.datetime, (app, entity, set) => {
+            entity.on_set_value = set;
+        }),
+
+        /** Create a `time` entity (`HH:MM:SS` text) and update it whenever the decorated getter/accessor is updated */
+        time: basicRWApi(domain_entities.time, (app, entity, set) => {
+            entity.on_set_value = set;
+        }),
+
         // TODO climate, light, cover
         //  Basically the same as the inputs, but state is kept in TD instead of HA
         //  Can be used as an accessor decorator, or as a constructor to register an X with custom service callbacks and state management
