@@ -35,6 +35,7 @@ import { TDUpdate } from "./update";
 import { TDVacuum } from "./vacuum";
 import { TDValve } from "./valve";
 import { TDWaterHeater } from "./water_heater";
+import { TDWeather } from "./weather";
 
 export const domain_entities = {
     /** The `alarm_control_panel` entity class: `new ha.entity.alarm_control_panel(id, options)`, then `ha.registerEntity()` */
@@ -111,4 +112,6 @@ export const domain_entities = {
     valve: TDValve,
     /** The `water_heater` entity class: `new ha.entity.water_heater(id, options)`, then `ha.registerEntity()` */
     water_heater: TDWaterHeater,
+    /** The `weather` entity class: `new ha.entity.weather(id, options)`, then `ha.registerEntity()`. Integration backend only */
+    weather: TDWeather,
 }

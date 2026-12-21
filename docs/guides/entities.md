@@ -147,6 +147,7 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `vacuum` | both | |
 | `valve` | both | accessor (read/write state) |
 | `water_heater` | both | |
+| `weather` | integration | getter/accessor (`WeatherState`) |
 
 A `date`'s state is a calendar date as `YYYY-MM-DD` text (`"2026-12-18"`), and `on_set_value` receives the same. It isn't a JS `Date`, which is an instant: its calendar date depends on the time zone it's read in, so it could land on a different day in HA. To show an instant's date, convert it yourself: `ha.entity.date.localDate(new Date())` for TypeDaemon's time zone, or `new Date().toISOString().slice(0, 10)` for UTC. `null` shows as unknown.
 
@@ -413,6 +414,34 @@ The command is `{ frequency, modulation, repeat_count, symbol_rate?, output_powe
 ### Repeats
 
 Infrared and radio frequency commands count repeats the same way: send `timings` once, then `repeat_count` more times. This is the repeat count that transmitters such as ESPHome's and Broadlink's take, so one transmit function can serve both kinds of entity. Infrared commands always have a `repeat_count` of 0, because HA's infrared encoders already put the repeats in `timings` (a protocol's repeat frame often differs from its first, eg NEC's repeat code). Over MQTT, HA's infrared payload carries the encoder's count; TypeDaemon sets it to 0 before the handler sees it.
+
+## Weather
+
+`ha.entity.weather`'s state is the current condition, one of HA's (`"sunny"`, `"rainy"`, `"clear-night"`, ...); assigning another throws. The current measurements are properties: `temperature`, `apparent_temperature`, `dew_point`, `humidity`, `pressure`, `wind_speed`, `wind_bearing`, `wind_gust_speed`, `visibility`, `uv_index`, `cloud_coverage` and `ozone`. They are in the units the `temperature_unit`, `pressure_unit`, `wind_speed_unit` and `visibility_unit` options give (HA's system units by default), and HA converts them to the user's units.
+
+HA asks for forecasts through `on_forecast_daily`, `on_forecast_hourly` and `on_forecast_twice_daily`, which return a list of forecasts (each with a `datetime`, and `is_daytime` in twice-daily ones) or `null`. HA offers a forecast kind only if its handler is set when the entity registers. HA asks again when something subscribes to the forecast; call `forecasts_changed()` (or `forecasts_changed("daily")`) when they change so open dashboards update.
+
+```ts
+const weather = new ha.entity.weather("outside", { name: "Outside", temperature_unit: "C", wind_speed_unit: "km/h" });
+weather.on_forecast_daily = () => this.daily.map(d => ({ datetime: d.date, condition: d.condition, native_temperature: d.high, native_templow: d.low }));
+await ha.registerEntity(weather);
+
+weather.state = "partlycloudy";
+weather.temperature = 12.5;
+weather.forecasts_changed("daily");
+```
+
+Or decorate a getter or accessor that returns the condition and the measurements together (a `WeatherState`; a measurement left out is unknown):
+
+```ts
+@ha.entity.weather({ id: "outside", name: "Outside", temperature_unit: "C" })
+get outside(): WeatherState {
+    const s = this.station;
+    return { condition: s.raining ? "rainy" : "sunny", temperature: s.temp, humidity: s.rh };
+}
+```
+
+Weather always uses the integration backend, whatever the `entities` option says.
 
 ## Leftover entities
 

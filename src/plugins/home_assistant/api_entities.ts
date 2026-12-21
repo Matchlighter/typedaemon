@@ -344,8 +344,11 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         /** Create a `binary_sensor` entity and update it whenever the decorated getter/accessor is updated */
         binary_sensor: stateOnlyApi(domain_entities.binary_sensor),
 
-        // /** Create a `weather` entity and update it whenever the decorated getter/accessor is updated */
-        // weather: stateOnlyDecorator<{}, {}>("weather"), // TODO Not supported by MQTT
+        /**
+         * Create a `weather` entity following the decorated getter/accessor (`{ condition, temperature, ... }`, see
+         * `WeatherState`). Requires the TypeDaemon companion integration in HA
+         */
+        weather: stateOnlyApi(domain_entities.weather),
 
         /** Create a `device_tracker` entity and update it whenever the decorated getter/accessor is updated */
         device_tracker: stateOnlyApi(domain_entities.device_tracker),

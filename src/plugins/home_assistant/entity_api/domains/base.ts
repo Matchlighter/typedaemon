@@ -183,10 +183,21 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         return {};
     }
 
+    /**
+     * Websocket encoding: the services whose handler's result is the answer to HA (HA entity methods that return data,
+     * e.g. a weather entity's forecasts), each turning the result into HA's JSON; throw to fail HA's call instead.
+     * Other services answer nothing. Override and extend `super.ws_results()`.
+     */
+    protected ws_results(): WsResultEncoders<S> {
+        return {};
+    }
+
     protected async ws_handle_service(service: string, data: Record<string, any>): Promise<unknown> {
         const decode = (this.ws_services() as Record<string, (data: Record<string, any>) => any[]>)[service];
         if (!decode) return super.ws_handle_service(service, data);
-        await this.invoke(service as keyof S & string, decode.call(this, data));
+        const result = await this.invoke(service as keyof S & string, decode.call(this, data));
+        const encode = (this.ws_results() as Record<string, (result: unknown) => unknown>)[service];
+        return encode?.call(this, result);
     }
 
     // #endregion
@@ -233,6 +244,11 @@ export type CommandHandlers<S extends Record<string, any[]>, R = void> = {
 /** Websocket decoders of the services `S`: HA's service data -> `invoke` args (see `EntityClass.ws_services()`) */
 export type WsServiceDecoders<S extends Record<string, any[]>> = {
     [K in keyof S & string]?: (data: Record<string, any>) => S[K];
+}
+
+/** Websocket encoders of the results of services `S`: handler result -> HA's JSON (see `EntityClass.ws_results()`) */
+export type WsResultEncoders<S extends Record<string, any[]>> = {
+    [K in keyof S & string]?: (result: unknown) => unknown;
 }
 
 /** The given properties whose value isn't `undefined` */

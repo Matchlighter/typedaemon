@@ -305,13 +305,14 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     /**
      * Report something momentary to HA (an event, a trigger, a received signal), as the entity's domain encodes it:
      * over the integration `typedaemon/entity/fire` with `ws_data`; over MQTT `mqtt_payload`, published to
-     * `mqtt_fire_topic`
+     * `mqtt_fire_topic`. Integration-only domains leave `mqtt_payload` out.
      */
-    protected fire_in_ha(ws_data: Record<string, any> | undefined, mqtt_payload: string, mqtt_opts?: { retain?: boolean }) {
+    protected fire_in_ha(ws_data: Record<string, any> | undefined, mqtt_payload?: string, mqtt_opts?: { retain?: boolean }) {
         const backend = this.backend;
         if (backend.kind == "websocket") {
             (backend as WebsocketEntityBackend).fire(this, ws_data);
         } else {
+            if (mqtt_payload === undefined) throw new Error(`${(this.constructor as any).domain} '${this.uuid}' can't be fired over MQTT`);
             this.mqttConn.publish(this.mqtt_fire_topic, mqtt_payload, mqtt_opts);
         }
     }
