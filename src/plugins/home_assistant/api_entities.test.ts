@@ -344,6 +344,19 @@ describe("ha.entity decorators", () => {
         expect(registered[0].state).toBe(42.3);
         expect(registered[0].state_attrs).toEqual({ latitude: 35.1, longitude: -118.4 });
     });
+
+    it("remote calls the decorated method for send_command", async () => {
+        const { api, registered } = setup("websocket");
+        const calls: any[] = [];
+        class App {
+            @api.entity.remote({ id: "uuid:ent1" })
+            send(command: string[], options?: { device?: string }) { calls.push([this, command, options]) }
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await registered[0].invoke("send_command", [["power"], { device: "tv" }]);
+        expect(calls).toEqual([[app, ["power"], { device: "tv" }]]);
+    });
 });
 
 describe("registerEntity persist_state", () => {
