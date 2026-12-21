@@ -1,4 +1,4 @@
-import { bindFakeStore, fakeStore, fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { APP_DEVICE_WS, bindFakeStore, fakeStore, fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
 import { Autocleaner, SymbolAutocleaner, autocleanEntities, trackAutocleanEntity } from "../auto_cleaning";
 import { HyperWrapper } from "../../../../hypervisor/managed_apps";
 import { TDCamera } from "./camera";
@@ -24,7 +24,7 @@ describe("TDStreamCamera", () => {
             type: "typedaemon/entity/register",
             unique_id: UID,
             domain: "camera",
-            device: { name: "App Device" },
+            device: APP_DEVICE_WS,
             available: true,
             ha_properties: {
                 name: "Front Door",

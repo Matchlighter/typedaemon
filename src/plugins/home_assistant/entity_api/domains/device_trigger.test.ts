@@ -1,4 +1,4 @@
-import { fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { APP_DEVICE_WS, fakeWsStore, flush, wsRegistered } from "../../../../../test/helpers/entity_api";
 import { SymbolAutocleaner } from "../auto_cleaning";
 import { TDDeviceTrigger } from "./device_trigger";
 
@@ -9,7 +9,7 @@ describe("device trigger websocket encoding", () => {
             type: "typedaemon/entity/register",
             unique_id: "td-app1-device_automation-press",
             domain: "device_automation",
-            device: { name: "App Device" },
+            device: APP_DEVICE_WS,
             ha_properties: { type: "button_short_press", subtype: "button_1" },
         });
     });

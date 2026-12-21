@@ -1,7 +1,7 @@
 
-import { ha } from "../..";
 import { setAutocleaner } from "./auto_cleaning";
-import { TDDevice, TDEntity } from "./base";
+import { TDEntity } from "./base";
+import { type EntityDeviceOption, type TDDevice, resolveDevice } from "./device";
 import { EntityBackend, EntityBackendKind, LEGACY_ENTITY_BACKEND } from "./backends";
 import type { MqttEntityBackend } from "./backends/mqtt";
 import { EntityStore } from "./store";
@@ -17,8 +17,12 @@ const resolveUUID = (uuid: string, ent: TDAbstractEntity<any>) => {
 
 /** Options common to the `ha.entity.*` entities */
 export interface TDAbstractEntityOptions {
-    /** The HA device the entity belongs to. Default: the app's device (`ha.application_device`) */
-    device?: TDDevice,
+    /**
+     * The HA device the entity belongs to: a device (`new ha.device(...)`), a plain description (sent as is), or the
+     * app's built-in `"service"` (its service device, `ha.application_device`; the default) or `"device"` (a regular
+     * device named "<App Name> Default")
+     */
+    device?: EntityDeviceOption,
     /** Display name in HA. Default: the entity's id */
     name?: string,
 
@@ -48,8 +52,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
         this.name = options?.name;
 
-        // Device to default to an application-linked device
-        this.device = options?.device || ha.application_device;
+        this.device = resolveDevice(options?.device);
     }
 
     protected readonly options?: Readonly<TDAbstractEntityOptions>;
@@ -97,7 +100,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
     /** Display name in HA, from the `name` option */
     readonly name: string;
-    protected readonly device: Readonly<TDDevice>;
+    protected readonly device: TDDevice;
 
     /** The HA domain (`sensor`, `switch`, ...) */
     get domain() {
@@ -263,7 +266,7 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
 
             command_topic: this.mqtt_command_topic,
 
-            device: this.device,
+            device: this.device._mqttConfig(),
         }
         for (const key of this.command_keys()) {
             dd[`${key}_topic`] = this.command_topic_for(key);

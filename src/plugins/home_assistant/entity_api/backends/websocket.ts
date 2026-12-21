@@ -150,7 +150,7 @@ export class WebsocketEntityBackend implements EntityBackend {
         return {
             type: "typedaemon/entity/register",
             ...this.ident(entity),
-            device: entity["device"],
+            device: entity["device"]._wsConfig(),
             ...(object_id ? { default_entity_id: `${entity.domain}.${object_id}` } : {}),
             available: reg.available,
             ha_properties: entity["ha_properties"](),
@@ -334,7 +334,7 @@ export class WebsocketEntityBackend implements EntityBackend {
 
     /** Report a scan of tag `tag_id` by the entity's device (`typedaemon/tag/scan`): HA fires `tag_scanned` */
     scanTag(entity: TDAbstractEntity<any>, tag_id: string) {
-        this.request("typedaemon/tag/scan", { tag_id, device: entity["device"] })
+        this.request("typedaemon/tag/scan", { tag_id, device: entity["device"]._wsConfig() })
             .catch(err => this.logError(entity, `reporting scan '${tag_id}' of`, err));
     }
 
