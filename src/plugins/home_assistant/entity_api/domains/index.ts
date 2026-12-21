@@ -20,6 +20,7 @@ import { TDInfraredEmitter, TDInfraredReceiver } from "./infrared";
 import { TDLawnMower } from "./lawn_mower";
 import { TDLight } from "./light";
 import { TDLock } from "./lock";
+import { TDMediaPlayer } from "./media_player";
 import { TDNotify } from "./notify";
 import { TDNumber } from "./number";
 import { TDRadioFrequencyTransmitter } from "./radio_frequency";
@@ -85,6 +86,8 @@ export const domain_entities = {
     light: TDLight,
     /** The `lock` entity class: `new ha.entity.lock(id, options)`, then `ha.registerEntity()` */
     lock: TDLock,
+    /** The `media_player` entity class (integration backend only): `new ha.entity.media_player(id, options)`, then `ha.registerEntity()` */
+    media_player: TDMediaPlayer,
     /** The `notify` entity class: `new ha.entity.notify(id, options)`, then `ha.registerEntity()` */
     notify: TDNotify,
     /** The `number` entity class: `new ha.entity.number(id, options)`, then `ha.registerEntity()` */
