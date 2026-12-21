@@ -254,7 +254,9 @@ The options are HA's device fields (`name`, `manufacturer`, `model`, `sw_version
 - `scoped_identifiers`: identifiers scoped to the app instance, each sent as `td-<app uuid>-<value>`, eg `scoped_identifiers: [config.serial]`.
 - `identifiers`: identifiers sent as given.
 
-TypeDaemon always gives the device the identifier `td-<app uuid>-dev-<key>`, so two instances of an app get separate devices, and you rarely need `identifiers`. HA merges devices that share any identifier, so an identifier you pass in `identifiers` and repeat across app instances merges their devices into one. Removing the shared identifier later doesn't split them again: HA only ever adds identifiers to a device, so the merged device keeps matching each instance. Delete the device in HA to start over.
+TypeDaemon always gives the device the identifier `td-<app uuid>-dev-<key>`, so two instances of an app get separate devices, and you rarely need `identifiers`. HA merges devices that share any identifier, so an identifier you pass in `identifiers` and repeat across app instances merges their devices into one. Removing the shared identifier later doesn't split them again: HA only ever adds identifiers to a device, so the merged device keeps matching each instance. To start over, delete the device in HA (MQTT), or with the integration remove its entities from the app, so the device goes with them (HA only lets you delete an integration device that has nothing on it).
+
+A device goes away with the last entity (or device trigger) on it, when auto-clean removes that. A parent device goes too once no device is connected through it. Over MQTT, HA's MQTT integration does this. With the integration, TypeDaemon does it. Devices left empty by earlier versions can be deleted in HA.
 
 The `device` option also takes:
 

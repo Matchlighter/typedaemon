@@ -15,12 +15,13 @@ from typing import Any
 from homeassistant.components.device_automation import DEVICE_TRIGGER_BASE_SCHEMA
 from homeassistant.const import CONF_DEVICE_ID, CONF_DOMAIN, CONF_PLATFORM, CONF_TYPE
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .compat import vol
+from .compat import find_device, vol
 from .const import CONF_DEVICE, CONF_UNIQUE_ID, DATA_ENTRY, DATA_TRIGGERS, DOMAIN
+from .devices import async_prune_device
 from .entity import InvalidProperties, Registration, device_info_from_td
 
 # The `domain` TypeDaemon registers device triggers under (HA's name for the feature)
@@ -72,15 +73,6 @@ def _properties(properties: dict[str, Any]) -> tuple[str, str | None]:
     return trigger_type, subtype
 
 
-def _prune_device(hass: HomeAssistant, device_id: str) -> None:
-    """Drop the app's device once nothing is left on it (it exists only to hold triggers, if no entities share it)."""
-    if any(t.device_id == device_id for t in _store(hass).triggers.values()):
-        return
-    registry = dr.async_get(hass)
-    if device_id in registry.devices and not er.async_entries_for_device(er.async_get(hass), device_id):
-        registry.async_update_device(device_id, remove_config_entry_id=hass.data[DOMAIN][DATA_ENTRY].entry_id)
-
-
 def _check_unique(store: TriggerStore, unique_id: str, key: _Key) -> None:
     """HA tells a device's triggers apart by type/subtype only (automations reference nothing else), so a second one
     with the same pair would fire together with the first. Raises InvalidProperties."""
@@ -110,9 +102,7 @@ def async_upsert_trigger(hass: HomeAssistant, config: dict[str, Any], owner: Reg
     entry = hass.data[DOMAIN][DATA_ENTRY]
     store = _store(hass)
     registry = dr.async_get(hass)
-    existing = registry.async_get_device(
-        identifiers=device_info.get("identifiers"), connections=device_info.get("connections")
-    )
+    existing = find_device(registry, device_info, entry.entry_id)
     if existing is not None:
         _check_unique(store, config[CONF_UNIQUE_ID], (existing.id, trigger_type, subtype))
     device = registry.async_get_or_create(config_entry_id=entry.entry_id, **device_info)
@@ -128,7 +118,7 @@ def async_upsert_trigger(hass: HomeAssistant, config: dict[str, Any], owner: Reg
 
     owner.on_end(release)
     if previous is not None and previous.device_id != device.id:
-        _prune_device(hass, previous.device_id)
+        async_prune_device(hass, previous.device_id)
     return trigger
 
 
@@ -150,7 +140,7 @@ def async_remove_trigger(hass: HomeAssistant, unique_id: str) -> None:
     """Forget the trigger; automations attached to it stay but never fire."""
     trigger = _store(hass).triggers.pop(unique_id, None)
     if trigger is not None:
-        _prune_device(hass, trigger.device_id)
+        async_prune_device(hass, trigger.device_id)
 
 
 @callback

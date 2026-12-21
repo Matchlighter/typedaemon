@@ -31,6 +31,7 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util.hass_dict import HassKey
 
 from .const import DATA_ENTITIES, DATA_ENTRY, DOMAIN
+from .devices import async_prune_device
 
 MQTT_DOMAIN = "mqtt"
 
@@ -66,7 +67,10 @@ async def async_release_entity(hass: HomeAssistant, domain: str, unique_id: str,
     if not (entries := hass.config_entries.async_loaded_entries(platform)):
         raise NoTargetPlatform(f"{platform} isn't set up")
     hass.data[DOMAIN][DATA_ENTITIES].pop((domain, unique_id), None)
+    device_id = registry.async_get(entity_id).device_id
     await _async_move(hass, entity_id, platform, entries[0].entry_id)
+    # The entry left TypeDaemon's device: remove it (and empty parents) if nothing else is on it
+    async_prune_device(hass, device_id)
 
 
 async def _async_move(hass: HomeAssistant, entity_id: str, platform: str, config_entry_id: str) -> None:
