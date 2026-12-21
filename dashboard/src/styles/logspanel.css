@@ -21,7 +21,7 @@
 .logs-foot { display: flex; align-items: center; gap: 8px; padding: 6px 16px 10px; font: 12.5px var(--mono, monospace); color: var(--text2); }
 .logs-foot .logs-dot { width: 10px; height: 10px; border-radius: 5px; }
 /* Page filter bar: one rounded card (chips, channel, levels, search) */
-.logs-filters { padding: 12px 16px; border-radius: 12px; }
+.logs-filters { padding: 12px 16px; }
 /* Tail row at the end of the page's list, under the message column */
 .logs-tail { display: flex; align-items: center; gap: 8px; padding: 6px 16px 10px; font: 12.5px var(--mono, monospace); color: var(--text2); border-top: 1px solid var(--div); }
 .logs-tail .logs-dot { width: 10px; height: 10px; border-radius: 5px; }

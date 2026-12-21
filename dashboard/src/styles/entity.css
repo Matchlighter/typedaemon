@@ -1,5 +1,5 @@
 /* Entity row. */
-.entity-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 120px) auto auto auto; align-items: center; column-gap: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--div); border-radius: 8px; }
+.entity-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 120px) auto auto auto; align-items: center; column-gap: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 .entity-selected { background: var(--prib); border-color: var(--pri); }
 .entity-icon { width: 28px; height: 28px; border-radius: 50%; background: var(--sunk); color: var(--text2); display: grid; place-items: center; }
 .entity-id { display: flex; flex-direction: column; min-width: 0; }

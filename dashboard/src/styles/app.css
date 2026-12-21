@@ -9,7 +9,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .lbl { font-size: 12.5px; font-weight: 500; color: var(--text2); }
 /* Default padding is zero-specificity (:where) so card variants (.ov-panel, .logs-card, .stor-card, ...) can set
    padding:0 for edge-to-edge rows regardless of stylesheet load order (view CSS is bundled before this file). */
-.card { background: var(--card); border: 1px solid var(--div); border-radius: 12px; }
+.card { background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 :where(.card) { padding: 16px; }
 .btn { height: 36px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--div); background: transparent; color: var(--pri); font: 500 14px var(--font); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn:hover { background: var(--prib); }
@@ -44,14 +44,14 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbl tbody tr:hover { background: var(--sunk); }
 /* Card around a wide table (scrolls sideways); the table sets its own min-width */
-.tbl-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--div); border-radius: 12px; }
+.tbl-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 /* Phone: `.tbl-stack` rows become stacked cards. Columns/gap per table: `--stack-cols`, `--stack-gap`; place cells with grid-column. */
 @media (max-width: 640px) {
     .tbl-wrap:has(.tbl-stack) { overflow: visible; background: none; border: 0; }
     .tbl-wrap .tbl-stack { min-width: 0; }
     .tbl-stack thead { display: none; }
     .tbl-stack, .tbl-stack tbody { display: block; }
-    .tbl-stack tr { display: grid; grid-template-columns: var(--stack-cols, auto minmax(0, 1fr)); gap: var(--stack-gap, 4px 12px); align-items: center; margin-bottom: 10px; padding: 12px; background: var(--card); border: 1px solid var(--div); border-radius: 12px; }
+    .tbl-stack tr { display: grid; grid-template-columns: var(--stack-cols, auto minmax(0, 1fr)); gap: var(--stack-gap, 4px 12px); align-items: center; margin-bottom: 10px; padding: 12px; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
     .tbl-stack td { display: block; padding: 0; border: 0; }
 }
 
