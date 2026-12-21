@@ -106,52 +106,52 @@ A lock with a `code_format` passes the code the user entered to `on_lock`, `on_u
 
 ### Domains
 
-Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and its [decorator](#decorators) form, if it has one:
+Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and its [decorator](#decorators) form, if it has one. A class with more to say links to its own page:
 
 | Domain | Backends | Decorator |
 | --- | --- | --- |
 | `alarm_control_panel` | both | |
 | `binary_sensor` | both | getter/accessor |
 | `button` | both | method (pressed) |
-| `calendar` | integration | |
-| `camera` | both (a live stream needs the integration) | getter/accessor (image) |
+| [`calendar`](./entities/calendar) | integration | |
+| [`camera`](./entities/camera) | both (a live stream needs the integration) | getter/accessor (image) |
 | `climate` | both | |
 | `cover` | both | |
-| `custom` | both | |
-| `date` | both | accessor (read/write, `YYYY-MM-DD`) |
-| `datetime` | both | accessor (read/write, `Date`) |
+| [`custom`](./entities/custom) | both | |
+| [`date`](./entities/date-time) | both | accessor (read/write, `YYYY-MM-DD`) |
+| [`datetime`](./entities/date-time) | both | accessor (read/write, `Date`) |
 | `device_tracker` | both | getter/accessor |
 | `device_trigger` | both | |
 | `event` | both | |
 | `fan` | both | |
-| `geo_location` | integration | getter/accessor (`{ distance, latitude, longitude }`) |
+| [`geo_location`](./entities/geo-location) | integration | getter/accessor (`{ distance, latitude, longitude }`) |
 | `humidifier` | both | |
 | `image` | both | getter/accessor |
-| `infrared_emitter` | both | method (send command) |
-| `infrared_receiver` | both | |
+| [`infrared_emitter`](./entities/infrared) | both | method (send command) |
+| [`infrared_receiver`](./entities/infrared) | both | |
 | `lawn_mower` | both | accessor (read/write activity) |
 | `light` | both | |
 | `lock` | both | |
-| `media_player` | integration | |
-| `notify` | both | method (send_message) |
+| [`media_player`](./entities/media-player) | integration | |
+| [`notify`](./entities/notify) | both | method (send_message) |
 | `number` | both | accessor (read/write) |
-| `radio_frequency_transmitter` | integration | method (send command) |
-| `remote` | integration | method (send_command) |
+| [`radio_frequency_transmitter`](./entities/radio-frequency) | integration | method (send command) |
+| [`remote`](./entities/remote) | integration | method (send_command) |
 | `scene` | both | method (activated) |
 | `select` | both | accessor (read/write) |
 | `sensor` | both | getter/accessor |
 | `siren` | both | |
-| `stream_camera` (deprecated) | integration | getter/accessor (stream URL) |
+| [`stream_camera`](./entities/camera) (deprecated) | integration | getter/accessor (stream URL) |
 | `switch` | both | accessor (read/write) |
 | `tag` | both | |
 | `text` | both | accessor (read/write) |
-| `time` | both | accessor (read/write, `HH:MM:SS`) |
-| `todo` | integration | |
+| [`time`](./entities/date-time) | both | accessor (read/write, `HH:MM:SS`) |
+| [`todo`](./entities/todo) | integration | |
 | `update` | both | |
 | `vacuum` | both | |
 | `valve` | both | accessor (read/write state) |
 | `water_heater` | both | |
-| `weather` | integration | getter/accessor (`WeatherState`) |
+| [`weather`](./entities/weather) | integration | getter/accessor (`WeatherState`) |
 
 ## Entity backends
 

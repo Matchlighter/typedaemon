@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type DefaultTheme } from "vitepress";
 
-import { guides } from "./guides";
+import { entityDomains, guides } from "./guides";
 import { listReleases } from "./releases";
 
 const REPO = "https://github.com/Matchlighter/typedaemon";
