@@ -97,7 +97,7 @@ describe('App entities tab', () => {
         await mount();
         await snapshot([row('a'), unlinked('c')]);
         click(button(/Unlinked/, host.querySelector('.seg')!));
-        expect(host.querySelector('.ents-foot')!.textContent).toMatch(/no running app registers it/);
+        expect(host.querySelector('.ents-foot')!.textContent).toMatch(/no running app registers them/);
     });
 
     it('updates entity states live', async () => {
