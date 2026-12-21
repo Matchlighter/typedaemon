@@ -1,7 +1,7 @@
 
 import { merger } from "@matchlighter/common_library/data/config";
 
-import type { PluginDefinitionConfig } from "../plugins/definition";
+import type { PluginDefinitionAppConfig, PluginDefinitionConfig } from "../plugins/definition";
 import { LogLevel } from "./logging";
 
 /** Options every plugin entry accepts */
@@ -53,13 +53,15 @@ export interface OtherPluginConfig {
  */
 export interface PluginRegistry {}
 
-/** Builds a {@link PluginRegistry} entry from a plugin definition (its config type) and the type's API */
-export type PluginRegistration<D, A = never> = { config: PluginDefinitionConfig<D> } & ([A] extends [never] ? {} : { api: A });
+/** Builds a {@link PluginRegistry} entry from a plugin definition (its config types) and the type's API */
+export type PluginRegistration<D, A = never> = { config: PluginDefinitionConfig<D>, app_config: PluginDefinitionAppConfig<D> } & ([A] extends [never] ? {} : { api: A });
 
 /** A registered plugin type */
 export type PluginType = keyof PluginRegistry & string;
 /** The (checked) config entry of registered plugin type `P`, as declared in {@link PluginRegistry} */
 export type PluginConfig<P extends PluginType> = PluginRegistry[P] extends { config: infer C } ? C : never;
+/** The per-app config (an app's `plugins.<plugin id>`) of registered plugin type `P`; `never` if it takes none */
+export type PluginAppConfig<P extends PluginType> = PluginRegistry[P] extends { app_config: infer A } ? A : never;
 /** Plugin types that declare an API */
 export type PluginTypeWithApi = { [K in PluginType]: PluginRegistry[K] extends { api: any } ? K : never }[PluginType];
 /** The API of plugin type `P` */
@@ -76,6 +78,15 @@ export interface PluginIdRegistry {}
 /** The API of the configured plugin `K` (its type's API, as declared in {@link PluginRegistry}) */
 export type PluginIdApi<K extends keyof PluginIdRegistry> =
     PluginIdRegistry[K] extends infer T extends PluginTypeWithApi ? PluginApiOf<T> : never;
+
+/**
+ * An app's `plugins` option: per-app config for each configured plugin, by plugin id, checked against the plugin
+ * type's app config. Plugins configured without a `type` aren't listed (see {@link PluginIdRegistry}), so can't be given
+ * any; until the registry is generated, anything goes.
+ */
+export type AppPluginsConfiguration = [keyof PluginIdRegistry] extends [never]
+    ? Record<string, any>
+    : { [K in keyof PluginIdRegistry]?: PluginIdRegistry[K] extends infer T extends PluginType ? PluginAppConfig<T> : never };
 
 /** Ids of configured plugins whose type declares an API */
 export type PluginIdWithApi = { [K in keyof PluginIdRegistry]: PluginIdRegistry[K] extends PluginTypeWithApi ? K : never }[keyof PluginIdRegistry];

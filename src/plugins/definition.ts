@@ -14,23 +14,29 @@ export interface PluginManifest {
 export type PluginClass<C = any> = new (instance: PluginInstance) => Plugin<C>;
 
 /**
- * Everything about one plugin type. `C` is the plugin's config type (only carried in the type).
+ * Everything about one plugin type. `C` is the plugin's config type, `A` the type of its per-app config (an app's
+ * `plugins.<plugin id>`; `never`: takes none). Both are only carried in the type.
  *
  * The class comes from `load()` so a definition can be imported, and its manifest used, without loading the
  * plugin's module graph (built-in plugin modules import back into the hypervisor).
  */
-export interface PluginDefinition<C = any> {
+export interface PluginDefinition<C = any, A = never> {
     manifest?: PluginManifest;
     load(): PluginClass<C> | Promise<PluginClass<C>>;
     /** @internal Phantom: carries `C` */
     readonly __config?: C;
+    /** @internal Phantom: carries `A` (a method, so its parameter is bivariant: any definition is a `PluginDefinition`) */
+    __app_config?(app_config: A): void;
 }
 
 /** The config type of a plugin definition */
 export type PluginDefinitionConfig<D> = D extends { readonly __config?: infer C } ? C : never;
 
-/** Declares a plugin type. Identity at runtime; pins the config type */
-export function definePlugin<C = any>(definition: PluginDefinition<C>): PluginDefinition<C> {
+/** The per-app config type of a plugin definition (`never`: takes none) */
+export type PluginDefinitionAppConfig<D> = D extends { __app_config?(app_config: infer A): void } ? A : never;
+
+/** Declares a plugin type. Identity at runtime; pins the config types */
+export function definePlugin<C = any, A = never>(definition: PluginDefinition<C, A>): PluginDefinition<C, A> {
     return definition;
 }
 

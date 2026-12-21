@@ -150,6 +150,30 @@ TypeDaemon writes `.typedaemon/gen.plugins.d.ts`, which maps each plugin id that
 
 `get_plugin(id, type)` does check at runtime that the plugin is of that type. Leave the second argument of `PluginRegistration` out for a plugin without an API. A plugin's `type` should differ from the names of built-in plugins (`home_assistant`, `mqtt`, `http`): a built-in type always wins over `source`, and a built-in type that also has `source` is an error.
 
+### Per-app settings
+
+A plugin can take settings from each app's entry, under `plugins.<plugin id>`. Declare their type as the second type argument of `definePlugin`, and read an app's settings with `this.appConfig(app)`:
+
+```ts
+interface CounterAppConfig { step?: number }
+
+class CounterPlugin extends Plugin<CounterConfig, CounterAppConfig> {
+    bump(app: AppHandle) {
+        this.count += this.appConfig(app)?.step ?? 1;
+    }
+}
+
+const counterPlugin = definePlugin<CounterConfig & { type: "counter" }, CounterAppConfig>({ load: () => CounterPlugin });
+```
+
+```ts
+apps: {
+    garden: { source: "./apps/garden", plugins: { counter: { step: 2 } } },
+},
+```
+
+The settings are checked against the type of the plugin each id names, so only plugins configured with a `type` take them. A plugin that declares no type for them takes none. TypeScript only checks them at compile time, so validate them at runtime like any other user input. Changing them restarts the app.
+
 The augmentation has to be in the TypeScript program that checks your config. A file in the config directory is picked up by the default `tsconfig`.
 
 ## Packaging as an npm package

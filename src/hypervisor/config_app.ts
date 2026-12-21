@@ -2,6 +2,7 @@
 import { merger } from "@matchlighter/common_library/data/config"
 import type { Application } from "../runtime/application";
 import { LogLevel } from "./logging";
+import type { AppPluginsConfiguration } from "./config_plugin";
 
 /** One entry of `Configuration.apps` */
 export interface AppConfiguration {
@@ -68,6 +69,12 @@ export interface AppConfiguration {
 
     /** Passed to the app as `this.config` */
     config?: any;
+
+    /**
+     * Per-app settings of plugins, by plugin id (a key of `plugins` in the TypeDaemon config), eg
+     * `plugins: { home_assistant: { ... } }`. Each plugin type documents the settings it takes
+     */
+    plugins?: AppPluginsConfiguration;
 }
 
 /**
