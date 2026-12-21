@@ -404,6 +404,15 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
             entity.on_set_value = set;
         }),
 
+        /**
+         * Create a `valve` entity whose state (`"open"`, `"closed"`, ...) is the decorated accessor; HA's open, close and
+         * set_position set it. Set `on_stop` on the entity for HA to offer stop
+         */
+        valve: optimisticRWApi(domain_entities.valve, ["open", "close", "set_position"]),
+
+        /** Create a `lawn_mower` entity whose activity is the decorated accessor; HA's start, pause and dock set it */
+        lawn_mower: optimisticRWApi(domain_entities.lawn_mower, ["start_mowing", "pause", "dock"]),
+
         // TODO climate, light, cover
         //  Basically the same as the inputs, but state is kept in TD instead of HA
         //  Can be used as an accessor decorator, or as a constructor to register an X with custom service callbacks and state management

@@ -1,23 +1,23 @@
 import { CommandHandlers, EntityClass, EntityOptionsCommon, WsServiceDecoders } from "./base";
 
 /**
- * Services of a custom entity over the websocket: HA's entity method names without `async_` (`start_mowing`,
- * `set_valve_position`, `turn_on`, ...), each called with HA's arguments as one object (`{ position: 40 }`), as JSON:
+ * Services of a custom entity over the websocket: HA's entity method names without `async_` (`turn_on`,
+ * `volume_set`, `media_pause`, ...), each called with HA's arguments as one object (`{ volume_level: 0.4 }`), as JSON:
  * dates as ISO 8601 strings, HA's dataclasses (a to-do list's items) as objects. A handler of a method that returns
  * data (a calendar's `get_events`) returns it the same way.
  */
 export type CustomEntityServices = Record<string, [data: Record<string, any>]>;
 
 export interface CustomEntityOptions extends EntityOptionsCommon {
-    /** The HA domain (`lawn_mower`, `valve`, ...) */
+    /** The HA domain (`media_player`, `todo`, ...) */
     domain: string;
     /** MQTT encoding: merged into the generated MQTT discovery config */
     discovery_data?: Record<string, any> | ((entity: TDCustomEntity<any>) => Record<string, any>)
     /**
-     * Websocket encoding: HA entity properties (the names HA's entity class for the domain uses: `activity`,
-     * `supported_features`, ...), merged over the generated ones (`name`, `icon`, `extra_state_attributes`, ...).
+     * Websocket encoding: HA entity properties (the names HA's entity class for the domain uses: `state`,
+     * `volume_level`, `supported_features`, ...), merged over the generated ones (`name`, `icon`, `extra_state_attributes`, ...).
      * A function is re-run when the observables it reads change (e.g. `state`). Values are JSON: enums as their values,
-     * `supported_features` as a list of feature names (`["start_mowing", "dock"]`) or a bitmask, dates as ISO 8601 strings
+     * `supported_features` as a list of feature names (`["turn_on", "volume_set"]`) or a bitmask, dates as ISO 8601 strings
      * (or `Date`s), HA's dataclasses as objects (a to-do list's `todo_items`, a calendar's `event`).
      */
     ha_properties?: Record<string, any> | ((entity: TDCustomEntity<any>) => Record<string, any>)

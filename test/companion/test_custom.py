@@ -2,7 +2,7 @@
 
 import pytest
 
-from homeassistant.components.lawn_mower import LawnMowerEntityFeature
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceNotSupported
@@ -10,79 +10,82 @@ from homeassistant.helpers import entity_registry as er
 
 from bridge import call_service, command, forwarded, register_entity
 
-UID = "td-app1-lawn_mower-mower"
-ENTITY_ID = "lawn_mower.app_device_mower"
+UID = "td-app1-media_player-tv"
+ENTITY_ID = "media_player.app_device_tv"
 
-MOWER = {
-    "name": "Mower",
-    "activity": "docked",
-    "supported_features": ["start_mowing", "dock", "pause"],
+PLAYER = {
+    "name": "TV",
+    "state": "on",
+    "supported_features": ["turn_on", "turn_off", "pause", "volume_set"],
 }
 
 
-async def register_mower(hass: HomeAssistant, ws, services=("start_mowing", "dock"), **props) -> int:
-    sub_id = await register_entity(ws, "lawn_mower", UID, {**MOWER, **props}, services=list(services))
+async def register_player(hass: HomeAssistant, ws, services=("turn_on", "turn_off"), **props) -> int:
+    sub_id = await register_entity(ws, "media_player", UID, {**PLAYER, **props}, services=list(services))
     await hass.async_block_till_done()
     return sub_id
 
 
 async def test_unmodelled_domain_is_created_from_raw_properties(hass: HomeAssistant, ws) -> None:
-    await register_mower(hass, ws, extra_state_attributes={"battery": 80})
+    await register_player(hass, ws, extra_state_attributes={"battery": 80})
     state = hass.states.get(ENTITY_ID)
-    assert state.state == "docked"
+    assert state.state == STATE_ON
     assert state.attributes[ATTR_SUPPORTED_FEATURES] == (
-        LawnMowerEntityFeature.START_MOWING | LawnMowerEntityFeature.DOCK | LawnMowerEntityFeature.PAUSE
+        MediaPlayerEntityFeature.TURN_ON
+        | MediaPlayerEntityFeature.TURN_OFF
+        | MediaPlayerEntityFeature.PAUSE
+        | MediaPlayerEntityFeature.VOLUME_SET
     )
     assert state.attributes["battery"] == 80
     assert er.async_get(hass).async_get(ENTITY_ID).platform == "typedaemon"
 
 
 async def test_update_changes_state(hass: HomeAssistant, ws) -> None:
-    await register_mower(hass, ws)
+    await register_player(hass, ws)
     msg = await command(
-        ws, "typedaemon/entity/update", unique_id=UID, domain="lawn_mower", ha_properties={**MOWER, "activity": "mowing"}
+        ws, "typedaemon/entity/update", unique_id=UID, domain="media_player", ha_properties={**PLAYER, "state": "off"}
     )
     assert msg["success"], msg
     await hass.async_block_till_done()
-    assert hass.states.get(ENTITY_ID).state == "mowing"
+    assert hass.states.get(ENTITY_ID).state == STATE_OFF
 
 
-@pytest.mark.parametrize("service", ["start_mowing", "dock"])
+@pytest.mark.parametrize("service", ["turn_on", "turn_off"])
 async def test_listed_services_are_forwarded_by_name(hass: HomeAssistant, ws, service) -> None:
-    await register_mower(hass, ws)
-    event = await forwarded(hass, ws, "lawn_mower", service, ENTITY_ID)
+    await register_player(hass, ws)
+    event = await forwarded(hass, ws, "media_player", service, ENTITY_ID)
     assert (event["service"], event["data"]) == (service, {})
 
 
 async def test_service_arguments_are_passed_raw(hass: HomeAssistant, ws) -> None:
     await register_entity(
         ws,
-        "valve",
-        "td-app1-valve-tap",
-        {"name": "Tap", "reports_position": True, "current_valve_position": 0, "supported_features": ["set_position"]},
-        services=["set_valve_position"],
+        "media_player",
+        UID,
+        PLAYER,
+        services=["set_volume_level"],
     )
     await hass.async_block_till_done()
-    event = await forwarded(hass, ws, "valve", "set_valve_position", "valve.app_device_tap", position=40)
-    assert (event["service"], event["data"]) == ("set_valve_position", {"position": 40})
+    event = await forwarded(hass, ws, "media_player", "volume_set", ENTITY_ID, volume_level=0.4)
+    assert (event["service"], event["data"]) == ("set_volume_level", {"volume": 0.4})
 
 
 async def test_unlisted_service_falls_back_to_ha(hass: HomeAssistant, ws) -> None:
     # pause is a supported feature but the app doesn't handle it: HA's own (unimplemented) method runs
-    await register_mower(hass, ws)
+    await register_player(hass, ws)
     with pytest.raises(NotImplementedError):
-        await call_service(hass, "lawn_mower", "pause", ENTITY_ID)
+        await call_service(hass, "media_player", "media_pause", ENTITY_ID)
 
 
 async def test_ha_refuses_services_of_unsupported_features(hass: HomeAssistant, ws) -> None:
-    await register_mower(hass, ws, services=("start_mowing", "dock", "pause"), supported_features=["start_mowing"])
+    await register_player(hass, ws, services=("turn_on", "set_volume_level"), supported_features=["turn_on"])
     with pytest.raises(ServiceNotSupported):
-        await call_service(hass, "lawn_mower", "pause", ENTITY_ID)
+        await call_service(hass, "media_player", "volume_set", ENTITY_ID, volume_level=0.4)
 
 
 async def test_handler_error_is_raised_to_the_caller(hass: HomeAssistant, ws) -> None:
-    await register_mower(hass, ws)
-    call = call_service(hass, "lawn_mower", "dock", ENTITY_ID)
+    await register_player(hass, ws)
+    call = call_service(hass, "media_player", "turn_off", ENTITY_ID)
     event = (await ws.receive_json())["event"]
     assert (await command(ws, "typedaemon/action/response", call_id=event["call_id"], error="stuck"))["success"]
     with pytest.raises(HomeAssistantError, match="stuck"):
@@ -117,11 +120,11 @@ async def test_switching_between_custom_and_domain_entity_replaces_it(hass: Home
 
 async def test_unknown_service_is_rejected(hass: HomeAssistant, ws) -> None:
     msg = await command(
-        ws, "typedaemon/entity/register", unique_id=UID, domain="lawn_mower", ha_properties=MOWER, services=["fly"]
+        ws, "typedaemon/entity/register", unique_id=UID, domain="media_player", ha_properties=PLAYER, services=["fly"]
     )
     assert msg["error"]["code"] == "invalid_format"
     assert "fly" in msg["error"]["message"]
-    assert "start_mowing" in msg["error"]["message"]
+    assert "turn_on" in msg["error"]["message"]
     assert hass.states.get(ENTITY_ID) is None
 
 
@@ -130,8 +133,8 @@ async def test_invalid_feature_is_rejected(hass: HomeAssistant, ws) -> None:
         ws,
         "typedaemon/entity/register",
         unique_id=UID,
-        domain="lawn_mower",
-        ha_properties={**MOWER, "supported_features": ["fly"]},
+        domain="media_player",
+        ha_properties={**PLAYER, "supported_features": ["fly"]},
         services=[],
     )
     assert msg["error"]["code"] == "invalid_format"
@@ -148,13 +151,13 @@ async def test_unsupported_domain_errors(hass: HomeAssistant, ws, domain) -> Non
 
 
 async def test_domain_without_encoding_needs_custom_entity(hass: HomeAssistant, ws) -> None:
-    msg = await command(ws, "typedaemon/entity/register", unique_id=UID, domain="lawn_mower", ha_properties=MOWER)
+    msg = await command(ws, "typedaemon/entity/register", unique_id=UID, domain="media_player", ha_properties=PLAYER)
     assert msg["error"]["code"] == "unsupported_domain"
     assert "custom" in msg["error"]["message"]
 
 
 async def test_platform_is_unloaded_with_the_entry(hass: HomeAssistant, ws, setup) -> None:
-    await register_mower(hass, ws)
+    await register_player(hass, ws)
     assert await hass.config_entries.async_unload(setup.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get(ENTITY_ID).state == "unavailable"

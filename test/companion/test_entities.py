@@ -199,11 +199,11 @@ async def test_remove_unknown_entity_succeeds(hass: HomeAssistant, ws) -> None:
 
 async def test_unsupported_domain_errors(hass: HomeAssistant, ws) -> None:
     msg = await command(
-        ws, "typedaemon/entity/register", unique_id="x", domain="lawn_mower", ha_properties={}
+        ws, "typedaemon/entity/register", unique_id="x", domain="air_quality", ha_properties={}
     )
     assert not msg["success"]
     assert msg["error"]["code"] == "unsupported_domain"
-    assert "lawn_mower" in msg["error"]["message"]
+    assert "air_quality" in msg["error"]["message"]
 
 
 @pytest.mark.parametrize("prop", ["unique_id", "available", "device_info", "should_poll", "Not An Identifier"])
