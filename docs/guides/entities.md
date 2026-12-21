@@ -4,7 +4,7 @@ Apps can create their own entities in Home Assistant: sensors that report someth
 
 There are two families:
 
-- **Entities** (`ha.entity.*`) are created by TypeDaemon, and the state lives in TypeDaemon. They reach HA through one of two [backends](#entity-backends): MQTT discovery (the default) or the TypeDaemon integration.
+- **Entities** (`ha.entity.*`) are created by TypeDaemon, and the state lives in TypeDaemon. They reach HA through one of two [backends](#entity-backends): MQTT discovery or the TypeDaemon integration.
 - **Helpers** (`ha.input.*`, `ha.button`) are HA's own `input_*` helpers, created through the websocket API. They don't need MQTT or the integration. The state lives in HA, and TypeDaemon keeps it in sync with your property.
 
 The [`ha`](/api/variables/_td.ha) reference lists every entity class and its options. Options follow the field names of HA's MQTT discovery docs.
@@ -113,13 +113,19 @@ plugins: {
 },
 ```
 
-| | `mqtt` (default) | `integration` |
+| | `mqtt` | `integration` |
 | --- | --- | --- |
 | Transport | [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery) | HA's websocket, through the [companion integration](./home-assistant#companion-integration) |
 | Needs | `mqtt` plugin, HA's MQTT integration | The companion integration, installed and added in HA |
 | While TypeDaemon is disconnected | Availability is published over MQTT | Entities are unavailable |
 | MQTT-only options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`, ...) | Used | Ignored, with a warning in the log |
 | Integration-only options (an update's `specific_version` and `backup`) | Ignored, with a warning in the log | Used |
+
+Without the `entities` option, TypeDaemon picks the backend as each app registers its first entity: MQTT if TypeDaemon has the `mqtt` plugin and HA has the MQTT integration loaded, else the integration if it's set up in HA. If neither is set up, registering fails with an error in the app's log. An app keeps the backend it picked until it restarts.
+
+::: info The integration will become the default
+For now the integration is opt-in: with both set up, entities use MQTT unless you set `entities: "integration"`. A future release will pick the integration first when it's set up. To stay on MQTT after that, set `entities: "mqtt"`.
+:::
 
 The `optimistic` option is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `expire_after` (sensor) and `off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
 
@@ -130,6 +136,8 @@ These checks are stricter than in earlier releases. Commands that TypeDaemon use
 ### Classes with one transport
 
 The deprecated `stream_camera` always uses the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](#cameras)).
+
+If an app's other entities use MQTT, its integration-only entities end up on a second app device: HA doesn't share a device between the MQTT integration and TypeDaemon's. The app's ["Running" sensor](#devices) is only on the MQTT one. Set `entities: "integration"` to keep them on one device.
 
 Everything else works over both, including [`custom`](#custom-entities), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"`, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
 
