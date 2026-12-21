@@ -14,6 +14,7 @@ import { TDEvent } from "./event";
 import { TDFan } from "./fan";
 import { TDHumidifier } from "./humidifier";
 import { TDImage } from "./image";
+import { TDLawnMower } from "./lawn_mower";
 import { TDLight } from "./light";
 import { TDLock } from "./lock";
 import { TDNumber } from "./number";
@@ -28,6 +29,7 @@ import { TDText } from "./text";
 import { TDTime } from "./time";
 import { TDUpdate } from "./update";
 import { TDVacuum } from "./vacuum";
+import { TDValve } from "./valve";
 import { TDWaterHeater } from "./water_heater";
 
 export const domain_entities = {
@@ -61,6 +63,8 @@ export const domain_entities = {
     humidifier: TDHumidifier,
     /** The `image` entity class: `new ha.entity.image(id, options)`, then `ha.registerEntity()` */
     image: TDImage,
+    /** The `lawn_mower` entity class: `new ha.entity.lawn_mower(id, options)`, then `ha.registerEntity()` */
+    lawn_mower: TDLawnMower,
     /** The `light` entity class: `new ha.entity.light(id, options)`, then `ha.registerEntity()` */
     light: TDLight,
     /** The `lock` entity class: `new ha.entity.lock(id, options)`, then `ha.registerEntity()` */
@@ -89,6 +93,8 @@ export const domain_entities = {
     update: TDUpdate,
     /** The `vacuum` entity class: `new ha.entity.vacuum(id, options)`, then `ha.registerEntity()` */
     vacuum: TDVacuum,
+    /** The `valve` entity class: `new ha.entity.valve(id, options)`, then `ha.registerEntity()` */
+    valve: TDValve,
     /** The `water_heater` entity class: `new ha.entity.water_heater(id, options)`, then `ha.registerEntity()` */
     water_heater: TDWaterHeater,
 }

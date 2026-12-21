@@ -245,4 +245,33 @@ describe("ha.entity decorators", () => {
         await send("OFF");
         expect(app.on).toBe(false);
     });
+
+    it.each([
+        ["valve", "closed", "OPEN", "open"],
+        ["lawn_mower", "docked", "start_mowing", "mowing"],
+    ] as const)("%s sets the decorated accessor from HA's commands", async (kind, initial, payload, value) => {
+        const { api, registered } = setup();
+        const decorator = (api.entity[kind] as any)({ id: "uuid:ent1" });
+        class App {
+            @decorator
+            accessor state: string = initial;
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await registered[0].handle_command(payload, kind == "valve" ? "command" : "start_mowing_command");
+        expect(app.state).toBe(value);
+        expect(registered[0].state).toBe(value);
+    });
+
+    it("refuses a decorated valve state HA doesn't know, keeping the last good one", async () => {
+        const { api, registered } = setup();
+        class App {
+            @api.entity.valve({ id: "uuid:ent1" })
+            accessor state: any = "open";
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        app.state = "ajar";
+        expect(registered[0].state).toBe("open");
+    });
 });

@@ -306,6 +306,14 @@ export abstract class EnumEntityClass<T extends string, S extends Record<string,
     }
 }
 
+/** Services of the `OPEN`/`CLOSE`/`STOP` command payloads of HA's MQTT cover and valve (HA's defaults; a valve's `STOP` is TypeDaemon's) */
+export const OPEN_CLOSE_STOP_PAYLOADS = { OPEN: "open", CLOSE: "close", STOP: "stop" } as const;
+
+/** The service of an `OPEN`/`CLOSE`/`STOP` command payload (see {@link OPEN_CLOSE_STOP_PAYLOADS}), if it is one */
+export function openCloseStopService(payload: unknown) {
+    return OPEN_CLOSE_STOP_PAYLOADS[payload as keyof typeof OPEN_CLOSE_STOP_PAYLOADS] as "open" | "close" | "stop" | undefined;
+}
+
 /** Services of entities HA turns on and off, without arguments */
 export type OnOffServices = { turn_on: []; turn_off: [] };
 

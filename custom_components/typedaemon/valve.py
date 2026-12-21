@@ -1,5 +1,17 @@
-"""Custom valve entities TypeDaemon creates through the entity bridge (see entity.py)."""
+"""Valves created by TypeDaemon through the entity bridge (see entity.py)."""
 
-from .entity import generic_platform
+from homeassistant.components.valve import ValveEntity
+from homeassistant.const import Platform
 
-async_setup_entry = generic_platform(__name__)
+from .entity import bridge_platform
+
+async_setup_entry = bridge_platform(
+    Platform.VALVE,
+    ValveEntity,
+    services={
+        "async_open_valve": "open",
+        "async_close_valve": "close",
+        "async_stop_valve": "stop",
+        "async_set_valve_position": "set_position",
+    },
+)

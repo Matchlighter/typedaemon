@@ -125,6 +125,7 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `fan` | both | |
 | `humidifier` | both | |
 | `image` | both | getter/accessor |
+| `lawn_mower` | both | accessor (read/write activity) |
 | `light` | both | |
 | `lock` | both | |
 | `number` | both | accessor (read/write) |
@@ -139,6 +140,7 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `time` | both | accessor (read/write, `HH:MM:SS`) |
 | `update` | both | |
 | `vacuum` | both | |
+| `valve` | both | accessor (read/write state) |
 | `water_heater` | both | |
 A `date`'s state is a calendar date as `YYYY-MM-DD` text (`"2026-12-18"`), and `on_set_value` receives the same. It isn't a JS `Date`, which is an instant: its calendar date depends on the time zone it's read in, so it could land on a different day in HA. To show an instant's date, convert it yourself: `ha.entity.date.localDate(new Date())` for TypeDaemon's time zone, or `new Date().toISOString().slice(0, 10)` for UTC. `null` shows as unknown.
 
@@ -208,23 +210,24 @@ With `entities: "integration"`, HA lets only the TypeDaemon instance that regist
 `ha.entity.custom` exposes an HA domain TypeDaemon has no class for. Over MQTT you give it the raw discovery config (`discovery_data`) and read raw commands from `handle_command`. Over the integration you give it the HA domain, the entity's properties and the services it handles:
 
 ```ts
-const mower = new ha.entity.custom("mower", {
-    domain: "lawn_mower",
-    name: "Mower",
+const tv = new ha.entity.custom("tv", {
+    domain: "media_player",
+    name: "TV",
     ha_properties: (e) => ({
-        activity: e.state ? "mowing" : "docked",
-        supported_features: ["start_mowing", "dock"],
+        state: e.state ? "on" : "off",
+        supported_features: ["turn_on", "turn_off", "volume_set"],
     }),
-    services: ["start_mowing", "dock"],
+    services: ["turn_on", "turn_off", "volume_set"],
 });
-mower.on_start_mowing = () => { mower.state = true; };
-mower.on_dock = () => { mower.state = false; };
-await ha.registerEntity(mower, { auto_clean: true });
+tv.on_turn_on = () => { tv.state = true; };
+tv.on_turn_off = () => { tv.state = false; };
+tv.on_volume_set = ({ volume_level }) => { /* 0..1 */ };
+await ha.registerEntity(tv, { auto_clean: true });
 ```
 
 - `domain` is the HA domain. The integration builds the entity on HA's own entity class for it. A domain it can't create fails with an error.
 - `ha_properties` holds HA entity properties under the names HA's entity class uses, as an object or as a function that re-runs when the observables it reads change. Values must be JSON: enums as their values, `supported_features` as a list of feature names or a bitmask, dates and times as ISO 8601 strings (`Date`s work too), and the objects HA's entity class holds (a to-do list's items, a calendar's next event) as objects with the same fields.
-- `services` lists the HA services the app handles, under the names of HA's entity methods without `async_`. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ position: 40 }`), converted to JSON the same way. HA's entity class handles any service you leave out, or refuses it.
+- `services` lists the HA services the app handles, under the names of HA's entity methods without `async_`. Each has an `on_<service>(data)` handler and receives HA's arguments as one object (`{ volume_level: 0.4 }`), converted to JSON the same way. HA's entity class handles any service you leave out, or refuses it.
 - Some methods return data rather than run an action, such as a calendar's `get_events`. Their handler returns it, as JSON. HA waits up to 60 seconds for any handler.
 
 A to-do list keeps its items in `todo_items`, and HA calls `create_todo_item`, `update_todo_item`, `delete_todo_items` and `move_todo_item` to change them:

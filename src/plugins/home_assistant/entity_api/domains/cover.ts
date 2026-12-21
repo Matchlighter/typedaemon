@@ -1,5 +1,5 @@
 import { observable } from "mobx";
-import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, pyRound, requireFeature, requireInRange } from "./base";
+import { CommandHandlers, EntityClass, EntityOptionsCommon, EntityOptionsCommonW, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, openCloseStopService, parseNumberPayload, pyRound, requireFeature, requireInRange } from "./base";
 
 /** State of a `cover` */
 export type CoverState = "open" | "opening" | "closed" | "closing" | "stopped";
@@ -35,9 +35,6 @@ type CoverServices = {
     set_tilt: [tilt: number];
     stop_tilt: [];
 }
-
-/** HA's default `payload_open`/`payload_close`/`payload_stop` */
-const ACTIONS = { OPEN: "open", CLOSE: "close", STOP: "stop" } as const;
 
 /** HA's default `payload_stop_tilt` (sent on the tilt command topic) */
 const PAYLOAD_STOP_TILT = "stop";
@@ -141,7 +138,7 @@ export class TDCover extends EntityClass<CoverState, CoverServices, CoverOptions
 
     handle_command(payload: any, key?: string) {
         if (key == "command") {
-            const service = ACTIONS[payload as keyof typeof ACTIONS];
+            const service = openCloseStopService(payload);
             if (!service) return;
             return this.invoke(service, []);
         } else if (key == "set_position") {
