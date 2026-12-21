@@ -4,6 +4,7 @@ import { TDEntity } from "./base";
 import { type EntityDeviceOption, type TDDevice, resolveDevice } from "./device";
 import { EntityBackend, EntityBackendKind, LEGACY_ENTITY_BACKEND } from "./backends";
 import type { MqttEntityBackend } from "./backends/mqtt";
+import type { WebsocketEntityBackend } from "./backends/websocket";
 import { EntityStore } from "./store";
 
 // Will need to give some thought to unique_ids.
@@ -294,6 +295,25 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
     /** @internal The app's MQTT connection, for MQTT-encoded publishes */
     protected get mqttConn() {
         return this.mqtt_backend.connection;
+    }
+
+    /** MQTT topic `fire_in_ha` publishes to */
+    protected get mqtt_fire_topic() {
+        return this.mqtt_state_topic;
+    }
+
+    /**
+     * Report something momentary to HA (an event, a trigger, a received signal), as the entity's domain encodes it:
+     * over the integration `typedaemon/entity/fire` with `ws_data`; over MQTT `mqtt_payload`, published to
+     * `mqtt_fire_topic`
+     */
+    protected fire_in_ha(ws_data: Record<string, any> | undefined, mqtt_payload: string, mqtt_opts?: { retain?: boolean }) {
+        const backend = this.backend;
+        if (backend.kind == "websocket") {
+            (backend as WebsocketEntityBackend).fire(this, ws_data);
+        } else {
+            this.mqttConn.publish(this.mqtt_fire_topic, mqtt_payload, mqtt_opts);
+        }
     }
 
     // #endregion

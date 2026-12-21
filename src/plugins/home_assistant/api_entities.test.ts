@@ -275,6 +275,23 @@ describe("ha.entity decorators", () => {
         app.state = "ajar";
         expect(registered[0].state).toBe("open");
     });
+
+    it.each([
+        ["infrared_emitter", {}, { timings: [9000, -4500], modulation: 38000, repeat_count: 0 }],
+        ["radio_frequency_transmitter", { frequency_ranges: [[433_000_000, 434_000_000]] }, { timings: [300, -900], repeat_count: 2, frequency: 433_920_000, modulation: "OOK" }],
+    ] as const)("%s calls the decorated method with HA's command", async (kind, options, command) => {
+        const { api, registered } = setup("websocket");
+        const sent: any[] = [];
+        const decorator = (api.entity[kind] as any)({ id: "uuid:ent1", ...options });
+        class App {
+            @decorator
+            transmit(c: any) { sent.push([this, c]) }
+        }
+        const app = new App();
+        await flushPluginAnnotations(app);
+        await registered[0].invoke("send_command", [command]);
+        expect(sent).toEqual([[app, command]]);
+    });
 });
 
 describe("registerEntity persist_state", () => {

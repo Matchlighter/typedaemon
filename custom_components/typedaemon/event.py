@@ -1,37 +1,38 @@
 """Events created by TypeDaemon through the entity bridge (see entity.py).
 
-TypeDaemon fires them with `typedaemon/entity/fire` (see websocket.py), which calls the entity's `_trigger_event`.
+TypeDaemon fires them with `typedaemon/entity/fire` (see websocket.py), which calls the entity's
+`async_fire` (`EventFirer`): HA's `_trigger_event`.
 """
 
 from typing import Any
 
 from homeassistant.components.event import EventEntity
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 
-from .entity import bridge_platform, get_entity
-
-EVENT_DOMAIN = "event"
+from .entity import bridge_platform
 
 
-def async_fire_event(
-    hass: HomeAssistant, unique_id: str, event_type: str, attributes: dict[str, Any] | None = None
-) -> bool:
-    """Fire an event on the TypeDaemon event entity; False if there is none. Raises HomeAssistantError for an
-    event type the entity doesn't list."""
-    entity = get_entity(hass, EVENT_DOMAIN, unique_id)
-    if not isinstance(entity, EventEntity):
-        return False
-    try:
-        entity._trigger_event(event_type, attributes)  # noqa: SLF001 - HA's API for integrations firing events
-    except ValueError as err:
-        raise HomeAssistantError(str(err)) from err
-    entity.async_write_if_added()
-    return True
+class EventFirer:
+    """Mixin for events: `typedaemon/entity/fire` records the event `event_type` with `event_attributes`."""
+
+    @callback
+    def async_fire(self, msg: dict[str, Any]) -> bool:
+        """False without `event_type`. Raises HomeAssistantError for an event type the entity doesn't list."""
+        if "event_type" not in msg:
+            return False
+        try:
+            self._trigger_event(msg["event_type"], msg.get("event_attributes"))  # noqa: SLF001 - HA's API for integrations firing events
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.async_write_if_added()
+        return True
+
 
 async_setup_entry = bridge_platform(
     Platform.EVENT,
     EventEntity,
     services={},
+    mixins=(EventFirer,),
 )

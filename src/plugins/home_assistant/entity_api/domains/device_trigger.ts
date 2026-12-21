@@ -1,4 +1,3 @@
-import type { WebsocketEntityBackend } from "../backends/websocket";
 import { action } from "mobx";
 import { EntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions } from "./base";
 import { RawStatePayload } from "..";
@@ -22,12 +21,7 @@ export class TDDeviceTrigger extends EntityClass<boolean, {}, DeviceTriggerOptio
 
     /** Fire the trigger in HA */
     @action trigger() {
-        const backend = this.backend;
-        if (backend.kind == "websocket") {
-            (backend as WebsocketEntityBackend).fire(this);
-        } else {
-            this.mqttConn.publish(this.mqtt_state_topic, "TRIGGER");
-        }
+        this.fire_in_ha(undefined, "TRIGGER");
     }
 
     /**

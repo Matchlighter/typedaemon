@@ -74,7 +74,6 @@ from .entity import (
     managed_by,
     valid_property_name,
 )
-from .event import EVENT_DOMAIN, async_fire_event
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -526,14 +525,33 @@ async def websocket_release_entity(
     connection.send_result(msg[CONF_ID])
 
 
-# What `typedaemon/entity/fire` does per domain: (hass, unique_id, msg) -> whether it exists
+def _fire_entity(hass: HomeAssistant, unique_id: str, msg: dict[str, Any]) -> bool:
+    """Fire the bridge entity (see `TypeDaemonEntity.async_fire`); False if there's none or it isn't fired so."""
+    entity = get_entity(hass, msg[CONF_DOMAIN], unique_id)
+    return entity is not None and entity.async_fire(msg)
+
+
+# What `typedaemon/entity/fire` does per domain: (hass, unique_id, msg) -> whether it exists. Entities handle it
+# themselves (`_fire_entity`); a device trigger isn't one: run the automations attached to it
 _FIRE: dict[str, Callable[[HomeAssistant, str, dict[str, Any]], bool]] = {
-    # Run the automations attached to the device trigger
     DEVICE_TRIGGER_DOMAIN: lambda hass, unique_id, msg: async_fire_trigger(hass, unique_id),
-    # Record the event `event_type`/`event_attributes` on the event entity
-    EVENT_DOMAIN: lambda hass, unique_id, msg: "event_type" in msg
-    and async_fire_event(hass, unique_id, msg["event_type"], msg.get("event_attributes")),
 }
+
+
+def strict_int(value: Any) -> int:
+    """`value` if it is an int, but not a bool (which `int` alone takes: bools are ints in Python)."""
+    if type(value) is not int:
+        raise vol.Invalid(f"expected an integer, got {value!r}")
+    return value
+
+
+# A received infrared signal (see infrared.py)
+SIGNAL = vol.Schema(
+    {
+        vol.Required("timings"): vol.All([strict_int], vol.Length(min=1)),
+        vol.Optional("modulation"): vol.Any(None, vol.All(strict_int, vol.Range(min=1))),
+    }
+)
 
 
 @websocket_api.require_admin
@@ -544,25 +562,27 @@ _FIRE: dict[str, Callable[[HomeAssistant, str, dict[str, Any]], bool]] = {
         # For event entities
         vol.Optional("event_type"): cv.string,
         vol.Optional("event_attributes"): dict,
+        # For infrared receivers
+        vol.Optional("signal"): SIGNAL,
     }
 )
 @callback
 def websocket_fire_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Fire a device trigger (domain `device_automation`: run the automations attached to it) or an event entity
-    (domain `event`: record the event given as `event_type`/`event_attributes`)."""
+    """Fire a device trigger (domain `device_automation`: run the automations attached to it), an event entity (record
+    the event given as `event_type`/`event_attributes`) or an infrared receiver (report the received `signal`)."""
     if not _require_manager(hass, connection, msg):
         return
     unique_id = msg[CONF_UNIQUE_ID]
-    fire = _FIRE.get(msg[CONF_DOMAIN])
+    fire = _FIRE.get(msg[CONF_DOMAIN], _fire_entity)
     try:
-        fired = fire is not None and fire(hass, unique_id, msg)
+        fired = fire(hass, unique_id, msg)
     except HomeAssistantError as err:
         connection.send_error(msg[CONF_ID], websocket_api.ERR_HOME_ASSISTANT_ERROR, str(err))
         return
     if not fired:
-        connection.send_error(msg[CONF_ID], websocket_api.ERR_NOT_FOUND, f"No trigger or event {unique_id}")
+        connection.send_error(msg[CONF_ID], websocket_api.ERR_NOT_FOUND, f"No trigger or entity {unique_id} this fires")
         return
     connection.send_result(msg[CONF_ID])
 
