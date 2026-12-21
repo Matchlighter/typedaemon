@@ -48,6 +48,7 @@ export default defineConfig({
         sidebar: {
             "/guides/": [
                 { text: "Guides", items: guides.map((g) => ({ text: g.text, link: `/guides/${g.slug}` })) },
+                { text: "Entity domains", items: entityDomains.map((d) => ({ text: d.text, link: `/guides/entities/${d.slug}` })) },
             ],
             "/api/": [
                 { text: "API Reference", link: "/api/", items: apiSidebar() },

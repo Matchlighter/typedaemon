@@ -196,7 +196,7 @@ These checks are stricter than in earlier releases. Commands that TypeDaemon use
 
 ### Classes with one transport
 
-Classes marked "integration" in the [domain table](#domains) always use the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](#cameras)).
+Classes marked "integration" in the [domain table](#domains) always use the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](./entities/camera)).
 
 If an app's other entities use MQTT, its integration-only entities end up on a second app device: HA doesn't share a device between the MQTT integration and TypeDaemon's. The app's ["Running" sensor](#devices) is only on the MQTT one. Set `entities: "integration"` to keep them on one device.
 
