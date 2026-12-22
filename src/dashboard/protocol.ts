@@ -155,6 +155,13 @@ export interface ActionMap {
     'app.restart': { id: string };
     'app.stop': { id: string };
     'app.start': { id: string };
+    /** Keep source and config changes from restarting the app until `app.resume` */
+    'app.hold': { id: string };
+    /** End the app's hold; it restarts if it had changes (unless all apps are held) */
+    'app.resume': { id: string };
+    /** Like `app.hold`, for all apps. Independent of the holds on single apps */
+    'apps.hold': {};
+    'apps.resume': {};
     /**
      * Clean up an orphan: run its destroyers (eg remove its entities from HA), then delete its operating directory.
      * Rejects with the reason if anything failed, leaving the orphan listed. Never touches the app's source or the config.
@@ -310,6 +317,12 @@ export interface AppRow {
     since: number;
     /** Stopped from the dashboard: stays stopped until started again or the next config reload */
     stoppedOverride?: true;
+    /** Source or config changes restart the app, so a hold makes sense for it. The fields below are only set along with this */
+    restartsOnChange?: true;
+    /** Those restarts are held: for this app, or for all apps */
+    held?: 'app' | 'all';
+    /** The app changed while held: it restarts once resumed */
+    heldRestart?: true;
     /** Why the last start failed, and in which phase; set while `dead` */
     error?: { message: string; phase: AppState };
     /** Counts are omitted while their source has no data (not yet exposed by every subsystem) */
@@ -358,7 +371,7 @@ export interface AppDetail {
     logLevel?: string;
     /** npm packages declared in the app config */
     packages: Record<string, string>;
-    /** Config changes / source saves restart the app */
+    /** Source saves restart the app (unless held, see `row.held`) */
     watching: boolean;
     /** Set while the app is dead */
     failure?: {

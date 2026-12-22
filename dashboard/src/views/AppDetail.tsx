@@ -11,6 +11,7 @@ import { Chip } from '../components/Chip';
 import { CopyIconButton } from '../components/CopyIconButton';
 import { TabBar } from '../components/TabBar';
 import { appHref, errorLogsHref } from '../hrefs';
+import { HoldBadge } from '../components/HoldBadge';
 import { ErrorPanel } from '../components/ErrorPanel';
 import { Icon } from '../components/Icon';
 import { ListStates } from '../components/ListStates';
@@ -20,15 +21,13 @@ import { ConfirmedAction } from '../stores/confirmed_action';
 import { RouteStore } from '../stores/route_store';
 import { TopicStore } from '../stores/topic_store';
 import '../styles/appdetail.css';
-import { actionsFor, appBadge, showOverrideNotice, type AppAction } from './app_detail_model';
+import { ACTION_LABEL, actionsFor, appBadge, showOverrideNotice, type AppAction } from './app_detail_model';
 import { sortPlugins } from './plugins_model';
 import { blockedOn } from './calls_model';
 import { appTabs, tabItems, visibleTabKey } from './app_tabs';
 
 /** Error and syncing copy of an app page that has no data yet (also used by `AppRoute`, which waits for the orphan topic first) */
 export const appLoadCopy = (detail: string | undefined) => ({ error: { title: "Couldn't load app", detail }, syncingLabel: 'Syncing app…' });
-
-const ACTION_LABEL: Record<AppAction, string> = { restart: 'Restart', stop: 'Stop', start: 'Start' };
 
 /** The startup error panel, with the plugins' live state (subscribed only while the app is dead) and the cross-app calls waiting on this app beside it */
 @with_meta_components
@@ -88,11 +87,12 @@ export class AppDetailView extends Component<AppDetailViewProps> {
                     <div className="appd-title">
                         <h1>{row.name}</h1>
                         <StateBadge {...appBadge(row, this.action.running)} />
+                        <HoldBadge row={row} />
                         {row.state === 'started' && <span className="appd-sub">up <RelativeTime at={row.since} /></span>}
                         {dead && (
                             <>
                                 <span className="appd-sub">died <RelativeTime at={row.since} /></span>
-                                {detail.watching && <span className="appd-sub appd-watching"><Icon path={mdiEyeOutline} size={14} />Restarts on next save</span>}
+                                {detail.watching && !row.held && <span className="appd-sub appd-watching"><Icon path={mdiEyeOutline} size={14} />Restarts on next save</span>}
                             </>
                         )}
                     </div>

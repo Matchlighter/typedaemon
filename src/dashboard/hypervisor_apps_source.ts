@@ -10,11 +10,24 @@ import { onAppLifecycle } from "./follow_app";
 import { sharedListener } from "../common/shared_listener";
 
 /** What the dashboard needs from the hypervisor (public API only) */
-export type AppsHost = Pick<Hypervisor, 'working_directory' | 'operations_directory' | 'defaultAppOperatingDirectory' | 'defaultAppPersistenceFile' | 'currentConfig' | 'listApplications' | 'getApplication' | 'isApplicationStopped' | 'listPlugins' | 'watchConfigEntry' | 'on' | 'off'>;
+export type AppsHost = Pick<Hypervisor, 'working_directory' | 'operations_directory' | 'defaultAppOperatingDirectory' | 'defaultAppPersistenceFile' | 'currentConfig' | 'listApplications' | 'getApplication' | 'isApplicationStopped' | 'applicationRestartHold' | 'listPlugins' | 'watchConfigEntry' | 'on' | 'off'>;
 
-type InstanceInfo = Pick<ApplicationInstance, 'id' | 'options' | 'state' | 'stateSince' | 'lastError' | 'isThickApp' | 'resumableStore' | 'schedules'>;
+type InstanceInfo = Pick<ApplicationInstance, 'id' | 'options' | 'state' | 'stateSince' | 'lastError' | 'isThickApp' | 'resumableStore' | 'schedules' | 'heldRestart'>;
 
 const relSource = (wd: string, source: string) => path.relative(wd, path.resolve(wd, source));
+
+/** Which changes restart app `id`. The config entry comes first: a running app applies a change to it just after the config loads */
+export const watchConfigOf = (host: AppsHost, id: string, live?: Pick<ApplicationInstance, 'options'>) =>
+    host.currentConfig.apps?.[id]?.watch ?? live?.options.watch;
+
+function addHold(row: AppRow, host: AppsHost, live?: InstanceInfo) {
+    const watch = watchConfigOf(host, row.id, live);
+    if (!watch?.source && !watch?.config) return;
+    row.restartsOnChange = true;
+    const held = host.applicationRestartHold(row.id);
+    if (held) row.held = held;
+    if (live?.heldRestart) row.heldRestart = true;
+}
 
 function instanceRow(app: InstanceInfo, host: AppsHost): AppRow {
     const wd = host.working_directory;
@@ -27,6 +40,7 @@ function instanceRow(app: InstanceInfo, host: AppsHost): AppRow {
         since: app.stateSince,
     };
     if (host.isApplicationStopped(app.id)) row.stoppedOverride = true;
+    addHold(row, host, app);
     if (app.lastError) row.error = { message: app.lastError.message, phase: app.lastError.phase };
     // resumableStore exists only once the app got far enough to start
     if (app.resumableStore) {
@@ -51,6 +65,7 @@ function configRow(host: AppsHost, id: string): AppRow {
     const cfg = configuredApps(host)[id];
     const row: AppRow = { id, name: cfg.human_name || id, source: relSource(host.working_directory, cfg.source), state: 'stopped', since: Date.now() };
     if (host.isApplicationStopped(id)) row.stoppedOverride = true;
+    addHold(row, host);
     return row;
 }
 
@@ -87,7 +102,8 @@ export function hypervisorAppsSource(host: AppsHost): AppsSource {
         };
         const offLifecycle = onAppLifecycle(host, undefined, onLifecycle);
 
-        const onOverride = (id: string) => {
+        const onOverride = (id?: string) => {
+            if (id === undefined) return list().forEach(row => cb({ type: 'app', row }));
             const row = hypervisorAppRow(host, id);
             if (row) cb({ type: 'app', row });
         };

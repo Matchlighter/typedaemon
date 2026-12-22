@@ -20,6 +20,7 @@ function setup(config: Record<string, any>, instances: any[], plugins: any[] = [
     const events = new EventEmitter();
     let cfgWatch: () => void;
     const stopped = new Set<string>();
+    const holds = new Map<string, 'app' | 'all'>();
     const host = {
         working_directory: wd,
         operations_directory: path.join(wd, '.typedaemon'),
@@ -29,6 +30,7 @@ function setup(config: Record<string, any>, instances: any[], plugins: any[] = [
         listApplications: () => instances,
         listPlugins: () => plugins,
         isApplicationStopped: (id: string) => stopped.has(id),
+        applicationRestartHold: (id: string) => holds.get(id),
         on: (e: string, cb: any) => events.on(e, cb),
         off: (e: string, cb: any) => events.off(e, cb),
         watchConfigEntry: (_k: string, cb: () => void) => { cfgWatch = cb; return () => { cfgWatch = undefined } },
@@ -36,7 +38,7 @@ function setup(config: Record<string, any>, instances: any[], plugins: any[] = [
     const changes: AppsChange[] = [];
     const source = hypervisorAppsSource(host);
     const off = source.onChange(c => changes.push(c));
-    return { stopped, wd, source, changes, events, off, host, config, instances, fireConfig: () => cfgWatch?.() };
+    return { stopped, holds, wd, source, changes, events, off, host, config, instances, fireConfig: () => cfgWatch?.() };
 }
 
 const entityRow = (key: string, linked = true) => ({ key, plugin: 'ha', domain: 'sensor', linked, autoClean: true, persistState: false });
@@ -46,6 +48,27 @@ function entityProvider(rows: any[]) {
 }
 
 describe('hypervisorAppsSource', () => {
+    it('reports holds only for apps that restart on changes', () => {
+        const watch = { source: true, config: false };
+        const { source, holds } = setup(
+            { live: { watch }, down: { source: 'd.ts', watch }, unwatched: { source: 'u.ts', watch: { source: false, config: false } } },
+            [fakeInstance('live', { heldRestart: { cause: 'source_change' } })],
+        );
+        const rows = () => Object.fromEntries(source.list().map(({ id, restartsOnChange, held, heldRestart }) => [id, { restartsOnChange, held, heldRestart }]));
+        holds.set('live', 'app').set('down', 'all').set('unwatched', 'all');
+        expect(rows()).toEqual({
+            live: { restartsOnChange: true, held: 'app', heldRestart: true },
+            down: { restartsOnChange: true, held: 'all' },
+            unwatched: {},
+        });
+    });
+
+    it('re-emits every row when an override changes without an id', () => {
+        const { events, changes } = setup({ a: { source: 'a.ts' }, b: { source: 'b.ts' } }, [fakeInstance('a')]);
+        events.emit('app_override_changed', undefined);
+        expect(changes.map(c => c.type === 'app' && c.row.id)).toEqual(['a', 'b']);
+    });
+
     it('counts the (linked) entities of live apps from the entity providers', () => {
         const provider = entityProvider([entityRow('1'), entityRow('2'), entityRow('3', false)]);
         const { source } = setup({ a: {} }, [fakeInstance('a')], [{ id: 'ha', instance: provider }]);

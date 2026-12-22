@@ -16,6 +16,16 @@ describe('actionsFor', () => {
     });
 });
 
+describe('actionsFor: hold', () => {
+    const watched = { restartsOnChange: true } as const;
+    it('offers hold or resume only for an app that restarts on changes and is not held with all apps', () => {
+        expect(actionsFor(row('started', watched))).toEqual(['restart', 'stop', 'hold']);
+        expect(actionsFor(row('started', { ...watched, held: 'app' }))).toEqual(['restart', 'stop', 'resume']);
+        expect(actionsFor(row('started', { ...watched, held: 'all' }))).toEqual(['restart', 'stop']);
+        expect(actionsFor(row('started'))).toEqual(['restart', 'stop']);
+    });
+});
+
 describe('showOverrideNotice', () => {
     it('is shown for an overridden app that is stopping or stopped', () => {
         expect(showOverrideNotice(row('stopped', { stoppedOverride: true }))).toBe(true);

@@ -54,8 +54,8 @@ export type HypervisorEvents = {
     plugin_lifecycle: (plugin: PluginInstance, event: AppLifecycle) => void;
     /** An app picked up resumables its previous run suspended (`methods`: their names) */
     app_resumed: (app: ApplicationInstance, methods: string[]) => void;
-    /** An app's runtime stop override was set/cleared */
-    app_override_changed: (id: string) => void;
+    /** An app's runtime state changed: stop override, restart hold or a held restart. Without `id`: possibly every app's */
+    app_override_changed: (id?: string) => void;
     /** An orphan was cleaned up (the set of orphans changed) */
     orphans_changed: () => void;
 }
@@ -513,6 +513,16 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> implements Hyperv
     /** True while an app is stopped by a runtime override (see `stopApplication`) */
     isApplicationStopped(id: string) { return this.appInstances.isStoppedOverride(id); }
 
+    /**
+     * Keep restarts caused by source or config changes back, for app `id` or (without it) all apps, until
+     * `resumeApplicationRestarts`. Not persisted: a TypeDaemon restart loads the current source and config anyway.
+     */
+    holdApplicationRestarts(id?: string) { this.appInstances.holdRestarts(id); }
+    /** End the hold on app `id`, or (without it) the one on all apps. Returns the apps that restart because they had changes */
+    resumeApplicationRestarts(id?: string) { return this.appInstances.resumeRestarts(id); }
+    /** What keeps restarts of app `id` back, if anything */
+    applicationRestartHold(id: string) { return this.appInstances.restartHold(id); }
+
     get app_environments_directory() { return environmentsDirectory(this.operations_directory) }
 
     /** The default operating directory of app `id` (rejects ids that are not a plain directory name) */
@@ -566,6 +576,12 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> implements Hyperv
                 if (!orphans.includes(id)) throw new Error(`No resources found for app '${id}'`);
             }
             return ids.map(id => ({ id, operating_directory: this.defaultAppOperatingDirectory(id) }));
+        });
+
+        server.handle("apps.hold", ({ id }: { id?: string }) => this.holdApplicationRestarts(id));
+        server.handle("apps.resume", ({ id }: { id?: string }) => {
+            const restarted = this.resumeApplicationRestarts(id);
+            return { restarted, still_held: id !== undefined && !!this.applicationRestartHold(id) };
         });
 
         server.handle("apps.destroy", ({ id }: { id: string }) => this.destroyApplication(id));

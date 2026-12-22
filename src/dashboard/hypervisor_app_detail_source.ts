@@ -5,7 +5,7 @@ import { appNextSchedule, appScheduleCounts, observeAppSchedules } from "./hyper
 import { appEntityCounts, observeEntityEvents } from "./hypervisor_app_entities_source";
 import { appStorageCounts, appStorageSummary, observeAppStorage } from "./hypervisor_app_storage_source";
 import { onAppLifecycle, onDistinct } from "./follow_app";
-import { hypervisorAppRow, type AppsHost } from "./hypervisor_apps_source";
+import { hypervisorAppRow, watchConfigOf, type AppsHost } from "./hypervisor_apps_source";
 import type { AppDetail } from "./protocol";
 import { readCodeFrame } from "./code_frame";
 import { parseStackFrames } from "./stack_frames";
@@ -27,7 +27,7 @@ export function hypervisorAppDetailSource(host: AppsHost): AppDetailSource {
             instanceOf: `${path.relative(wd, path.resolve(wd, options.source))}#${options.export || 'default'}`,
             logLevel: options.logging?.level,
             packages: { ...(options.dependencies || {}) },
-            watching: !!options.watch?.source,
+            watching: !!watchConfigOf(host, id, live)?.source,
             counts: {},
         };
         Object.assign(
@@ -63,7 +63,7 @@ export function hypervisorAppDetailSource(host: AppsHost): AppDetailSource {
         // Rows only change on these; not through a full apps subscription (it would build every app's row per event)
         const rowChanged = onDistinct(() => hypervisorAppRow(host, id), cb);
         const onLifecycle = (app: { id: string }) => { if (app.id === id) rowChanged() };
-        const onOverride = (changed: string) => { if (changed === id) rowChanged() };
+        const onOverride = (changed?: string) => { if (changed === undefined || changed === id) rowChanged() };
         const offLifecycle = onAppLifecycle(host, id, rowChanged);
         const offOverride = sharedListener(host, 'app_override_changed', onOverride);
         const offConfig = host.watchConfigEntry('apps', onDistinct(() => host.currentConfig.apps?.[id], cb));

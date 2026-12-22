@@ -15,6 +15,7 @@ function setup(config: Record<string, any>, instances: any[] = [], wd = '/wd', p
         getApplication: (id: string) => instances.find(a => a.id === id),
         listPlugins: () => plugins,
         isApplicationStopped: () => false,
+        applicationRestartHold: () => undefined,
         on: (e: string, cb: any) => events.on(e, cb), off: (e: string, cb: any) => events.off(e, cb),
         watchConfigEntry: (_k: string, cb: () => void) => { configWatchers.push(cb); return () => { } },
     } as unknown as AppsHost;

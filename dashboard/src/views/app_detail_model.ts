@@ -1,9 +1,23 @@
 import type { AppRow } from '@protocol';
 
-export type AppAction = 'restart' | 'stop' | 'start';
+export type AppAction = 'restart' | 'stop' | 'start' | 'hold' | 'resume';
+
+export const ACTION_LABEL: Record<AppAction, string> = {
+    restart: 'Restart', stop: 'Stop', start: 'Start', hold: 'Hold restarts', resume: 'Resume restarts',
+};
 
 /** Header actions available for the app's current state (in display order) */
 export function actionsFor(row: AppRow, inFlight?: AppAction): AppAction[] {
+    return [...lifecycleActions(row, inFlight), ...holdActions(row)];
+}
+
+/** Holding makes no sense for an app that does not restart on changes, and an app can't leave the hold on all apps */
+function holdActions(row: AppRow): AppAction[] {
+    if (!row.restartsOnChange || row.held === 'all') return [];
+    return [row.held ? 'resume' : 'hold'];
+}
+
+function lifecycleActions(row: AppRow, inFlight?: AppAction): AppAction[] {
     if (isRestarting(row, inFlight)) return ['restart', 'stop'];
     if (row.state === 'stopping') return [];
     if (row.state === 'stopped') return ['start'];

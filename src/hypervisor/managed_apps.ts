@@ -90,6 +90,7 @@ export abstract class BaseInstance<C, A extends BaseInstanceClient<any> = BaseIn
         super()
 
         this._updateLogConfig();
+        this.cleanups.append(() => this.setSourceWatching(false), { tags: ["watcher"] });
     }
 
     protected _instance: A;
@@ -114,25 +115,47 @@ export abstract class BaseInstance<C, A extends BaseInstanceClient<any> = BaseIn
     /** Dotted config paths whose change restarted this instance (with `startCause: 'config_change'`), where known */
     startChanged?: string[];
 
-    private readonly watchedSourceFiles = new Set<string>();
+    /** A restart that a hold is keeping back (see `AppNamespace.holdRestarts`): this instance runs outdated source or config */
+    heldRestart?: { cause: StartCause; changed?: string[] };
+
+    /** Every file this instance's code came from, with its watcher while source watching is on */
+    private readonly sourceFiles = new Map<string, { close(): void } | undefined>();
+    private sourceWatching = false;
+
     /**
-     * Restart this instance (debounced) when `file` changes. The watcher is tagged `watcher`, so it outlives a failed
-     * start ("mostly dead") and a fix restarts the instance. One watcher per file; `false` if already watched.
+     * Note that this instance's code came from `file`: while source watching is on, a change to it restarts the
+     * instance (debounced). `true` if that started a watcher (one per file). Watchers are closed by a cleanup tagged
+     * `watcher`, so they outlive a failed start ("mostly dead") and a fix restarts the instance.
      */
-    protected watchSourceFile(file: string): boolean {
-        if (this.watchedSourceFiles.has(file)) return false;
-        const watcher = watchFile(file, () => this.restartAfterSourceChange());
-        this.watchedSourceFiles.add(file);
-        this.cleanups.append(() => {
-            watcher.close();
-            this.watchedSourceFiles.delete(file);
-        }, { tags: ["watcher"] });
-        return true;
+    protected noteSourceFile(file: string): boolean {
+        if (this.sourceFiles.has(file)) return false;
+        this.sourceFiles.set(file, this.sourceWatching ? this.openSourceWatcher(file) : undefined);
+        return this.sourceWatching;
+    }
+
+    /** Start or stop watching the source files, those already noted included */
+    protected setSourceWatching(on: boolean) {
+        if (this.sourceWatching === on) return;
+        this.sourceWatching = on;
+        for (const [file, watcher] of this.sourceFiles) {
+            watcher?.close();
+            this.sourceFiles.set(file, on ? this.openSourceWatcher(file) : undefined);
+        }
+    }
+
+    private openSourceWatcher(file: string) {
+        return watchFile(file, () => this.restartAfterSourceChange());
+    }
+
+    /** Apply a changed `watch` config to the running instance */
+    applyWatchConfig(watch: BaseInstanceConfig["watch"]) {
+        (this.options as BaseInstanceConfig).watch = watch;
+        this.setSourceWatching(!!watch?.source);
     }
 
     @debounce({ timeToStability: 2000, unref: true })
     private restartAfterSourceChange() {
-        this.logMessage("info", `Source updated. Restarting`);
+        this.logMessage("info", `Source updated`);
         this.namespace.reinitializeInstance(this, 'source_change');
     }
 
@@ -246,8 +269,15 @@ export abstract class BaseInstance<C, A extends BaseInstanceClient<any> = BaseIn
 }
 
 export interface BaseInstanceConfig {
-
+    /** Which changes restart the instance */
+    watch?: { config?: boolean; source?: boolean };
 }
+
+/** Restarts for these causes only pick up an edit, so a hold may keep them back. The others must happen for the instance to work */
+const HOLDABLE_CAUSES: ReadonlySet<StartCause | undefined> = new Set<StartCause>(["source_change", "config_change"]);
+
+/** Who keeps an instance's restarts back: a hold on it alone, or the one on all instances (which wins if both are set) */
+export type RestartHold = "app" | "all";
 
 export interface InstanceConstructor<T extends BaseInstance<C, any>, C extends BaseInstanceConfig> {
     new(context: InstanceContext, options: C): T;
@@ -255,8 +285,8 @@ export interface InstanceConstructor<T extends BaseInstance<C, any>, C extends B
 
 export type AppNamespaceEvents<T extends BaseInstance<any, any, any>> = {
     instance_lifecycle: (instance: T, event: AppLifecycle) => void;
-    /** A runtime stop override was set or cleared for this id */
-    override_changed: (id: string) => void;
+    /** The runtime state of `id` changed: stop override, restart hold or a held restart. Without `id`: possibly of every id */
+    override_changed: (id?: string) => void;
 }
 
 export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A extends BaseInstanceClient<any> = BaseInstanceClient<any>, T extends BaseInstance<C> = BaseInstance<C>>
@@ -307,6 +337,50 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
         this.emit("override_changed", id);
     }
 
+    private heldIds = new Set<string>();
+    private allHeld = false;
+
+    /** What keeps restarts of `id` back, if anything */
+    restartHold(id: string): RestartHold | undefined {
+        return this.allHeld ? "all" : this.heldIds.has(id) ? "app" : undefined;
+    }
+
+    /**
+     * Keep restarts caused by source or config changes back until `resumeRestarts`, for `id` or (without it) for all
+     * instances. The two are independent. Explicit starts, stops and restarts still work, and do not end the hold.
+     */
+    holdRestarts(id?: string) {
+        if (id === undefined) {
+            this.allHeld = true;
+        } else {
+            if (!this.configFor(id)) throw new Error(`${this.name} '${id}' is not configured`);
+            this.heldIds.add(id);
+        }
+        this.emit("override_changed", id);
+    }
+
+    /** End the hold on `id`, or (without it) the one on all instances. Restarts, once, those that had changes and are no longer held; returns their ids */
+    resumeRestarts(id?: string): string[] {
+        if (id === undefined) {
+            this.allHeld = false;
+        } else {
+            if (!this.configFor(id)) throw new Error(`${this.name} '${id}' is not configured`);
+            this.heldIds.delete(id);
+        }
+
+        const restarted: string[] = [];
+        for (const instance of this.listInstances()) {
+            const held = instance.heldRestart;
+            if (!held || this.restartHold(instance.id)) continue;
+            instance.heldRestart = undefined;
+            restarted.push(instance.id);
+            this.reinitializeInstance(instance, held.cause, held.changed)
+                .catch(ex => this.logMessage("error", `Failed to restart ${this.name} '${instance.id}':`, ex));
+        }
+        this.emit("override_changed", id);
+        return restarted;
+    }
+
     /** Forget the overrides of `ids` (their config changed). Returns those that were overridden. */
     clearOverrides(ids: Iterable<string>): string[] {
         const cleared = [...ids].filter(id => this.stoppedOverrides.has(id));
@@ -320,7 +394,12 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
      */
     async stopInstance(id: string) {
         const dynamic = this.dynamicConfigs.has(id);
-        if (dynamic) this.dynamicConfigs.delete(id); else this.setOverride(id, true);
+        if (dynamic) {
+            this.dynamicConfigs.delete(id);
+            this.heldIds.delete(id);
+        } else {
+            this.setOverride(id, true);
+        }
         const instance = this.instances[id];
         if (instance) await this._shutdownInstance(instance);
     }
@@ -374,12 +453,26 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
         });
     }
 
-    @debounce({ timeToStability: 100, key_on: ([instance]) => typeof instance == 'string' ? instance : instance.id, unref: true })
+    /** Replace an instance with a fresh one (debounced), unless `cause` is one that a hold keeps back */
     async reinitializeInstance(instance: string | T, cause?: StartCause, changed?: string[]) {
         if (typeof instance == "string") {
             instance = this.instances[instance];
         }
 
+        // Before the debounce, so a held restart can't swallow a needed one that came just before it
+        if (HOLDABLE_CAUSES.has(cause) && this.restartHold(instance.id)) {
+            if (instance.state == 'stopping' || instance.state == 'stopped') return;
+            instance.logMessage("info", `Restart held (${cause}); it will happen when restarts are resumed`);
+            instance.heldRestart = { cause: cause!, changed };
+            this.emit("override_changed", instance.id);
+            return;
+        }
+
+        await this.debouncedRestart(instance, cause, changed);
+    }
+
+    @debounce({ timeToStability: 100, key_on: ([instance]) => instance.id, unref: true })
+    private async debouncedRestart(instance: T, cause?: StartCause, changed?: string[]) {
         if (instance.state == 'stopping' || instance.state == 'stopped') return;
 
         await this._restart(instance.id, instance, cause, undefined, changed);
@@ -519,6 +612,11 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
         //   Each app to await other_app.state == 'started'.
         //   Restart apps here when one of it's deps change
         //   (This may be resolved by the cross-call subsystem)
+
+        // A removed app that comes back later should not still be held
+        for (const id of this.heldIds) {
+            if (!desired[id] && !this.dynamicConfigs.has(id)) this.heldIds.delete(id);
+        }
 
         // Kill running apps that shouldn't be
         for (let [id, instance] of Object.entries(currentInstances)) {
