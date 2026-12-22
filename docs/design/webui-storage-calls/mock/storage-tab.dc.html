@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TypeDaemon Storage tab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;family=Roboto+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.td{--bg:#fafafa;--card:#fff;--sunk:#f2f3f4;--text:#1f1f1f;--text2:#5c6166;--div:#e1e3e5;--pri:#0277bd;--prib:#e3f2fd;--okf:#1b5e20;--okb:#e6f4e7;--offf:#424242;--offb:#ececec;--errf:#b3261e;--errb:#fdecea;--warnf:#8a4b00;--warnb:#fff1dc;--codebg:#f6f7f8;--specf:#5b2a9e;--specb:#f5effc;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:20px;background:var(--bg);color:var(--text);min-height:100%}
+.td.dark{--bg:#111213;--card:#1c1d1f;--sunk:#252628;--text:#e3e3e3;--text2:#a0a4a8;--div:#313335;--pri:#5bc4f5;--prib:#0f2a3a;--okf:#86d08a;--okb:#16291a;--offf:#bdbdbd;--offb:#2a2b2d;--errf:#f2a39d;--errb:#381b19;--warnf:#ffbf66;--warnb:#33240e;--codebg:#161718;--specf:#d6b8ff;--specb:#2a1f3a}
+.mono{font-family:"Roboto Mono",ui-monospace,monospace;font-size:12.5px}.muted{color:var(--text2)}
+.card{background:var(--card);border:1px solid var(--div);border-radius:4px}
+.b{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:4px;font-size:12px;font-weight:500;white-space:nowrap}
+.b-ok{background:var(--okb);color:var(--okf)}.b-off{background:var(--offb);color:var(--offf)}.b-err{background:var(--errb);color:var(--errf)}.b-warn{background:var(--warnb);color:var(--warnf)}
+.cnt{display:inline-flex;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;background:var(--sunk);font-size:11px;align-items:center;justify-content:center;color:var(--text2)}.cnt-e{background:var(--errf);color:var(--card)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--div);background:var(--card);color:var(--pri);font:500 13px Roboto,system-ui,sans-serif;cursor:pointer}
+.btn:hover{background:var(--prib)}.btn-d{color:var(--errf);border-color:var(--errf)}.btn-p{background:var(--errf);color:var(--card);border-color:var(--errf)}
+.nav a{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;color:var(--text2);text-decoration:none;font-weight:500;border-bottom:2px solid transparent;box-sizing:border-box;white-space:nowrap}.nav a.on{color:var(--pri);border-bottom-color:var(--pri)}
+.inp{height:32px;padding:0 10px;border:1px solid var(--div);border-radius:6px;background:var(--card);color:var(--text);font:13px Roboto,system-ui,sans-serif;box-sizing:border-box}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;padding:9px 14px;border:0;border-top:1px solid var(--div);background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.srow:hover{background:var(--sunk)}.srow.sel{background:var(--prib);box-shadow:inset 3px 0 0 var(--pri)}
+.krow{display:grid;grid-template-columns:minmax(0,1fr) 40px;border-top:1px solid var(--div)}.kbtn{display:grid;grid-template-columns:200px minmax(0,1fr) 70px 90px;gap:12px;align-items:center;padding:8px 12px;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}.kbtn:hover{background:var(--sunk)}
+.icon-btn{border:0;background:transparent;color:var(--text2);cursor:pointer;border-radius:6px;width:32px;height:32px;margin:auto}.icon-btn:hover{background:var(--errb);color:var(--errf)}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code{background:var(--codebg);border-radius:4px;padding:10px 12px;margin:0 12px 10px;white-space:pre;overflow-x:auto;font-family:"Roboto Mono",monospace;font-size:12px;line-height:18px}
+.spec{border:1.5px dashed var(--specf);background:var(--specb);color:var(--specf);border-radius:4px;padding:6px 9px;font-size:12px;line-height:16px}
+a{color:var(--pri)}a:hover{color:var(--text)}:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+</style>
+</helmet>
+<div class="td {{theme}}">
+<header style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--div)">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#5bb5ea"></rect><path d="M8 9h8M12 9v10M17.5 13.5l3 2.75-3 2.75" stroke="#06263a" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    <span style="font-weight: 500; font-size: 16px">TypeDaemon</span>
+    <span class="mono muted">dev-0.0.0-mr101c</span>
+  </div>
+  <div style="flex: 1"></div>
+  <label style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 6px; background: var(--sunk); color: var(--text2); flex: 0 1 380px; min-width: 200px; box-sizing: border-box; font-size: 13px"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg><input type="search" placeholder="Jump to app, entity, storage key…" aria-label="Search" style="border: 0; background: transparent; outline: none; flex: 1; min-width: 0; font: inherit; color: var(--text)"><span class="mono" style="font-size: 11px; border: 1px solid var(--div); border-radius: 4px; padding: 0 5px">Ctrl K</span></label>
+  <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--okf)"><span style="width: 8px; height: 8px; border-radius: 4px; background: currentColor"></span>Live</span>
+</header>
+<nav class="nav" aria-label="Sections" style="display: flex; gap: 2px; padding: 0 12px; background: var(--card); border-bottom: 1px solid var(--div); overflow-x: auto">
+  <a href="#">Overview</a>
+  <a href="#">Apps <span class="cnt">5</span><span class="cnt cnt-e" aria-label="3 dead">3</span></a>
+  <a href="#">Entities <span class="cnt">8</span></a>
+  <a href="#">Plugins <span class="cnt">3</span></a>
+  <a href="Main.dc.html" class="on" aria-current="page">Storage</a>
+  <a href="Calls.dc.html">Cross-app calls <span class="cnt cnt-e" aria-label="1 stuck">1</span></a>
+  <a href="#">Logs</a>
+  <a href="#">System</a>
+</nav>
+
+<main style="max-width: 1320px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+  <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 400">Storage</h1>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+    <aside class="card" style="flex: 1 1 300px; max-width: 380px; min-width: 0; overflow: hidden" aria-label="Stores">
+      <div style="padding: 12px 14px">
+        <input type="search" class="inp" placeholder="Filter stores" aria-label="Filter stores" value="{{storeFilter}}" onChange="{{setStoreFilter}}" style="width: 100%">
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--div); background: var(--sunk)"><span style="font-weight: 500; font-size: 13px">App stores</span><span class="cnt">{{appCount}}</span></div>
+      <sc-for list="{{appStores}}" as="s" hint-placeholder-count="6">
+        <button type="button" class="srow {{s.cls}}" onClick="{{s.pick}}" aria-pressed="{{s.selected}}">
+          <span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span style="width: 8px; height: 8px; border-radius: 4px; flex: none; background: {{s.dot}}"></span><span class="ell" style="font-weight: 500">{{s.name}}</span><sc-if value="{{s.orphan}}" hint-placeholder-val="{{false}}"><span class="b b-warn">orphan</span></sc-if></span>
+          <span class="mono muted" style="text-align: right">{{s.size}}</span>
+          <span class="muted ell" style="font-size: 12.5px; padding-left: 16px">{{s.line}}</span>
+          <span class="muted" style="font-size: 12.5px; text-align: right">{{s.ago}}</span>
+        </button>
+      </sc-for>
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--div); background: var(--sunk)"><span style="font-weight: 500; font-size: 13px">Shared stores</span><span class="cnt">{{sharedCount}}</span></div>
+      <sc-for list="{{sharedStores}}" as="s" hint-placeholder-count="3">
+        <button type="button" class="srow {{s.cls}}" onClick="{{s.pick}}" aria-pressed="{{s.selected}}">
+          <span class="mono ell" style="font-weight: 500">shared:{{s.name}}</span>
+          <span class="mono muted" style="text-align: right">{{s.size}}</span>
+          <span class="muted ell" style="font-size: 12.5px">{{s.line}}</span>
+          <span class="muted" style="font-size: 12.5px; text-align: right">{{s.ago}}</span>
+        </button>
+      </sc-for>
+      <sc-if value="{{notes}}" hint-placeholder-val="{{true}}">
+        <div class="spec" style="margin: 10px 14px 14px">Counts and size leave out internal keys, as on App detail. Stopped and dead apps are read from their file. "Not loaded" = a store file on disk that no app opened since the last restart (needs listOnDisk).</div>
+      </sc-if>
+    </aside>
+
+    <section class="card" style="flex: 999 1 560px; min-width: 0; overflow: hidden" aria-label="Store detail">
+      <div style="padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+          <h2 class="{{sel.titleCls}}" style="margin: 0; font-size: 16px; font-weight: 500">{{sel.title}}</h2>
+          <span class="b {{sel.badgeCls}}">{{sel.badge}}</span>
+          <div style="flex: 1"></div>
+          <sc-if value="{{sel.isApp}}" hint-placeholder-val="{{true}}"><a href="#" style="font-size: 13px">Open app</a></sc-if>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0"><code class="mono muted ell">{{sel.path}}</code><button type="button" class="btn" style="height: 26px; padding: 0 8px; font-size: 12px">Copy path</button></div>
+        <div class="muted" style="font-size: 13px">{{sel.meta}}</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--div)">
+        <input type="search" class="inp" placeholder="Filter keys" aria-label="Filter keys" value="{{keyFilter}}" onChange="{{setKeyFilter}}" style="flex: 0 1 260px">
+        <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2)"><input type="checkbox" checked="{{showInternal}}" onChange="{{toggleInternal}}">Show internal keys ({{sel.internal}})</label>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(0,1fr) 40px; border-top: 1px solid var(--div); background: var(--sunk); font-size: 12.5px; font-weight: 500; color: var(--text2)">
+        <div style="display: grid; grid-template-columns: 200px minmax(0,1fr) 70px 90px; gap: 12px; padding: 7px 12px"><span>Key</span><span>Value</span><span>Size</span><span>Written</span></div><span></span>
+      </div>
+      <sc-for list="{{keys}}" as="k" hint-placeholder-count="5">
+        <div>
+          <div class="krow" style="background: {{k.flash}}">
+            <button type="button" class="kbtn" onClick="{{k.toggle}}" aria-expanded="{{k.open}}">
+              <span class="mono ell" style="font-weight: 500">{{k.key}}<sc-if value="{{k.internal}}" hint-placeholder-val="{{false}}"> <span class="b b-off" style="height: 18px; font-size: 11px">internal</span></sc-if></span>
+              <span class="mono muted ell">{{k.preview}}</span>
+              <span class="mono muted">{{k.size}}</span>
+              <span class="muted" style="font-size: 12.5px">{{k.ago}}</span>
+            </button>
+            <sc-if value="{{k.deletable}}" hint-placeholder-val="{{true}}">
+              <button type="button" class="icon-btn" aria-label="Delete {{k.key}}" title="Delete from store" onClick="{{k.del}}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v1H4v2h1v13a2 2 0 002 2h10a2 2 0 002-2V6h1V4h-5V3H9m0 5h2v9H9V8m4 0h2v9h-2V8z" fill="currentColor"></path></svg></button>
+            </sc-if>
+          </div>
+          <sc-if value="{{k.open}}" hint-placeholder-val="{{false}}"><pre class="code">{{k.json}}</pre></sc-if>
+        </div>
+      </sc-for>
+      <sc-if value="{{noKeys}}" hint-placeholder-val="{{false}}">
+        <div style="padding: 28px 16px; text-align: center; border-top: 1px solid var(--div)"><div style="font-weight: 500">{{emptyTitle}}</div><div class="muted" style="font-size: 13px">{{emptyHint}}</div></div>
+      </sc-if>
+      <sc-if value="{{notes}}" hint-placeholder-val="{{true}}">
+        <div class="spec" style="margin: 12px 16px 16px">Same table as App detail's Storage tab (StorageKeyRow), which stays and gains an "Open in Storage" link. Click a row to expand its JSON. Shared-store delete needs a new sharedStorage.delete action. A key written while the tab is open flashes (presence.last_seen here).</div>
+      </sc-if>
+    </section>
+  </div>
+</main>
+
+<sc-if value="{{confirming}}" hint-placeholder-val="{{false}}">
+  <div style="position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 24px">
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="dlg-t" style="width: 100%; max-width: 460px; padding: 20px; display: flex; flex-direction: column; gap: 12px; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.18)">
+      <h2 id="dlg-t" style="margin: 0; font-size: 18px; font-weight: 500">Delete key {{confirmKey}}?</h2>
+      <div style="font-size: 13.5px"><strong>Will:</strong> remove the key and its value from {{confirmStore}}.</div>
+      <div style="font-size: 13.5px"><strong>Won't:</strong> tell {{confirmApps}}. A running app keeps its in-memory value until it writes the key again or restarts.</div>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px"><button type="button" class="btn" onClick="{{cancelDelete}}">Keep it</button><button type="button" class="btn btn-p" onClick="{{confirmDelete}}">Delete key</button></div>
+    </div>
+  </div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"notes":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'app:lights', storeFilter: '', keyFilter: '', showInternal: false, open: {}, deleted: {}, confirm: null };
+  }
+  data() {
+    const t = (m) => m;
+    return {
+      apps: [
+        { id: 'lights', name: 'Lights', state: 'started', path: '.typedaemon/apps/lights/.persistence.jkv', ago: '7 min ago', keys: [
+          { key: '@persistent-scene', value: 'evening', size: '9 B', ago: '7 min ago' },
+          { key: '@persistent-brightness', value: 72, size: '2 B', ago: '7 min ago' },
+          { key: 'motion_timeouts', value: { hallway: 120, kitchen: 300, porch: 600 }, size: '44 B', ago: '2h ago' },
+          { key: 'last_override', value: { room: 'office', by: 'switch', at: '2026-12-21T22:41:09Z' }, size: '61 B', ago: '42 min ago' },
+          { key: 'scene_history', value: ['day', 'evening', 'night', 'day', 'evening'], size: '41 B', ago: '7 min ago' },
+          { key: 'vacation_mode', value: false, size: '5 B', ago: '3 d ago' },
+          { key: '_resumables', value: [{ id: 'r-91c2', method: 'fadeOut', restarts: 1 }], size: '1.8 KB', ago: '7 min ago', internal: true },
+          { key: '_entities_autoclean', value: { 'light.td_hallway': true }, size: '38 B', ago: '1 d ago', internal: true }
+        ] },
+        { id: 'hvac', name: 'HVAC', state: 'started', path: '.typedaemon/apps/hvac/.persistence.jkv', ago: '2 min ago', keys: [
+          { key: '@persistent-mode', value: 'heat', size: '6 B', ago: '2 min ago' },
+          { key: 'setpoints', value: { day: 21, night: 18, away: 15 }, size: '31 B', ago: '5 d ago' },
+          { key: 'last_cycle', value: { start: '2026-12-21T22:58:03Z', minutes: 14 }, size: '48 B', ago: '2 min ago' },
+          { key: 'filter_hours', value: 412, size: '3 B', ago: '2 min ago' }
+        ] },
+        { id: 'notifier', name: 'Notifier', state: 'dead', path: '.typedaemon/apps/notifier/.persistence.jkv', ago: '3 d ago', keys: [
+          { key: 'muted_until', value: null, size: '4 B', ago: '3 d ago' },
+          { key: 'targets', value: ['mobile_app_pixel', 'mobile_app_ipad'], size: '38 B', ago: '3 d ago' }
+        ] },
+        { id: 'garage_door', name: 'Garage door', state: 'dead', path: '.typedaemon/apps/garage_door/.persistence.jkv', ago: '', keys: [] },
+        { id: 'failing', name: 'Failing', state: 'dead', path: '.typedaemon/apps/failing/.persistence.jkv', ago: '', keys: [] },
+        { id: 'old_presence', name: 'old_presence', state: 'orphan', path: '.typedaemon/apps/old_presence/.persistence.jkv', ago: '52 d ago', keys: [
+          { key: 'home', value: ['ethan'], size: '9 B', ago: '52 d ago' },
+          { key: 'away_since', value: { guest: '2026-10-29T08:12:44Z' }, size: '35 B', ago: '52 d ago' },
+          { key: '_entities_autoclean', value: { 'sensor.td_presence': true }, size: '40 B', ago: '52 d ago', internal: true }
+        ] }
+      ],
+      shared: [
+        { id: 'default', path: '.typedaemon/shared_storage/default.jkv', users: ['lights', 'hvac'], ago: '1h ago', keys: [
+          { key: 'house_name', value: 'Maple St', size: '10 B', ago: '12 d ago' },
+          { key: 'guest_mode', value: false, size: '5 B', ago: '1h ago' },
+          { key: 'quiet_hours', value: { from: '22:00', to: '07:00' }, size: '29 B', ago: '6 d ago' }
+        ] },
+        { id: 'presence', path: '.typedaemon/shared_storage/presence.jkv', users: ['lights', 'hvac'], ago: 'just now', keys: [
+          { key: 'home', value: ['ethan', 'sam'], size: '15 B', ago: '7 min ago' },
+          { key: 'last_seen', value: { ethan: '2026-12-21T23:06:58Z', sam: '2026-12-21T22:31:02Z' }, size: '64 B', ago: 'just now', flash: true },
+          { key: 'zones', value: { ethan: 'home', sam: 'home' }, size: '30 B', ago: '7 min ago' },
+          { key: 'guest_count', value: 0, size: '1 B', ago: '2h ago' }
+        ] },
+        { id: 'house_mode', path: '.typedaemon/shared_storage/house_mode.jkv', users: null, ago: '4 d ago', keys: [
+          { key: 'mode', value: 'normal', size: '8 B', ago: '4 d ago' }
+        ] }
+      ]
+    };
+  }
+  renderVals() {
+    const d = this.data();
+    const st = this.state;
+    const sf = st.storeFilter.trim().toLowerCase();
+    const live = (store, kind) => store.keys.filter(k => !st.deleted[kind + ':' + store.id + ':' + k.key]);
+    const userKeys = (ks) => ks.filter(k => !k.internal);
+    const bytes = (ks) => {
+      let n = 0;
+      ks.forEach(k => { const m = /([\d.]+)\s*(KB|B)/.exec(k.size); if (m) n += parseFloat(m[1]) * (m[2] === 'KB' ? 1024 : 1); });
+      return n === 0 ? '0 B' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : Math.round(n) + ' B';
+    };
+    const dotFor = (s) => s === 'started' ? 'var(--okf)' : s === 'dead' ? 'var(--errf)' : s === 'orphan' ? 'var(--warnf)' : 'var(--offf)';
+    const appStores = d.apps.filter(a => !sf || a.name.toLowerCase().includes(sf) || a.id.includes(sf)).map(a => {
+      const ks = userKeys(live(a, 'app'));
+      const id = 'app:' + a.id;
+      return {
+        name: a.name, orphan: a.state === 'orphan', dot: dotFor(a.state), size: ks.length ? bytes(ks) : '',
+        line: ks.length ? ks.length + (ks.length === 1 ? ' key' : ' keys') : 'empty',
+        ago: a.ago, selected: st.sel === id, cls: st.sel === id ? 'sel' : '',
+        pick: () => this.setState({ sel: id, keyFilter: '', open: {} })
+      };
+    });
+    const sharedStores = d.shared.filter(s => !sf || s.id.includes(sf)).map(s => {
+      const ks = userKeys(live(s, 'shared'));
+      const id = 'shared:' + s.id;
+      return {
+        name: s.id, size: bytes(ks), ago: s.ago,
+        line: ks.length + (ks.length === 1 ? ' key' : ' keys') + ', ' + (s.users ? 'used by ' + s.users.join(', ') : 'not loaded'),
+        selected: st.sel === id, cls: st.sel === id ? 'sel' : '',
+        pick: () => this.setState({ sel: id, keyFilter: '', open: {} })
+      };
+    });
+    const [kind, sid] = st.sel.split(':');
+    const store = kind === 'app' ? d.apps.find(a => a.id === sid) : d.shared.find(s => s.id === sid);
+    const all = live(store, kind);
+    const internalCount = all.filter(k => k.internal).length;
+    const user = userKeys(all);
+    let sel;
+    if (kind === 'app') {
+      const badge = { started: ['started', 'b-ok'], dead: ['dead', 'b-err'], orphan: ['orphan', 'b-warn'] }[store.state];
+      sel = { title: store.name, titleCls: '', isApp: true, badge: badge[0], badgeCls: badge[1], path: store.path, internal: internalCount,
+        meta: user.length ? user.length + ' keys, ' + bytes(user) + ', last write ' + store.ago + (store.state === 'started' ? '' : '. Read from the file; the app is not running.') : 'No stored keys.' };
+    } else {
+      sel = { title: 'shared:' + store.id, titleCls: 'mono', isApp: false, badge: store.users ? 'loaded' : 'not loaded', badgeCls: store.users ? 'b-ok' : 'b-off', path: store.path, internal: internalCount,
+        meta: user.length + ' keys, ' + bytes(user) + ', last write ' + store.ago + ', ' + (store.users ? 'used this run by ' + store.users.join(', ') : 'no app has loaded it since the last restart') };
+    }
+    const kf = st.keyFilter.trim().toLowerCase();
+    const shown = all.filter(k => (st.showInternal || !k.internal) && (!kf || k.key.toLowerCase().includes(kf)));
+    const keys = shown.map(k => {
+      const okey = st.sel + ':' + k.key;
+      const json = JSON.stringify(k.value, null, 2);
+      return {
+        key: k.key, internal: !!k.internal, size: k.size, ago: k.ago, open: !!st.open[okey], json,
+        preview: JSON.stringify(k.value), deletable: !k.internal,
+        flash: k.flash ? 'var(--warnb)' : 'transparent',
+        toggle: () => this.setState({ open: { ...st.open, [okey]: !st.open[okey] } }),
+        del: () => this.setState({ confirm: { key: k.key, kind, id: store.id, users: kind === 'app' ? store.name : (store.users ? store.users.join(' or ') : 'any app') } })
+      };
+    });
+    const c = st.confirm;
+    return {
+      theme: (this.props.dark ?? false) ? 'dark' : '',
+      notes: this.props.notes ?? true,
+      storeFilter: st.storeFilter, keyFilter: st.keyFilter, showInternal: st.showInternal,
+      setStoreFilter: (e) => this.setState({ storeFilter: e.target.value }),
+      setKeyFilter: (e) => this.setState({ keyFilter: e.target.value }),
+      toggleInternal: () => this.setState({ showInternal: !st.showInternal }),
+      appStores, sharedStores, appCount: d.apps.length, sharedCount: d.shared.length,
+      sel, keys, noKeys: keys.length === 0,
+      emptyTitle: kf ? 'No matching keys' : 'No stored keys',
+      emptyHint: kf ? 'No stored key contains "' + st.keyFilter.trim() + '".' : 'Values the app persists show up here as it writes them.',
+      confirming: !!c, confirmKey: c ? c.key : '', confirmStore: c ? (c.kind === 'app' ? c.id + "'s store" : 'shared:' + c.id) : '', confirmApps: c ? c.users : '',
+      cancelDelete: () => this.setState({ confirm: null }),
+      confirmDelete: () => this.setState({ deleted: { ...st.deleted, [c.kind + ':' + c.id + ':' + c.key]: true }, confirm: null })
+    };
+  }
+}
+</script>
+</body>
+</html>
