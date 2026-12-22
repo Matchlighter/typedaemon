@@ -441,6 +441,33 @@ describe("SharedStorages", () => {
         await shared.dispose();
         fs.rmSync(dir, { recursive: true, force: true });
     });
+
+    it("lists every store file on disk, loaded or not", async () => {
+        tmp.write("other.jkv", `SET {"a":1}\n`);
+        tmp.write("notes.txt", "x");
+        fs.mkdirSync(tmp.path("dir.jkv"));
+        const shared = new SharedStorages(tmp.dir);
+        expect(await shared.listOnDisk()).toEqual(["other"]);
+        expect(shared.list()).toEqual([]);
+        await shared.dispose();
+    });
+
+    it("lists nothing on disk when the folder does not exist", async () => {
+        expect(await new SharedStorages(tmp.path("missing")).listOnDisk()).toEqual([]);
+    });
+
+    it("emits 'usage' when a store is loaded or gains a user", async () => {
+        const shared = new SharedStorages(tmp.dir);
+        const seen: string[] = [];
+        shared.on("usage", name => seen.push(name));
+        await shared.load("other");
+        await shared.load("other");
+        shared.noteUse("other", "lights");
+        shared.noteUse("other", "lights");
+        shared.noteUse("other", undefined);
+        expect(seen).toEqual(["other", "other"]);
+        await shared.dispose();
+    });
 });
 
 describe("PersistentStorage change events", () => {

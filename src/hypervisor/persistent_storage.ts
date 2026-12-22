@@ -1,6 +1,7 @@
 import * as path from "path";
+import type { Dirent } from "fs";
 import { TypedEmitter } from "tiny-typed-emitter";
-import { FileHandle, open, rename, writeFile } from "fs/promises";
+import { FileHandle, open, readdir, rename, writeFile } from "fs/promises";
 
 import { AsyncLock } from "../common/async_lock";
 import { toMs, type Duration } from "../common/duration";
@@ -447,13 +448,26 @@ export class PersistentStorage extends TypedEmitter<StorageEvents> {
     }
 }
 
-export class SharedStorages extends TypedEmitter<{ change: (storage_name: string, change: StorageChange) => void }> {
+export interface SharedStoragesEvents {
+    change: (storage_name: string, change: StorageChange) => void;
+    /** A store was loaded, or an app used it for the first time this run (see `list`, `usedBy`) */
+    usage: (storage_name: string) => void;
+}
+
+export class SharedStorages extends TypedEmitter<SharedStoragesEvents> {
     constructor(readonly root_directory: string) {
         super();
     }
 
     /** Names of loaded stores */
     list() { return Object.keys(this.loaded_storages) }
+
+    /** Names of every store file in the root directory, loaded or not, sorted */
+    async listOnDisk(): Promise<string[]> {
+        let entries: Dirent[];
+        try { entries = await readdir(this.root_directory, { withFileTypes: true }) } catch { return [] }
+        return entries.filter(e => e.isFile() && e.name.endsWith(".jkv")).map(e => e.name.slice(0, -".jkv".length)).sort();
+    }
 
     /** A loaded store, or undefined */
     get(name: string): PersistentStorage | undefined { return this.loaded_storages[name] }
@@ -468,7 +482,11 @@ export class SharedStorages extends TypedEmitter<{ change: (storage_name: string
 
     /** Record that an app accessed a store (this run only; not persisted) */
     noteUse(name: string, appId: string | undefined) {
-        if (appId) (this.users[name] ??= new Set()).add(appId);
+        if (!appId) return;
+        const users = this.users[name] ??= new Set();
+        if (users.has(appId)) return;
+        users.add(appId);
+        this.emit("usage", name);
     }
 
     /** Ids of apps that accessed a store since start, sorted */
@@ -486,6 +504,7 @@ export class SharedStorages extends TypedEmitter<{ change: (storage_name: string
             storage = this.loaded_storages[name] = new PersistentStorage(this.fileOf(name));
             storage.on("change", (change) => this.emit("change", name, change));
             await storage.load();
+            this.emit("usage", name);
         }
         return storage;
     }
