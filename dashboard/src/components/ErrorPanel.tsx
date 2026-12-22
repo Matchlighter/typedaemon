@@ -84,7 +84,7 @@ function Plugins({ plugins }: { plugins: NonNullable<ErrorPanelProps['plugins']>
                     </li>
                 ))}
             </ul>
-            {plugins.every(pluginHealthy) && <span className="errpanel-muted errpanel-hint">Plugins were healthy, so this is an app bug — not a connection issue.</span>}
+            {plugins.every(pluginHealthy) && <span className="errpanel-muted errpanel-hint">All plugins were connected when it failed.</span>}
         </section>
     );
 }
@@ -111,7 +111,7 @@ function Blocked({ calls }: { calls: NonNullable<ErrorPanelProps['blockedCalls']
 export function ErrorPanel({ phase, message, frames, codeFrame, logsHref, plugins, blockedCalls }: ErrorPanelProps) {
     const hasPlugins = !!plugins && plugins.length > 0, hasBlocked = !!blockedCalls && blockedCalls.length > 0;
     return (
-        <div className="errpanel-layout">
+        <div className="cols-main-side errpanel-layout">
             <section className="errpanel" role="alert" data-error-panel>
                 <div className="errpanel-head">
                     <Icon path={mdiAlertCircleOutline} size={20} className="errpanel-icon" />

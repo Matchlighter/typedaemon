@@ -51,7 +51,7 @@ export class Entities extends Component<{ /** `GlobalEntityRow.key` whose detail
                 <div className="page-title">
                     <h1>Entities</h1>
                     <div className="ents-controls">
-                        <input type="search" className="input-pill ents-search" placeholder="Who owns sensor.foo?" aria-label="Filter by entity id"
+                        <input type="search" className="input-pill ents-search" placeholder="Filter by entity id" aria-label="Filter by entity id"
                             value={f.query} onChange={e => { f.query = e.target.value }} />
                         <FacetSelect label="Filter by app" all="All apps" value={f.app} options={facets.apps} onChange={v => { f.app = v }} />
                         <FacetSelect label="Filter by domain" all="All domains" value={f.domain} options={facets.domains} onChange={v => { f.domain = v }} />

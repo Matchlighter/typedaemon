@@ -6,12 +6,12 @@ h2 { font: 500 15px/20px var(--font); margin: 0; }
 a { color: var(--pri); }
 code, .mono { font-family: var(--mono); font-size: 12.5px; }
 :focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
-.lbl { font-size: 11.5px; font-weight: 500; text-transform: uppercase; letter-spacing: .5px; color: var(--text2); }
+.lbl { font-size: 12.5px; font-weight: 500; color: var(--text2); }
 /* Default padding is zero-specificity (:where) so card variants (.ov-panel, .logs-card, .stor-card, ...) can set
    padding:0 for edge-to-edge rows regardless of stylesheet load order (view CSS is bundled before this file). */
-.card { background: var(--card); border: 1px solid var(--div); border-radius: 12px; }
+.card { background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 :where(.card) { padding: 16px; }
-.btn { height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid var(--div); background: transparent; color: var(--pri); font: 500 14px var(--font); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn { height: 36px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--div); background: transparent; color: var(--pri); font: 500 14px var(--font); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn:hover { background: var(--prib); }
 .btn-danger { background: var(--errf); border-color: var(--errf); color: var(--bg); }
 .btn-danger:hover { background: var(--errf); filter: brightness(1.1); }
@@ -19,8 +19,8 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .btn-danger-outline:hover { background: var(--errb); }
 .btn-primary { background: var(--pribtn); border-color: var(--pribtn); color: var(--onpri); }
 .btn-primary:hover { background: var(--pribtn); filter: brightness(1.1); }
-.btn-sm { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 13px; }
-.chip { display: inline-block; padding: 2px 8px; border-radius: 10px; background: var(--offb); color: var(--text2); font: 500 11.5px/16px var(--font); white-space: nowrap; }
+.btn-sm { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 4px; background: var(--offb); color: var(--text2); font: 500 11.5px/16px var(--font); white-space: nowrap; }
 .chip-mono { font-family: var(--mono); font-weight: 400; }
 .chip-ok { background: var(--okb); color: var(--okf); }
 .chip-run { background: var(--runb); color: var(--runf); }
@@ -29,7 +29,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 /* Count bubble */
-.cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--sunk); color: var(--text2); font: 500 11px/18px var(--font); text-align: center; display: inline-block; }
+.cnt { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 4px; background: var(--sunk); color: var(--text2); font: 500 11px/18px var(--font); text-align: center; display: inline-block; }
 
 .cnt-w { background: var(--warnb); color: var(--warnf); }
 .cnt-e { background: var(--errf); color: var(--card); }
@@ -39,19 +39,31 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 
 /* Tables */
 .tbl { width: 100%; border-collapse: collapse; }
-.tbl th { padding: 10px 12px; text-align: left; font: 500 11.5px/16px var(--font); text-transform: uppercase; letter-spacing: .5px; color: var(--text2); }
+.tbl th { padding: 10px 12px; text-align: left; font: 500 12.5px/16px var(--font); color: var(--text2); }
 .tbl td { padding: 10px 12px; border-top: 1px solid var(--div); vertical-align: middle; }
 .tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
 .tbl tbody tr:hover { background: var(--sunk); }
 /* Card around a wide table (scrolls sideways); the table sets its own min-width */
-.tbl-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--div); border-radius: 12px; }
+/* Page column grid: 4 equal columns, so rows of cards and main/side splits share edges.
+   .cols-4 = four cards; .cols-main-side = first child spans 3 columns, second takes the 4th. */
+.cols-4, .cols-main-side { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cols-main-side { align-items: start; }
+.cols-main-side > :first-child { grid-column: span 3; }
+.cols-main-side > :only-child { grid-column: 1 / -1; }
+@media (max-width: 1000px) {
+    .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cols-main-side { grid-template-columns: minmax(0, 1fr); }
+    .cols-main-side > :first-child { grid-column: auto; }
+}
+@media (max-width: 480px) { .cols-4 { grid-template-columns: minmax(0, 1fr); } }
+.tbl-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 /* Phone: `.tbl-stack` rows become stacked cards. Columns/gap per table: `--stack-cols`, `--stack-gap`; place cells with grid-column. */
 @media (max-width: 640px) {
     .tbl-wrap:has(.tbl-stack) { overflow: visible; background: none; border: 0; }
     .tbl-wrap .tbl-stack { min-width: 0; }
     .tbl-stack thead { display: none; }
     .tbl-stack, .tbl-stack tbody { display: block; }
-    .tbl-stack tr { display: grid; grid-template-columns: var(--stack-cols, auto minmax(0, 1fr)); gap: var(--stack-gap, 4px 12px); align-items: center; margin-bottom: 10px; padding: 12px; background: var(--card); border: 1px solid var(--div); border-radius: 12px; }
+    .tbl-stack tr { display: grid; grid-template-columns: var(--stack-cols, auto minmax(0, 1fr)); gap: var(--stack-gap, 4px 12px); align-items: center; margin-bottom: 10px; padding: 12px; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
     .tbl-stack td { display: block; padding: 0; border: 0; }
 }
 
@@ -74,7 +86,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .spacer { flex: 1; }
 .icon-btn { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; font-size: 16px; }
 .icon-btn:hover { background: var(--sunk); }
-.search-trigger { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; margin-right: 4px; border: 0; border-radius: 18px; background: var(--sunk); color: var(--text2); flex: 0 1 380px; min-width: 200px; font: 400 13px var(--font); cursor: pointer; text-align: left; }
+.search-trigger { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; margin-right: 4px; border: 0; border-radius: 6px; background: var(--sunk); color: var(--text2); flex: 0 1 380px; min-width: 200px; font: 400 13px var(--font); cursor: pointer; text-align: left; }
 .search-trigger .search-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-trigger kbd { font: 500 11px var(--mono); padding: 1px 5px; border: 1px solid var(--div); border-radius: 4px; color: var(--text2); background: var(--card); }
 .icon-btn-sm { width: 28px; height: 28px; color: var(--text2); }
@@ -130,7 +142,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 /* Muted explanatory paragraph under a list or table */
 .note { margin: 0; color: var(--text2); font-size: 13px; }
 
-/* Pill text input (filters, search) */
-.input-pill { height: 34px; padding: 0 14px; border: 1px solid var(--div); border-radius: 17px; background: var(--sunk); color: var(--text); font: 400 13px var(--font); max-width: 100%; }
+/* Text input (filters, search) */
+.input-pill { height: 34px; padding: 0 12px; border: 1px solid var(--div); border-radius: 6px; background: var(--sunk); color: var(--text); font: 400 13px var(--font); max-width: 100%; }
 /* Card variant: white bordered, for filter boxes sitting on the page background */
-.input-pill-card { height: 36px; padding: 0 12px; border-radius: 18px; background: var(--card); }
+.input-pill-card { height: 36px; padding: 0 12px; border-radius: 6px; background: var(--card); }

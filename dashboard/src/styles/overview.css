@@ -33,6 +33,9 @@
 .ov-panel-link { font-size: 13px; font-weight: 500; text-decoration: none; }
 .ov-panel-link:hover { text-decoration: underline; }
 .ov-panel-note { margin: 0; padding: 0 16px 16px; }
+/* Full-width footer toggle under a capped list */
+.ov-panel-more { display: block; width: 100%; min-height: 40px; padding: 0 16px; border: 0; border-top: 1px solid var(--div); background: none; color: var(--pri); font: 500 13px var(--font); cursor: pointer; text-align: left; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.ov-panel-more:hover { background: var(--sunk); }
 .ov-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--div); }
 .ov-event { align-items: flex-start; }
 .ov-event .status-dot { margin-top: 6px; }
@@ -73,18 +76,18 @@ a.ov-event-error:hover { text-decoration: underline; }
     .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .ov-card:not([data-card="apps"]):not([data-card="plugins"]) { display: none; }
     .ov-card { padding: 12px; gap: 6px; }
-    .ov-card .lbl { font-size: 11px; }
     .ov-value { font-size: 24px; line-height: 28px; }
     .ov-value .muted { font-size: 15px; }
     .ov-note { font-size: 12px; }
     .ov-panel-head { padding: 12px 14px; }
-    .ov-panel-head .lbl { font: 500 11px/20px var(--font); }
+    .ov-panel-head .lbl { font: 500 12.5px/20px var(--font); }
     .ov-row { padding: 8px 14px; min-height: 52px; }
     /* Needs attention: full-bleed tappable rows with a chevron */
     .ov-attention { padding: 0; overflow: hidden; gap: 0; }
-    .ov-attention > h2 { padding: 12px 14px; font: 500 11px/20px var(--font); text-transform: uppercase; letter-spacing: .5px; color: var(--text2); }
+    .ov-attention > h2 { padding: 12px 14px; font: 500 12.5px/20px var(--font); color: var(--text2); }
     .ov-attention > h2 .cnt { min-width: 0; height: auto; padding: 0; background: none; color: inherit; font: inherit; }
-    .ov-attention > h2 .cnt::before { content: "· "; }
+    .ov-attention > h2 .cnt::before { content: "("; }
+    .ov-attention > h2 .cnt::after { content: ")"; }
     .ov-attention > .note { padding: 0 14px 14px; }
     .ov-item { position: relative; flex-wrap: nowrap; align-items: center; min-height: 52px; padding: 8px 14px; gap: 10px; }
     .ov-item-main { flex: 1; flex-basis: auto; }

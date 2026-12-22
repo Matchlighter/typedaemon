@@ -54,8 +54,8 @@ export class LogsPanel extends Component<LogsPanelProps> {
             <div className={`${scoped ? 'logs-foot' : 'logs-tail'}${state.paused ? ' paused' : ''}`} role="status">
                 <span className="logs-dot" aria-hidden="true" />
                 {scoped
-                    ? (state.paused ? 'Paused — new lines held' : 'Tailing — new lines appear here')
-                    : (state.paused ? 'paused — new lines held' : 'waiting for new lines…')}
+                    ? (state.paused ? 'Paused' : 'Tailing')
+                    : (state.paused ? 'paused, new lines held' : 'waiting for new lines…')}
             </div>
         );
         const list = shown.length === 0

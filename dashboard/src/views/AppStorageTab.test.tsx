@@ -54,11 +54,11 @@ describe('App storage tab', () => {
         await mount();
         await snapshot([row('zeta', { value: 'z' }), row('alpha', { value: { a: 1 } })]);
         expect(host.querySelector('.stor-path')!.textContent).toBe(PATH);
-        expect(host.querySelector('.stor-meta')!.textContent).toContain('· live');
+        expect(host.querySelector('.stor-meta')!.textContent).toBe(`Store: ${PATH}`);
         expect([...host.querySelectorAll('.skey-head span')].map(e => e.textContent)).toEqual(['Key', 'Value', 'Size', 'Last write', '']);
         expect(keys()).toEqual(['alpha', 'zeta']);
         expect(rowEls()[0].querySelector('.skey-preview')!.textContent).toBe('{"a":1}');
-        expect(host.querySelector('.banner')!.textContent).toMatch(/removes it from the store only.*running app keeps/i);
+        expect(host.querySelector('.banner')).toBeNull();
     });
 
     it('hides internal keys behind "Show internal keys (N)"', async () => {

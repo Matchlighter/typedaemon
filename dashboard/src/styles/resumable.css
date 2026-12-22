@@ -1,5 +1,5 @@
 /* Resumable card. */
-.resumable-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; align-items: start; padding: 12px 14px; background: var(--card); border: 1px solid var(--div); border-radius: 8px; }
+.resumable-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; align-items: start; padding: 12px 14px; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 .resumable-card-failed { border-color: var(--errf); }
 .resumable-head { grid-column: 1; display: flex; align-items: center; gap: 8px; }
 .resumable-attempts { color: var(--text2); font-size: 12.5px; }

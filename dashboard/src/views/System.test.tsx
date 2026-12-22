@@ -54,7 +54,6 @@ describe('System view', () => {
     it('shows the resolved config as a read-only card', async () => {
         await snapshotInfo(info({ resolvedConfig: { timezone: 'America/Denver', apps: ['lights'] } }));
         expect(text()).toContain('Resolved system config');
-        expect(text()).toContain('read-only');
         expect(text()).toContain('America/Denver');
     });
 

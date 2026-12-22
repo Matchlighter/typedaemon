@@ -19,7 +19,7 @@ export interface BadgeSpec { tone: BadgeTone; icon: BadgeIcon; label: string; an
 const spec = (tone: BadgeTone, icon: BadgeIcon, label: string, extra: Partial<BadgeSpec> = {}): BadgeSpec =>
     ({ tone, icon, label, animated: icon === 'arc', ring: false, ...extra });
 
-const OVERRIDE_TITLE = 'Stopped from the dashboard — resets on next config reload';
+const OVERRIDE_TITLE = 'Stopped from the dashboard until the next config reload';
 
 /** Pure state -> visual mapping (design.md "State colors"). */
 export function badgeSpec(s: BadgeState): BadgeSpec {

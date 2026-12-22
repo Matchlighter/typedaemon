@@ -91,7 +91,7 @@ export class AppDetailView extends Component<AppDetailViewProps> {
                         {dead && (
                             <>
                                 <span className="appd-sub">died <RelativeTime at={row.since} /></span>
-                                {detail.watching && <span className="appd-sub appd-watching"><Icon path={mdiEyeOutline} size={14} />Watching — restarts on next save</span>}
+                                {detail.watching && <span className="appd-sub appd-watching"><Icon path={mdiEyeOutline} size={14} />Restarts on next save</span>}
                             </>
                         )}
                     </div>
@@ -118,7 +118,7 @@ export class AppDetailView extends Component<AppDetailViewProps> {
                 <ActionError error={this.action.error} />
                 {showOverrideNotice(row) && (
                     <div className="appd-override" role="status">
-                        Stopped from the dashboard — resets on next config reload. Start it to run it now.
+                        Stopped from the dashboard until the next config reload. Start it to run it now.
                     </div>
                 )}
             </header>

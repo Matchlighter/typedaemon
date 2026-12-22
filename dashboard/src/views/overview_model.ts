@@ -85,7 +85,11 @@ function pluginProblem(p: PluginRow): PluginProblem | undefined {
 function orphanDetail(o: OrphanRow): string {
     const s = o.summary;
     if (!s) return 'Clean up its leftovers';
-    return [`${plural(s.entities, 'entity', 'entities')} still in HA`, `${plural(s.destroyers.length, 'pending destroyer')}`, `operating dir ${formatBytes(s.dirBytes)}`].join(' · ');
+    return [
+        s.entities > 0 && `${plural(s.entities, 'entity', 'entities')} still in HA`,
+        s.destroyers.length > 0 && plural(s.destroyers.length, 'pending destroyer'),
+        `operating dir ${formatBytes(s.dirBytes)}`,
+    ].filter(Boolean).join(', ');
 }
 
 /** Everything that needs the operator, errors first; each links to where it is fixed */
@@ -119,7 +123,7 @@ export function attentionItems({ apps, orphans, plugins, calls }: OverviewInput)
             const n = a.failedResumes;
             items.push({
                 key: `resume:${a.id}`, severity: 'warn', badge: { kind: 'resumable', state: 'failed' }, subject: a.name,
-                text: `has ${plural(n, 'resumable')} that failed to resume`, detail: 'Retried at every start until fixed or discarded', detailTone: 'muted',
+                text: `has ${plural(n, 'resumable')} that failed to resume`, detail: 'Retried each time the app starts', detailTone: 'muted',
                 href: appHref(a.id, 'resumables'), action: 'View resumables',
             });
         }
@@ -173,9 +177,51 @@ function feedReason(event: LifecycleEvent): string | undefined {
     if (event.state === 'stopped') return 'Stopped';
 }
 
-/** Feed lines, newest first, each carrying the state its app was in before */
+/** Steps an app only passes through; the feed folds a run of them into the step it ends in */
+const PASSING = new Set<LifecycleEvent['state']>([...TRANSITIONAL, 'stopping']);
+/** A restart stops the app, then starts it with a cause: a `stopped` this close before such a start is part of it */
+const RESTART_GAP_MS = 5000;
+
+/**
+ * One event per settled step: each app's run of passing steps (`compiling`, `starting`, ...) is folded into the
+ * `started`/`stopped`/`dead` that ends it, or, while still running, into its latest step. The folded event keeps the
+ * run's `from` (the state before the run) and its latest cause/detail, and sits where the run ended. A restart's
+ * `stopped` (one just before a start that has a cause) counts as part of the run.
+ */
+function foldPassing(events: LifecycleEvent[]): LifecycleEvent[] {
+    const out: (LifecycleEvent | undefined)[] = [];
+    /** App -> index in `out` of its unfinished run */
+    const open = new Map<string, number>();
+    /** App -> index in `out` of its last lifecycle step */
+    const last = new Map<string, number>();
+    for (const event of events) {
+        if (event.state === 'resumed' || event.state === 'orphan') { out.push(event); continue }
+        let at = open.get(event.app);
+        if (at === undefined && PASSING.has(event.state) && event.cause) {
+            const prev = out[last.get(event.app) ?? -1];
+            if (prev?.state === 'stopped' && event.ts - prev.ts <= RESTART_GAP_MS) at = last.get(event.app);
+        }
+        let folded = event;
+        if (at !== undefined) {
+            const run = out[at]!;
+            out[at] = undefined;
+            const { from: _, ...rest } = event;
+            folded = { ...rest, ...(run.from && { from: run.from }) };
+            const cause = event.cause ?? run.cause, detail = event.detail ?? run.detail;
+            if (cause) folded.cause = cause;
+            if (detail) folded.detail = detail;
+        }
+        out.push(folded);
+        last.set(event.app, out.length - 1);
+        if (PASSING.has(event.state)) open.set(event.app, out.length - 1);
+        else open.delete(event.app);
+    }
+    return out.filter((e): e is LifecycleEvent => !!e);
+}
+
+/** Feed lines, newest first, each carrying the state its app was in before; passing steps are folded (see `foldPassing`) */
 export function feedEntries(events: LifecycleEvent[]): FeedEntry[] {
-    const out = events.map((event): FeedEntry => {
+    const out = foldPassing(events).map((event): FeedEntry => {
         const { from } = event;
         const reason = feedReason(event);
         const resumed = event.state === 'resumed';
@@ -184,7 +230,8 @@ export function feedEntries(events: LifecycleEvent[]): FeedEntry[] {
         return {
             event,
             ...(from && { from }),
-            transition: resumed ? `resumed ${(event.resumed ?? []).join(', ')}`.trim() : from ? `${from} → ${event.state}` : event.state,
+            // A restart folds to `started → started`: the reason says it was a restart, so just the state
+            transition: resumed ? `resumed ${(event.resumed ?? []).join(', ')}`.trim() : from && from !== event.state ? `${from} → ${event.state}` : event.state,
             tone: { kind: 'app', state },
             ...(reason && { reason }),
         };

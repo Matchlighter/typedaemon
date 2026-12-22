@@ -1,11 +1,12 @@
 import { store, with_meta_components } from '@matchlighter/meta_components';
 import type { GlobalResumableRow, OrphanRow, SystemSnapshot } from '@protocol';
+import { observable } from 'mobx';
 import { observer } from 'mobx-react';
 import { mdiChevronRight } from '@mdi/js';
 import { Component, type ReactNode } from 'react';
 import { app } from '../app';
-import { ProportionBar, type BarSegment } from '../components/ProportionBar';
 import { ActionError } from '../components/ActionError';
+import { ProportionBar, type BarSegment } from '../components/ProportionBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { ListStates } from '../components/ListStates';
@@ -46,13 +47,14 @@ function HealthCard({ name, label, href, tone, value, bar, note }: CardProps) {
     );
 }
 
-/** "2 started · 1 dead": the non-zero parts, in order */
-const breakdown = (parts: [number, string][]) => parts.filter(([n]) => n > 0).map(([n, l]) => `${n} ${l}`).join(' · ');
+/** "2 started, 1 dead": the non-zero parts, in order */
+const breakdown = (parts: [number, string][]) => parts.filter(([n]) => n > 0).map(([n, l]) => `${n} ${l}`).join(', ');
 
-/** "old_presence · 3 entities left in HA" */
+/** "old_presence: 3 entities left in HA" */
 function orphanNote(orphans: OrphanRow[], entities: EntitySummary): string {
     const left = orphans.reduce((n, o) => n + (entities.leftBehind[o.id] ?? 0), 0);
-    return [orphans.map(o => o.id).join(', '), left ? `${plural(left, 'entity', 'entities')} left in HA` : ''].filter(Boolean).join(' · ');
+    const ids = orphans.map(o => o.id).join(', ');
+    return left ? `${ids}: ${plural(left, 'entity', 'entities')} left in HA` : ids;
 }
 
 /** Running badge, uptime, timezone and config file under the page title */
@@ -108,6 +110,9 @@ function Panel({ name, title, action, children }: { name: string; title: string;
     );
 }
 
+/** Feed lines shown until "Show more" */
+export const FEED_ROWS = 10;
+
 /** `#/overview`: is everything OK? Health cards, what needs attention (each item links to its fix), recent restarts. */
 @with_meta_components
 @observer
@@ -118,6 +123,9 @@ export class Overview extends Component {
     @store entitiesTopic = new TopicStore(app.connection, 'entities');
     @store schedules = new TopicStore(app.connection, 'schedules');
     @store resumables = new TopicStore(app.connection, 'resumables');
+
+    /** Whole feed shown, not just the newest `FEED_ROWS` */
+    private feedAll = observable.box(false);
 
     private cancel = new ConfirmedAction<GlobalResumableRow>({
         call: r => app.connection.call('resumable.cancel', { app: r.app, key: r.resumableKey }),
@@ -158,9 +166,9 @@ export class Overview extends Component {
                                 <HealthCard name="orphans" label="Orphans" href={RouteStore.href('/apps')} tone={health.orphans ? 'warn' : undefined} value={health.orphans}
                                     note={health.orphans ? orphanNote(apps.orphans, entities) : 'Nothing to clean up'} />
                                 <HealthCard name="resumables" label="Resumables" href={RouteStore.href('/apps')} value={health.resumables}
-                                    note={`${health.resumables - health.failedResumes} waiting · ${health.failedResumes} failed to resume`} />
+                                    note={`${health.resumables - health.failedResumes} waiting, ${health.failedResumes} failed to resume`} />
                                 <HealthCard name="entities" label="Entities" href={RouteStore.href('/entities')} value={entities.total}
-                                    note={`${entities.linked} linked · ${entities.unlinked} unlinked`} />
+                                    note={`${entities.linked} linked, ${entities.unlinked} unlinked`} />
                             </section>
 
                             <section className="card ov-attention" aria-label="Needs attention">
@@ -201,7 +209,7 @@ export class Overview extends Component {
 
                             {running.length > 0 && (
                                 <section className="card ov-panel ov-phone" aria-label="Running resumables" data-panel="phone-resumables">
-                                    <div className="ov-panel-head"><h2 className="lbl">Running resumables · {running.length}</h2></div>
+                                    <div className="ov-panel-head"><h2 className="lbl">Running resumables ({running.length})</h2></div>
                                     <ActionError error={this.cancel.error} />
                                     <ul className="ov-list">
                                         {running.map(r => (
@@ -209,8 +217,8 @@ export class Overview extends Component {
                                                 <span className="ov-next-main">
                                                     <span className="mono ov-resumable-call">{r.owner}:{r.method}</span>
                                                     <span className="muted ov-next-what">
-                                                        {r.wait?.kind === 'sleep' && <>sleeping until {clockTime(r.wait.until)} · </>}
-                                                        {r.wait?.kind === 'condition' && <>waiting for {r.wait.condition} · </>}
+                                                        {r.wait?.kind === 'sleep' && <>sleeping until {clockTime(r.wait.until)}, </>}
+                                                        {r.wait?.kind === 'condition' && <>waiting for {r.wait.condition}, </>}
                                                         started <RelativeTime at={r.startedAt} />
                                                     </span>
                                                 </span>
@@ -225,7 +233,12 @@ export class Overview extends Component {
                                 <Panel name="feed" title="Lifecycle events" action={<a className="ov-panel-link" href={RouteStore.href('/logs')}>All logs</a>}>
                                     {events.length === 0
                                         ? <p className="note ov-panel-note">No app has started, restarted or died since TypeDaemon started.</p>
-                                        : <ul className="ov-list">{events.map(e => <FeedRow key={e.event.id} entry={e} />)}</ul>}
+                                        : <ul className="ov-list">{(this.feedAll.get() ? events : events.slice(0, FEED_ROWS)).map(e => <FeedRow key={e.event.id} entry={e} />)}</ul>}
+                                    {events.length > FEED_ROWS && (
+                                        <button type="button" className="ov-panel-more" aria-expanded={this.feedAll.get()} onClick={() => this.feedAll.set(!this.feedAll.get())}>
+                                            {this.feedAll.get() ? 'Show fewer' : `Show ${events.length - FEED_ROWS} more`}
+                                        </button>
+                                    )}
                                 </Panel>
                                 <div className="ov-side">
                                     <Panel name="plugins" title="Plugins">

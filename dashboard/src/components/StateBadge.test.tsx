@@ -34,7 +34,7 @@ describe('StateBadge', () => {
         const out = html({ kind: 'app', state: 'stopped', override: true });
         expect(out).toContain('stopped · override');
         expect(out).toContain('badge-ring');
-        expect(out).toContain('Stopped from the dashboard — resets on next config reload');
+        expect(out).toContain('Stopped from the dashboard until the next config reload');
     });
 
     it('linked is text-only ok; unlinked is amber outline', () => {

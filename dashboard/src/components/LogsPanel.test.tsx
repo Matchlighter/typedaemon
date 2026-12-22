@@ -224,7 +224,7 @@ describe('LogsPanel: scoped (one source)', () => {
         render({ rows: [row(1)], scoped: true });
         const card = host.querySelector('section.logs-card')!;
         expect(card.querySelector('.logs-bar')).not.toBeNull();
-        expect(card.querySelector('.logs-foot')!.textContent).toBe('Tailing — new lines appear here');
+        expect(card.querySelector('.logs-foot')!.textContent).toBe('Tailing');
         expect(card.querySelector('.loglist-frame .logs-foot')).not.toBeNull();
         expect(card.querySelector('.log-line:not(.log-head) .log-src')).toBeNull();
         expect(btn(/Pause tail/)).toBeDefined();
