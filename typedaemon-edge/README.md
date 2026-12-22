@@ -6,8 +6,8 @@ Write Home Assistant automations, services, and entities in TypeScript. TypeDaem
 - Apps live in `/config/typedaemon` (use the Samba or SSH add-on, or `td`, to edit them) and reload when files change.
 - The admin dashboard is available through the Home Assistant sidebar (ingress).
 
-Many features (particularly entities and the `mqtt` API) need an MQTT broker, such as the Mosquitto broker add-on, with Home Assistant's MQTT integration set up.
+Some features (the `mqtt` API, and entities unless you set `entities: integration`) need an MQTT broker, such as the Mosquitto broker add-on, with Home Assistant's MQTT integration set up.
 
-Some features (custom actions, stream cameras) also need the TypeDaemon companion integration. Install it from the [Marketplace](https://github.com/Matchlighter/typedaemon#companion-integration).
+Other features (custom actions, camera streams, entities over the integration) need the TypeDaemon companion integration. Install it from the [Marketplace](https://github.com/Matchlighter/typedaemon#companion-integration).
 
 See the add-on's Documentation tab for installation and options, and the [TypeDaemon repository](https://github.com/Matchlighter/typedaemon) for guides and the API reference.
