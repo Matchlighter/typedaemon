@@ -83,6 +83,49 @@ describe('a local plugin file, in a real daemon', () => {
             bumped: 5,
         });
     }, 40000);
+
+    it('runs its constructor, initialize() and shutdown() as the current plugin', async () => {
+        write(wd, {
+            'typedaemon_config.ts': `
+                export default {
+                    dashboard: { port: 0 },
+                    sentry: { system_dsn: null },
+                    plugins: { probe: { type: "probe", source: "./plugins/probe.ts" } },
+                    apps: {},
+                };
+            `,
+            'plugins/probe.ts': `
+                import { Plugin, definePlugin, current } from "typedaemon/plugin";
+                export class ProbePlugin extends Plugin {
+                    seen: Record<string, unknown> = { construct: current.plugin };
+                    async initialize() { this.seen.initialize = current.plugin }
+                    async shutdown() { this.seen.shutdown = current.plugin }
+                    configuration_updated() { }
+                }
+                export default definePlugin({ load: () => ProbePlugin });
+            `,
+            'check.ts': `
+                export default async (hv) => {
+                    const inst = hv.getPlugin("probe");
+                    const { seen } = inst.instance;
+                    await inst._shutdown();
+                    return {
+                        state: inst.state,
+                        construct: seen.construct === inst,
+                        initialize: seen.initialize === inst,
+                        shutdown: seen.shutdown === inst,
+                    };
+                };
+            `,
+        });
+
+        expect(await runNodeHypervisor(wd, path.join(wd, 'check.ts'))).toEqual({
+            state: 'stopped',
+            construct: true,
+            initialize: true,
+            shutdown: true,
+        });
+    }, 40000);
 });
 
 describe('a plugin package, in a real daemon', () => {

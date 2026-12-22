@@ -92,7 +92,8 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
         const { definition } = resolution;
         registerPluginManifest(definition);
         const PluginClass = await definition.load();
-        this._instance = new PluginClass(this);
+        // Plugin code (construction, initialize, shutdown) runs in the plugin's context, as apps' does: `current.plugin`, log and Sentry attribution
+        this._instance = this.invoke(() => new PluginClass(this));
 
         // Self-watch for config changes
         if (this.options.watch?.config) {
@@ -108,8 +109,8 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
             this.cleanups.append(disposer, { tags: ["watcher"] });
         }
 
-        this.cleanups.append(() => this.instance.shutdown?.());
-        await this.instance?.initialize();
+        this.cleanups.append(() => this.invoke(() => this.instance.shutdown?.()));
+        await this.invoke(() => this.instance.initialize());
 
         this._failedPackage = undefined;
         this.transitionState('started');
