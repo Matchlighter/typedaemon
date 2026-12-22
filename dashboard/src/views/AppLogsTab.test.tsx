@@ -111,6 +111,13 @@ describe('App Logs tab', () => {
         expect(host.querySelector('.log-focus .log-msg')!.textContent).toBe('the cause');
     });
 
+    it('opens on the first line at a linked time (?focus=at:<ms>, from the Cross-app calls tab)', async () => {
+        runInAction(() => { sock.route.query.focus = 'at:2500'; });
+        await mount('focus-at');
+        await snapshot([row(1, { ts: 1000, message: 'before' }), row(2, { ts: 3000, message: 'that minute' }), row(3, { ts: 4000, message: 'after' })]);
+        expect(host.querySelector('.log-focus .log-msg')!.textContent).toBe('that minute');
+    });
+
     it('falls back to the newest error when the linked line has left the buffer', async () => {
         runInAction(() => { sock.route.query.focus = '999'; });
         await mount('focus-gone');

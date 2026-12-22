@@ -9,11 +9,13 @@ export interface NavBadges {
     count?: number;
     /** Red count bubble (things needing attention, e.g. dead apps) */
     errors?: number;
+    /** Show `count` in red (something in it needs attention) */
+    alert?: boolean;
 }
 
 /**
  * Permanent, shared handles behind the nav-tab badges (so they show on every page): app/plugin totals, the
- * number of dead apps and the server-provided `counts` (entities). Views keep their own subscriptions; this adds one per topic.
+ * number of dead apps and the server-provided `counts` (entities, waiting/stuck cross-app calls). Views keep their own subscriptions; this adds one per topic.
  */
 export class NavCounts {
     private apps: TopicStore<'apps'>;
@@ -42,6 +44,8 @@ export class NavCounts {
         // Server-side totals: the full entities list is only subscribed to by the Entities page
         const counts = this.counts.data;
         if (counts?.entities != null) out.entities = { count: counts.entities };
+        // Waiting calls, red when any is stuck; none waiting is the normal state, so no bubble
+        if (counts?.waitingCalls) out.calls = { count: counts.waitingCalls, alert: !!counts.stuckCalls };
         return out;
     }
 }

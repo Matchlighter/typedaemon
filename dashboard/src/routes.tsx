@@ -2,6 +2,7 @@ import { mdiCubeOutline, mdiDotsHorizontal, mdiRadioboxMarked, mdiTextLong, mdiV
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { RouteStore } from './stores/route_store';
 import { System } from './views/System';
+import { CrossCalls } from './views/CrossCalls';
 import { Logs } from './views/Logs';
 import { Apps } from './views/Apps';
 import { AppRoute } from './views/AppRoute';
@@ -55,6 +56,8 @@ export const routes: RouteDef[] = [
         // `#/storage` = every store + the first one with keys; `#/storage/app/<id>`, `#/storage/shared/<name>` = that store
         render: ({ segments: [, kind, id] }) => <Storage kind={kind} id={id} />,
     },
+    // `#/calls[?src=&dst=&method=]`
+    { key: 'calls', label: 'Cross-app calls', nav: true, render: () => <CrossCalls /> },
     { key: 'logs', label: 'Logs', nav: true, phone: true, icon: mdiTextLong, render: () => <Logs /> },
     { key: 'system', label: 'System', nav: true, render: () => <System /> },
     { key: 'more', label: 'More', render: () => <More /> },

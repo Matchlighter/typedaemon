@@ -22,7 +22,7 @@ import { TopicStore } from '../stores/topic_store';
 import '../styles/appdetail.css';
 import { actionsFor, appBadge, showOverrideNotice, type AppAction } from './app_detail_model';
 import { sortPlugins } from './plugins_model';
-import { blockedOn } from './system_model';
+import { blockedOn } from './calls_model';
 import { appTabs, tabItems, visibleTabKey } from './app_tabs';
 
 /** Error and syncing copy of an app page that has no data yet (also used by `AppRoute`, which waits for the orphan topic first) */
@@ -35,12 +35,13 @@ const ACTION_LABEL: Record<AppAction, string> = { restart: 'Restart', stop: 'Sto
 @observer
 class FailurePanel extends Component<{ appId: string; failure: NonNullable<AppDetail['failure']>; logsHref: string }> {
     @store plugins = new TopicStore(app.connection, 'plugins');
+    @store calls = new TopicStore(app.connection, 'crossCalls');
 
     render() {
         const { failure, logsHref } = this.props;
         return <ErrorPanel phase={failure.phase} message={failure.message} frames={failure.frames} codeFrame={failure.codeFrame}
             logsHref={logsHref} plugins={this.plugins.data && sortPlugins(this.plugins.data.plugins)}
-            blockedCalls={app.system.data && blockedOn(app.system.data.crossCalls, this.props.appId)} />;
+            blockedCalls={this.calls.data && blockedOn(this.calls.data.waiting, this.props.appId)} />;
     }
 }
 

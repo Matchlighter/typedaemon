@@ -3,7 +3,7 @@ import { Chip } from '../components/Chip';
 import { RelativeTime } from '../components/RelativeTime';
 import { SummaryCard } from '../components/SummaryCard';
 import { dash, formatBytes } from '../format';
-import { appHref } from '../hrefs';
+import { appHref, callsHref } from '../hrefs';
 import { isSettling } from './app_detail_model';
 import { RecentLogs } from './RecentLogs';
 
@@ -21,6 +21,8 @@ function Details({ detail }: { detail: AppDetail }) {
                 <dd className="appd-deps">{deps.length ? deps.map(id => <Chip key={id} tone="ok">{id}</Chip>) : '—'}</dd>
                 <dt>Packages</dt>
                 <dd>{packages.length ? packages.map(([name, version]) => <span key={name} className="mono appd-pkg">{name} {version}</span>) : '—'}</dd>
+                <dt>Cross-app calls</dt>
+                <dd className="appd-calls"><a href={callsHref({ src: detail.row.id })}>Calls from this app</a><a href={callsHref({ dst: detail.row.id })}>Calls to this app</a></dd>
             </dl>
         </section>
     );

@@ -21,7 +21,7 @@ function setup(over: { calls?: Partial<CrossAppCall>[]; apps?: { id: string; sta
         on: (e: string, cb: any) => events.on(e, cb),
         off: (e: string, cb: any) => events.off(e, cb),
     } as unknown as CrossCallsHost;
-    const emitEvent = (e: Partial<CrossCallEvent> & { call: Partial<CrossAppCall> }) =>
+    const emitEvent = (e: Omit<Partial<CrossCallEvent>, 'call'> & { call: Partial<CrossAppCall> }) =>
         eventCbs.forEach(cb => cb({ type: 'returned', at: 1, done: true, resumed: false, ...e, call: { uuid: 'u', source_app: 'a', target_app: 'b', method: 'm', status: 'returning', awaited: true, outcome: 'ok', ...e.call } }));
     return { source: hypervisorCrossCallsSource(host), events, callChange, cancelled, history, emitEvent, eventListeners: () => eventCbs.size };
 }
