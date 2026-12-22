@@ -271,7 +271,7 @@ A device goes away with the last entity (or device trigger) on it, when auto-cle
 The `device` option also takes:
 
 - `"service"`: the app's device (the default).
-- `"device"`: a regular device for the app, named "<App Name> Default" and connected via the app's device.
+- `"device"`: a regular device for the app, named `"<App Name> Default"` and connected via the app's device.
 - A plain object in HA's MQTT device schema (`{ name, identifiers, ... }`), sent as is.
 
 Service devices need the integration backend. MQTT discovery has no service devices, so over MQTT the app's device is a regular device, and a device you create with `entry_type: "service"` logs a warning and shows as a regular device.

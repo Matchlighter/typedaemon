@@ -22,7 +22,7 @@ export interface TDAbstractEntityOptions {
     /**
      * The HA device the entity belongs to: a device (`new ha.device(...)`), a plain description (sent as is), or the
      * app's built-in `"service"` (its service device, `ha.application_device`; the default) or `"device"` (a regular
-     * device named "<App Name> Default")
+     * device named `"<App Name> Default"`)
      */
     device?: EntityDeviceOption,
     /** Display name in HA. Default: the entity's id */
