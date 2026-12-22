@@ -12,6 +12,7 @@ const ACTION_PARAMS: { [N in ActionName]: ReadonlyArray<keyof ActionParams<N>> }
     'entity.delete': ['app', 'key'],
     'storage.delete': ['app', 'key'],
     'sharedStorage.value': ['store', 'key'],
+    'sharedStorage.delete': ['store', 'key'],
     'storage.value': ['app', 'key'],
     'resumable.cancel': ['app', 'key'],
     'resumable.discard': ['app', 'key'],

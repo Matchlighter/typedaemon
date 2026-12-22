@@ -8,7 +8,7 @@ function setup() {
     let current = facts();
     let fire = () => { };
     const off = vi.fn();
-    const get = vi.fn((stores: boolean): SystemFacts => stores ? { ...current, stores: [] } : current);
+    const get = vi.fn((): SystemFacts => current);
     const source: SystemSource = { get, onChange: cb => { fire = cb; return off } };
     return { source, get, off, set: (s: SystemFacts) => { current = s }, fire: () => fire() };
 }
@@ -22,14 +22,6 @@ describe('system topic', () => {
         const t = setup();
         t.set(facts({ configPath: '/c.yaml' }));
         expect(await systemTopic(INFO, t.source).snapshot(undefined)).toEqual({ ...INFO, now: 1_000_000, ...facts({ configPath: '/c.yaml' }) });
-    });
-
-    it('stores are only read when params ask for them', async () => {
-        const t = setup();
-        const topic = systemTopic(INFO, t.source);
-        expect(await topic.snapshot(undefined)).not.toHaveProperty('stores');
-        expect(await topic.snapshot({ stores: true })).toHaveProperty('stores', []);
-        expect(t.get).toHaveBeenLastCalledWith(true);
     });
 
     it('emits a now delta periodically until unsubscribed', () => {
@@ -69,15 +61,6 @@ describe('system topic', () => {
         t.fire();
         await vi.advanceTimersByTimeAsync(100);
         expect(emit).toHaveBeenCalledTimes(1);
-    });
-
-    it('a stores subscription re-reads with stores on change', async () => {
-        const t = setup();
-        systemTopic(INFO, t.source, { coalesceMs: 100, intervalMs: 1e9 }).subscribe({ stores: true }, vi.fn());
-        t.fire();
-        await vi.advanceTimersByTimeAsync(100);
-        expect(t.get).toHaveBeenCalledWith(true);
-        expect(t.get).not.toHaveBeenCalledWith(false);
     });
 
     it('unsubscribing detaches and cancels pending work', async () => {
