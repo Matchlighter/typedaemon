@@ -21,3 +21,10 @@ export function formatDuration(ms: number): string {
     if (m) return `${m}m ${s % 60}s`;
     return `${s}s`;
 }
+
+/** A short span with ms precision: "14 ms", "1.2 s", then `formatDuration` ("4m 1s") */
+export function formatShortDuration(ms: number): string {
+    if (ms < 1000) return `${Math.round(ms)} ms`;
+    if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+    return formatDuration(ms);
+}

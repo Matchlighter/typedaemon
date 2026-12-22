@@ -11,13 +11,13 @@ describe('TOPIC_REDUCERS', () => {
     });
 
     it('system merges', () => {
-        const cur = { version: 'v', nodeVersion: '22.11.0', startedAt: 1, now: 2, state: 'running' as const, crossCalls: [] };
+        const cur = { version: 'v', nodeVersion: '22.11.0', startedAt: 1, now: 2, state: 'running' as const };
         expect(TOPIC_REDUCERS.system(cur, { now: 9 }, undefined)).toEqual({ ...cur, now: 9 });
     });
 
     it('system replaces on a full snapshot delta (cleared fields clear)', () => {
-        const cur = { version: 'v', nodeVersion: '22.11.0', startedAt: 1, now: 2, state: 'running' as const, crossCalls: [], configPath: '/c' };
-        const next = { version: 'v', nodeVersion: '22.11.0', startedAt: 1, now: 5, state: 'shutting_down' as const, crossCalls: [] };
+        const cur = { version: 'v', nodeVersion: '22.11.0', startedAt: 1, now: 2, state: 'running' as const, configPath: '/c' };
+        const next = { version: 'v', nodeVersion: '22.11.0', startedAt: 1, now: 5, state: 'shutting_down' as const };
         expect(TOPIC_REDUCERS.system(cur, next, undefined)).toEqual(next);
     });
 

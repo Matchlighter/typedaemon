@@ -55,6 +55,26 @@ Each plugin's connection state and target (the HA websocket, the MQTT broker, th
 
 Every store at a glance: each app's store (stopped and dead apps are read from their file, orphans are listed while their store file remains) and every shared store, loaded this run or only on disk, with which apps used it since the last restart. Counts and sizes leave out TypeDaemon's internal keys. Select a store to browse and filter its keys and values, live, and delete keys. Deleting a key only touches the store: an app that has it loaded keeps its in-memory value until it writes the key again or restarts.
 
+## Cross-app calls
+
+Calls one app makes to another with [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`. **Waiting** lists the calls that have not returned yet, with the ones whose target app is dead or missing first; a pending call can be cancelled, and the caller sees it fail. The nav badge counts waiting calls and turns red when any is stuck, and the Overview flags stuck calls.
+
+**Recent** lists finished calls with their outcome, duration and timings. Select one to see its arguments and result or error, with links to both apps' logs at that minute. Filter by source, target and method (the App page links here with these set) and by outcome.
+
+The server keeps the last finished calls in memory, 250 by default, lost on restart, with arguments and results cut to 2 KB. Set the length, or exclude busy apps and methods from it, in the config; changes apply at once:
+
+```yaml
+dashboard:
+  cross_call_history:
+    length: 250       # 0 keeps no history
+    exclude:
+      - sensors       # an app, as caller or target
+      - hvac.tick     # a method of an app
+      - "*.heartbeat" # a method of any app
+```
+
+**Capture** streams every matching call to this browser while it runs, beyond that length, and **Clear** hides the calls listed so far. Mute a method or an app from a call's menu to hide it here and leave it out of a capture; mutes are saved in this browser. Reads with `readProperty` are not listed.
+
 ## Logs
 
 ![Logs page](./dashboard/logs.png)
@@ -63,7 +83,7 @@ The combined log of the system, plugins and apps. Filter by source and level, se
 
 ## System
 
-The hypervisor's version, uptime, state, config file and location; pending cross-app calls (with a way to drop stuck ones); and the resolved system config. **Reload config** re-reads the config file, in case the file watcher missed a change.
+The hypervisor's version, uptime, state, config file and location, and the resolved system config. **Reload config** re-reads the config file, in case the file watcher missed a change.
 
 ## Cleaning up removed apps
 

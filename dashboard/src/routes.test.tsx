@@ -73,9 +73,9 @@ describe('plugins route', () => {
 });
 
 describe('nav', () => {
-    it('lists Storage after Plugins, without a badge', async () => {
+    it('nav order: Storage after Plugins, then Cross-app calls', async () => {
         const { navRoutes } = await import('./routes');
-        expect(navRoutes.map(r => r.label)).toEqual(['Overview', 'Apps', 'Entities', 'Plugins', 'Storage', 'Logs', 'System']);
+        expect(navRoutes.map(r => r.label)).toEqual(['Overview', 'Apps', 'Entities', 'Plugins', 'Storage', 'Cross-app calls', 'Logs', 'System']);
     });
 
     it('/storage/<kind>/<id> selects that store', async () => {

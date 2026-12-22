@@ -60,6 +60,15 @@ describe('StateBadge', () => {
         expect(badgeSpec({ kind: 'store', state: 'unloaded' })).toMatchObject({ tone: 'off', label: 'not loaded' });
     });
 
+    it('cross-app call outcomes: ok green, failures red, timed out amber, cancelled and dropped grey', () => {
+        expect(badgeSpec({ kind: 'outcome', state: 'ok' })).toMatchObject({ tone: 'ok', label: 'ok' });
+        expect(badgeSpec({ kind: 'outcome', state: 'threw' }).tone).toBe('err');
+        expect(badgeSpec({ kind: 'outcome', state: 'rejected' }).tone).toBe('err');
+        expect(badgeSpec({ kind: 'outcome', state: 'timed_out' })).toMatchObject({ tone: 'warn', label: 'timed out' });
+        expect(badgeSpec({ kind: 'outcome', state: 'cancelled' }).tone).toBe('off');
+        expect(badgeSpec({ kind: 'outcome', state: 'dropped' }).tone).toBe('off');
+    });
+
     it('mock icon set: text-only for resumable/call/connected; square, bang, outline warn', () => {
         for (const s of [{ kind: 'resumable', state: 'running' }, { kind: 'resumable', state: 'suspended' }, { kind: 'call', state: 'pending' }, { kind: 'plugin', state: 'connected' }] as const)
             expect(badgeSpec(s).icon).toBe('none');
@@ -84,6 +93,7 @@ const ALL: BadgeState[] = [
     { kind: 'entity', state: 'linked' }, { kind: 'entity', state: 'unlinked' },
     ...(['running', 'suspended', 'failed'] as const).map(state => ({ kind: 'resumable', state }) as const),
     { kind: 'call', state: 'pending' },
+    ...(['ok', 'threw', 'rejected', 'timed_out', 'cancelled', 'dropped'] as const).map(state => ({ kind: 'outcome', state }) as const),
     ...(['connected', 'reconnecting', 'disconnected', 'listening'] as const).map(state => ({ kind: 'plugin', state }) as const),
     { kind: 'result', state: 'ok' }, { kind: 'result', state: 'error' },
 ];

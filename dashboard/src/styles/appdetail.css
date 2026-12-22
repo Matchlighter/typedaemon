@@ -28,6 +28,7 @@
 .appd-sum-warn { color: var(--warnf); font-size: 12.5px; }
 .appd-sum-note, .appd-muted { color: var(--text2); font-size: 12.5px; }
 .appd-deps { display: flex; flex-wrap: wrap; gap: 6px; }
+.appd-calls { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .appd-logs { display: grid; gap: 8px; }
 .appd-logs-head { display: flex; align-items: center; justify-content: space-between; }
 .appd-logs a.btn { display: inline-flex; align-items: center; text-decoration: none; }

@@ -1,6 +1,6 @@
 import type { LogLevel, LogRow } from '@protocol';
 import { makeAutoObservable, observable } from 'mobx';
-import { ALL_KINDS, DEFAULT_LEVELS, filterLogs, lastError, type ChannelFilter, type LogSourceKind } from './logs_model';
+import { ALL_KINDS, DEFAULT_LEVELS, filterLogs, lastError, lineAt, type ChannelFilter, type LogSourceKind } from './logs_model';
 
 /**
  * What the user chose to see in a log view: filters, search, pause, open stacks, the line to scroll to.
@@ -58,6 +58,11 @@ export class LogsViewState {
     /** `jumpToLastError` for the line with this id (eg the one a failure was reported by). False if it is not in `rows` (any more) */
     jumpToLog(rows: readonly LogRow[], id: number): boolean {
         return this.jumpTo(rows, rows.find(r => r.id === id));
+    }
+
+    /** `jumpToLastError` for the first line at or after `ts` (eg the minute a cross-app call was made) */
+    jumpToTime(rows: readonly LogRow[], ts: number): boolean {
+        return this.jumpTo(rows, lineAt(rows, ts));
     }
 
     private jumpTo(rows: readonly LogRow[], err: LogRow | undefined): boolean {

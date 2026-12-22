@@ -45,6 +45,22 @@ describe("CrossCallStore.cancelCall", () => {
         expect(() => store.cancelCall(c.uuid)).toThrow(/returning/);
     });
 
+    it("a call persisted by an earlier run is flagged resumed in its events and log record", async () => {
+        const c = call({ awaited: false });
+        await store.dispose();
+        store = new CrossCallStore({ operations_directory: tmp.path(), getApplication: (id: string) => apps[id] } as any);
+        await store.load();
+        const events: any[] = [];
+        store.onEvent(e => events.push(e));
+        store.cancelCall(c.uuid);
+        expect(events).toMatchObject([{ type: 'cancelled', done: true, resumed: true }]);
+        expect(store.history.list()).toMatchObject([{ uuid: c.uuid, resumed: true, outcome: 'cancelled' }]);
+        // A new call of this run is not
+        const d = call({ awaited: false });
+        store.cancelCall(d.uuid);
+        expect(events[1]).toMatchObject({ resumed: false });
+    });
+
     it("throws UnknownCrossCallError for an unknown uuid", () => {
         expect(() => store.cancelCall('nope')).toThrow(UnknownCrossCallError);
     });

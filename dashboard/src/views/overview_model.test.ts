@@ -1,4 +1,4 @@
-import type { AppRow, CrossCallRow, GlobalScheduleRow, LifecycleEvent, LifecycleSnapshot, PluginRow } from '@protocol';
+import type { AppRow, GlobalScheduleRow, LifecycleEvent, LifecycleSnapshot, PluginRow } from '@protocol';
 import { describe, expect, it } from 'vitest';
 import { applyLifecycleDelta, attentionItems, causeLabel, entitySummary, feedEntries, healthSummary, upNext } from './overview_model';
 
@@ -6,10 +6,8 @@ const app = (id: string, state: AppRow['state'] = 'started', over: Partial<AppRo
     ({ id, name: id, source: `apps/${id}.ts`, state, since: 0, ...over });
 const plugin = (id: string, over: Partial<PluginRow> = {}): PluginRow =>
     ({ id, type: 'mqtt', state: 'started', since: 0, connection: 'connected', config: {}, ...over });
-const call = (over: Partial<CrossCallRow> = {}): CrossCallRow =>
-    ({ uuid: 'c1', source: 'a', target: 'b', method: 'm', status: 'pending', ...over });
 const input = (over: Partial<Parameters<typeof attentionItems>[0]> = {}) =>
-    ({ apps: [] as AppRow[], orphans: [] as { id: string }[], plugins: [] as PluginRow[], calls: [] as CrossCallRow[], ...over });
+    ({ apps: [] as AppRow[], orphans: [] as { id: string }[], plugins: [] as PluginRow[], stuckCalls: 0, ...over });
 
 describe('healthSummary', () => {
     it('counts apps by segment, with in-flight apps as running', () => {
@@ -81,9 +79,10 @@ describe('attentionItems', () => {
         expect(bare.detail).toBe('operating dir 48.0 KB');
     });
 
-    it('flags calls stuck on a dead target, linking to the System page', () => {
-        const items = attentionItems(input({ calls: [call({ targetState: 'dead' }), call({ uuid: 'c2', targetState: 'started' })] }));
-        expect(items).toEqual([expect.objectContaining({ severity: 'error', badge: { kind: 'call', state: 'pending' }, subject: 'Cross-app call stuck', text: 'target app is dead', detail: 'a → b.m()', action: 'View call', href: '#/system' })]);
+    it('flags stuck cross-app calls as one item, linking to the Cross-app calls tab', () => {
+        expect(attentionItems(input({ stuckCalls: 0 }))).toEqual([]);
+        expect(attentionItems(input({ stuckCalls: 1 }))).toEqual([expect.objectContaining({ key: 'calls:stuck', severity: 'error', badge: { kind: 'call', state: 'pending' }, subject: 'Cross-app call stuck', text: 'target app is dead or missing', action: 'View call', href: '#/calls' })]);
+        expect(attentionItems(input({ stuckCalls: 3 }))).toEqual([expect.objectContaining({ subject: '3 cross-app calls stuck', action: 'View calls' })]);
     });
 
     it('lists errors before warnings, keeping order within a severity', () => {

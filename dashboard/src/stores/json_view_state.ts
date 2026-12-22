@@ -1,12 +1,8 @@
 import { makeAutoObservable, observable } from 'mobx';
+import { browserKeyValue, type KeyValueHost } from './browser_storage';
 
-export interface KeyValueHost { get(): string | null; set(v: string): void }
-
-const KEY = 'td-json-open';
-export const browserJsonHost: KeyValueHost = {
-    get: () => { try { return localStorage.getItem(KEY) } catch { return null } },
-    set: v => { try { localStorage.setItem(KEY, v) } catch { /* storage may be blocked in iframes */ } },
-};
+export type { KeyValueHost };
+export const browserJsonHost: KeyValueHost = browserKeyValue('td-json-open');
 
 export type Loaded = { status: 'loading' } | { status: 'ready'; value: unknown } | { status: 'error'; error: string };
 export type Loader = (path: string) => Promise<unknown>;

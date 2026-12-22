@@ -1,0 +1,78 @@
+/* Cross-app calls view. Generic table styles (.tbl) live in app.css; mute chips reuse filterchips.css (.fchip) */
+.calls-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+.calls-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); }
+.calls-method { width: 160px; }
+.calls-rec-icon, .calls-stop-icon { width: 10px; height: 10px; flex: none; background: var(--errf); border-radius: 50%; }
+.calls-stop-icon { background: currentColor; border-radius: 1px; }
+.calls-muted { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: -8px; font-size: 13px; }
+.calls-mute { height: 26px; padding: 0 8px 0 10px; font-weight: 400; }
+
+.calls-split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.calls-lists { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.calls-card { overflow: hidden; }
+.calls-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; }
+.calls-head h2 { margin: 0; font-size: 15px; font-weight: 500; }
+.calls-source-note { font-size: 12.5px; }
+.calls-empty-line { padding: 0 16px 14px; }
+.calls-capturing { gap: 6px; }
+.calls-dot { width: 7px; height: 7px; border-radius: 4px; background: currentColor; }
+
+/* Waiting: the table System used to show */
+.calls-tbl-wrap { border: 0; border-radius: 0; }
+.calls-waiting { min-width: 720px; --stack-cols: 1fr 1fr; }
+.calls-waiting tbody tr { cursor: pointer; }
+.calls-note { font-size: 13px; }
+.calls-stuck-note { color: var(--errf); }
+.calls-stuck-note a { color: inherit; }
+.calls-actions { text-align: right; width: 110px; }
+.calls-route { white-space: nowrap; }
+.calls-route a { color: var(--text); text-decoration: none; font-weight: 500; }
+.calls-route a:hover { text-decoration: underline; }
+.calls-arrow { margin: 0 8px; color: var(--text2); }
+.calls-waiting tr.calls-stuck, .calls-waiting tr.calls-stuck:hover { background: var(--errb); }
+.calls-waiting tr.calls-sel { box-shadow: inset 3px 0 0 var(--pri); }
+
+/* Recent: devtools-Network-style rows */
+.calls-lhead, .calls-lpick { display: grid; grid-template-columns: 96px minmax(0, 1fr) 90px 200px 90px; gap: 12px; align-items: center; }
+.calls-lhead { padding: 7px 48px 7px 16px; background: var(--sunk); border-top: 1px solid var(--div); font-size: 12.5px; font-weight: 500; color: var(--text2); }
+.calls-lrow { display: flex; align-items: center; gap: 4px; padding-right: 12px; border-top: 1px solid var(--div); }
+.calls-lrow:hover { background: var(--sunk); }
+.calls-lrow.calls-sel { background: var(--prib); box-shadow: inset 3px 0 0 var(--pri); }
+.calls-lpick { flex: 1; min-width: 0; padding: 7px 0 7px 16px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.calls-card .vlist { height: auto; max-height: clamp(320px, 70vh, 800px); }
+/* An open row menu must sit above the next (transformed) rows */
+.calls-card .vlist-row:has(.row-menu-pop) { z-index: 1; }
+.calls-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calls-dur { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.calls-dur-text { width: 52px; flex: none; text-align: right; }
+.calls-bar { flex: 1; display: flex; height: 6px; min-width: 0; }
+.calls-bar-pending { background: var(--offf); opacity: .35; border-radius: 2px 0 0 2px; }
+.calls-bar-run { background: var(--pri); border-radius: 0 2px 2px 0; }
+.calls-flags { display: flex; gap: 4px; justify-content: flex-end; }
+.calls-flag { height: 18px; font-size: 11px; }
+.calls-empty { display: grid; justify-items: center; gap: 4px; padding: 24px 16px; text-align: center; border-top: 1px solid var(--div); }
+.calls-empty .btn { margin-top: 6px; }
+.calls-empty-title { font-weight: 500; }
+
+/* Detail pane */
+.calls-detail { flex: 1 1 340px; min-width: 0; max-width: 460px; padding: 16px; position: sticky; top: 16px; }
+.calls-detail-body { display: flex; flex-direction: column; gap: 14px; }
+.calls-detail-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.calls-detail-head h2 { margin: 0; font-size: 14px; font-weight: 500; word-break: break-all; }
+.calls-times { display: grid; gap: 6px; margin: 0; font-size: 13px; }
+.calls-time { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.calls-time dd { margin: 0; }
+.calls-dlabel { font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+.calls-code { margin: 0; padding: 10px 12px; max-height: 240px; overflow: auto; background: var(--sunk); border-radius: 4px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
+.calls-code-err { color: var(--errf); }
+.calls-detail-actions, .calls-detail-links { display: flex; gap: 8px 14px; flex-wrap: wrap; font-size: 13px; }
+
+@media (max-width: 900px) {
+    .calls-detail { max-width: none; flex-basis: 100%; position: static; }
+}
+@media (max-width: 640px) {
+    .calls-waiting .calls-route { grid-column: 1 / -1; }
+    .calls-lhead { display: none; }
+    .calls-lpick { grid-template-columns: 1fr auto; }
+    .calls-lpick > :first-child, .calls-flags:empty { display: none; }
+}

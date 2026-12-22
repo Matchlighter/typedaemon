@@ -8,6 +8,7 @@ import { AppConfiguration, AppEntryConfiguration } from "./config_app";
 import { HostModuleGraph } from "../common/host_modules";
 import { PluginConfiguration, PluginEntryConfiguration } from "./config_plugin";
 import { LogLevel } from "./logging";
+import type { CrossCallHistoryConfig } from "./cross_call_history";
 
 /**
  * The TypeDaemon config file (`typedaemon_config.ts`, or `.js`/`.json`/`.yaml`).
@@ -67,6 +68,8 @@ export interface Configuration {
         port?: number;
         /** Opt-in shared secret granting direct access (`Authorization: Bearer` or `?token=`). By default only the HA supervisor ingress proxy is accepted. */
         token?: string;
+        /** The finished cross-app calls the dashboard's Cross-app calls tab shows on open. Applied at once, without a restart */
+        cross_call_history?: CrossCallHistoryConfig;
     };
 
     /** Error reporting to Sentry */

@@ -527,7 +527,9 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> implements Hyperv
 
     private async startDashboard() {
         await this.listenDashboard();
-        this.watchConfigEntry("dashboard", () => {
+        this.watchConfigEntry<NormalizedConfiguration["dashboard"]>("dashboard", (next, prev) => {
+            // Other keys (eg `cross_call_history`) are read live
+            if (next?.port === prev?.port && next?.token === prev?.token) return;
             this.dashboardRestart = this.dashboardRestart.then(async () => {
                 if (this.state == 'shutting_down') return;
                 await this.dashboardListener?.dispose();

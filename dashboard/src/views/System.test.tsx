@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { CrossCallRow, ServerMessage, SystemSnapshot } from '@protocol';
+import type { ServerMessage, SystemSnapshot } from '@protocol';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,9 +14,7 @@ const copyText = vi.hoisted(() => vi.fn(async (_t: string) => { }));
 vi.mock('../components/clipboard', () => ({ copyText }));
 
 const info = (over: Partial<SystemSnapshot> = {}): SystemSnapshot =>
-    ({ version: 'v1', nodeVersion: '22.11.0', startedAt: Date.now(), now: Date.now(), state: 'running', crossCalls: [], ...over });
-const call = (uuid: string, over: Partial<CrossCallRow> = {}): CrossCallRow =>
-    ({ uuid, source: 'lights', target: 'door', method: 'open', status: 'pending', targetState: 'started', since: Date.now() - 60_000, ...over });
+    ({ version: 'v1', nodeVersion: '22.11.0', startedAt: Date.now(), now: Date.now(), state: 'running', ...over });
 
 let host: HTMLElement, root: Root;
 const serverSend = (m: ServerMessage) => act(() => { sock.current.onmessage({ data: JSON.stringify(m) }) });
@@ -73,53 +71,15 @@ describe('System view', () => {
         expect(btn.textContent).toBe('Copied');
     });
 
-    it('says when there are no calls, and shows no shared storage', async () => {
+    it('shows neither cross-app calls nor shared storage (each has its own page)', async () => {
         await snapshotInfo(info());
-        expect(text()).toContain('No pending cross-app calls');
+        expect(text()).not.toContain('Cross-app calls');
         expect(text()).not.toContain('Shared storage');
     });
 
-    it('lists calls source → target, method, status, age, timeout', async () => {
-        await snapshotInfo(info({ crossCalls: [call('u1', { timeoutAt: Date.now() + 5 * 60_000 })] }));
-        const r = host.querySelector('[data-call="u1"]') as HTMLElement;
-        expect(r.textContent).toContain('lights');
-        expect(r.textContent).toContain('door');
-        expect(r.textContent).toContain('open');
-        expect(r.textContent).toContain('pending');
-        expect(r.textContent).toContain('1 min ago');
-        expect(r.textContent).toContain('in 4m');
-        expect(r.hasAttribute('data-stuck')).toBe(false);
-    });
-
-    it('highlights a pending call stuck on a dead target, linking to it', async () => {
-        await snapshotInfo(info({ crossCalls: [call('u1', { targetState: 'dead' }), call('u2')] }));
-        const stuck = host.querySelector('[data-call="u1"]') as HTMLElement;
-        expect(stuck.hasAttribute('data-stuck')).toBe(true);
-        expect(stuck.textContent).toContain('Target door is dead');
-        expect(stuck.querySelector('a[href="#/apps/door"]')).toBeTruthy();
-        expect(host.querySelector('[data-call="u2"]')!.hasAttribute('data-stuck')).toBe(false);
-    });
-
-    it('shows count, args and a status badge per call', async () => {
-        await snapshotInfo(info({ crossCalls: [call('u1', { args: '"Scene: evening"' }), call('u2', { status: 'returning' })] }));
-        expect(host.querySelector('[aria-label="Cross-app calls"] .cnt')!.textContent).toBe('2');
-        expect(host.querySelector('[data-call="u1"]')!.textContent).toContain('lights→door.open("Scene: evening")');
-        expect(host.querySelector('[data-call="u2"] td:nth-child(2)')!.textContent).toContain('returning');
-    });
-
-    it('cancels a pending call after confirmation; other statuses have no Cancel', async () => {
-        await snapshotInfo(info({ crossCalls: [call('u1'), call('u2', { status: 'started' })] }));
-        expect(host.querySelector('[data-call="u2"] button')).toBeNull();
-        await act(async () => { (host.querySelector('[data-call="u1"] button') as HTMLElement).click() });
-        expect(sock.current.sent.some((m: any) => m.action === 'crossCall.cancel')).toBe(false);
-        await act(async () => { ([...host.querySelectorAll('dialog button')].find(b => b.textContent === 'Cancel call') as HTMLElement).click() });
-        expect(sock.current.sent.find((m: any) => m.action === 'crossCall.cancel').params).toEqual({ uuid: 'u1' });
-    });
-
     it('updates live with the next snapshot', async () => {
-        await snapshotInfo(info({ crossCalls: [call('u1')] }));
-        await serverSend({ type: 'delta', id: subId(), data: info({ state: 'shutting_down', crossCalls: [] }) });
-        expect(host.querySelector('[data-call="u1"]')).toBeNull();
+        await snapshotInfo(info());
+        await serverSend({ type: 'delta', id: subId(), data: info({ state: 'shutting_down' }) });
         expect(text()).toContain('shutting down');
     });
 });

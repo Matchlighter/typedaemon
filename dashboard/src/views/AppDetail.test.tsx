@@ -245,6 +245,13 @@ describe('App detail: overview tab', () => {
         expect(d).toContain('^1.11');
     });
 
+    it('links to the Cross-app calls tab filtered to calls from and to this app', async () => {
+        await mount();
+        await snapshot(detail());
+        const links = [...host.querySelectorAll('[data-card="details"] .appd-calls a')].map(a => [a.textContent, a.getAttribute('href')]);
+        expect(links).toEqual([['Calls from this app', '#/calls?src=lights'], ['Calls to this app', '#/calls?dst=lights']]);
+    });
+
     it('has a recent logs card that links to the logs tab', async () => {
         await mount();
         await snapshot(detail());
@@ -328,19 +335,19 @@ describe('App detail: dead blocked calls card', () => {
     it('shows the pending cross-app calls waiting on this app', async () => {
         await mount();
         await snapshot(deadDetail());
-        const sub = sent().find(m => m.topic === 'system');
+        const sub = sent().find(m => m.topic === 'crossCalls');
         expect(sub).toBeTruthy();
-        await serverSend({ type: 'snapshot', id: sub.id, data: { version: 'v', startedAt: 0, now: 0, state: 'running', crossCalls: [callRow('1'), callRow('2', { target: 'other' }), callRow('3', { status: 'started' })] } });
+        await serverSend({ type: 'snapshot', id: sub.id, data: { waiting: [callRow('1'), callRow('2', { target: 'other' }), callRow('3', { status: 'started' })], recent: [], historyLength: 0 } });
         const card = host.querySelector('.errpanel-blocked')!;
         expect(card.textContent).toContain('door');
         expect(card.textContent).toContain('open');
         expect(card.querySelectorAll('li')).toHaveLength(1);
     });
 
-    it('reuses the shared system subscription instead of making its own', async () => {
+    it('subscribes to cross-app calls only while the app is dead', async () => {
         await mount();
-        await snapshot(deadDetail());
-        expect(sent().filter(m => m.type === 'subscribe' && m.topic === 'system')).toHaveLength(1);
+        await snapshot(detail());
+        expect(sent().some(m => m.type === 'subscribe' && m.topic === 'crossCalls')).toBe(false);
     });
 });
 

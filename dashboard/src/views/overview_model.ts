@@ -1,16 +1,15 @@
-import type { AppRow, CrossCallRow, GlobalEntityRow, GlobalScheduleRow, LifecycleCause, LifecycleDelta, LifecycleEvent, LifecycleSnapshot, OrphanRow, PluginRow } from '@protocol';
+import type { AppRow, GlobalEntityRow, GlobalScheduleRow, LifecycleCause, LifecycleDelta, LifecycleEvent, LifecycleSnapshot, OrphanRow, PluginRow } from '@protocol';
 import type { BadgeState } from '../components/StateBadge';
 import { formatBytes, plural } from '../format';
-import { appHref, pluginHref } from '../hrefs';
-import { RouteStore } from '../stores/route_store';
+import { appHref, callsHref, pluginHref } from '../hrefs';
 import { segmentCounts } from './apps_model';
-import { isStuck } from './system_model';
 
 export interface OverviewInput {
     apps: AppRow[];
     orphans: OrphanRow[];
     plugins: PluginRow[];
-    calls: CrossCallRow[];
+    /** Cross-app calls whose target is dead or gone (`counts.stuckCalls`) */
+    stuckCalls: number;
 }
 
 export interface HealthSummary {
@@ -93,7 +92,7 @@ function orphanDetail(o: OrphanRow): string {
 }
 
 /** Everything that needs the operator, errors first; each links to where it is fixed */
-export function attentionItems({ apps, orphans, plugins, calls }: OverviewInput): AttentionItem[] {
+export function attentionItems({ apps, orphans, plugins, stuckCalls }: OverviewInput): AttentionItem[] {
     const items: AttentionItem[] = [];
     for (const a of apps) {
         if (a.state === 'dead') {
@@ -109,14 +108,12 @@ export function attentionItems({ apps, orphans, plugins, calls }: OverviewInput)
         const problem = pluginProblem(p);
         if (problem) items.push({ key: `plugin:${p.id}`, ...problem, subject: p.id, ...(p.target && { detail: p.target, detailTone: 'muted' as const }), href: pluginHref(p.id), action: 'View plugin' });
     }
-    for (const c of calls) {
-        if (isStuck(c)) {
-            items.push({
-                key: `call:${c.uuid}`, severity: 'error', badge: { kind: 'call', state: 'pending' }, subject: 'Cross-app call stuck',
-                text: `target app is ${c.targetState ?? 'missing'}`, detail: `${c.source} → ${c.target}.${c.method}()`, detailTone: 'error',
-                href: RouteStore.href('/system'), action: 'View call',
-            });
-        }
+    if (stuckCalls > 0) {
+        items.push({
+            key: 'calls:stuck', severity: 'error', badge: { kind: 'call', state: 'pending' },
+            subject: stuckCalls === 1 ? 'Cross-app call stuck' : `${plural(stuckCalls, 'cross-app call')} stuck`,
+            text: 'target app is dead or missing', href: callsHref(), action: stuckCalls === 1 ? 'View call' : 'View calls',
+        });
     }
     for (const a of apps) {
         if (a.failedResumes) {

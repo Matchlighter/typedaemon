@@ -1,4 +1,5 @@
 import { RouteStore } from './stores/route_store';
+import { callFilterQuery, type CallFilter } from './views/calls_model';
 
 /** Route paths (no `#`), for `RouteStore.navigate` */
 export const appPath = (id: string, tab?: string) => `/apps/${encodeURIComponent(id)}${tab && tab !== 'overview' ? `/${tab}` : ''}`;
@@ -24,5 +25,9 @@ export function haEntityHref(entityId: string, haBaseUrl: string | undefined, pa
     if (pathname.startsWith('/api/hassio_ingress/')) return { href: path, target: '_top' };
     return haBaseUrl ? { href: `${haBaseUrl.replace(/\/+$/, '')}${path}`, target: '_blank' } : undefined;
 }
+/** The Cross-app calls tab, filtered (`?src=&dst=&method=`) */
+export const callsHref = (filter: CallFilter = {}) => RouteStore.href('/calls', callFilterQuery(filter));
+/** The app's Logs tab, opened on its first line at or after `ts` (epoch ms) */
+export const logsAtHref = (appId: string, ts: number) => appHref(appId, 'logs', { focus: `at:${ts}` });
 /** The app's Logs tab, opened on the given line (the one that reported a failure) or, without one, on the newest error */
 export const errorLogsHref = (appId: string, logId?: number) => appHref(appId, 'logs', { focus: logId === undefined ? 'error' : String(logId) });

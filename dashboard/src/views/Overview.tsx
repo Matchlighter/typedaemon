@@ -123,6 +123,7 @@ export class Overview extends Component {
     @store entitiesTopic = new TopicStore(app.connection, 'entities');
     @store schedules = new TopicStore(app.connection, 'schedules');
     @store resumables = new TopicStore(app.connection, 'resumables');
+    @store counts = new TopicStore(app.connection, 'counts');
 
     /** Whole feed shown, not just the newest `FEED_ROWS` */
     private feedAll = observable.box(false);
@@ -135,7 +136,7 @@ export class Overview extends Component {
     render() {
         const apps = this.apps.data, plugins = this.plugins.data, sys = app.system.data;
         const ready = apps && plugins && sys && this.entitiesTopic.data;
-        const input = ready && { apps: apps.apps, orphans: apps.orphans, plugins: plugins.plugins, calls: sys.crossCalls };
+        const input = ready && { apps: apps.apps, orphans: apps.orphans, plugins: plugins.plugins, stuckCalls: this.counts.data?.stuckCalls ?? 0 };
         const health = input && healthSummary(input);
         const entities = entitySummary(this.entitiesTopic.data?.rows ?? []);
         const attention = input ? attentionItems(input) : [];

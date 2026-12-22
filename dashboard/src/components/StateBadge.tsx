@@ -1,4 +1,5 @@
 import { mdiAlertOutline, mdiCheck, mdiClose, mdiExclamation, mdiLoading } from '@mdi/js';
+import type { CrossCallOutcome } from '@protocol';
 import '../styles/badge.css';
 import { Icon } from './Icon';
 
@@ -7,6 +8,7 @@ export type BadgeState =
     | { kind: 'entity'; state: 'linked' | 'unlinked'; label?: string }
     | { kind: 'resumable'; state: 'running' | 'suspended' | 'failed'; label?: string }
     | { kind: 'call'; state: 'pending' | 'started' | 'returning'; label?: string }
+    | { kind: 'outcome'; state: CrossCallOutcome; label?: string }
     | { kind: 'plugin'; state: 'connected' | 'reconnecting' | 'disconnected' | 'listening'; label?: string }
     | { kind: 'hypervisor'; state: 'running' | 'shutting_down'; label?: string }
     | { kind: 'store'; state: 'loaded' | 'unloaded'; label?: string }
@@ -52,6 +54,13 @@ function baseSpec(s: BadgeState): BadgeSpec {
             if (s.state === 'started') return spec('run', 'arc', 'started');
             if (s.state === 'returning') return spec('run', 'arc', 'returning');
             return spec('off', 'none', 'pending');
+        case 'outcome':
+            switch (s.state) {
+                case 'ok': return spec('ok', 'none', 'ok');
+                case 'timed_out': return spec('warn', 'none', 'timed out');
+                case 'cancelled': case 'dropped': return spec('off', 'none', s.state);
+                default: return spec('err', 'none', s.state);
+            }
         case 'plugin':
             if (s.state === 'connected') return spec('ok', 'none', 'connected');
             if (s.state === 'listening') return spec('ok', 'check', 'listening');

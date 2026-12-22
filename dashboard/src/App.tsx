@@ -40,7 +40,7 @@ export class App extends Component {
                             aria-current={current.key === r.key ? 'page' : undefined}>
                             {r.icon && <Icon path={r.icon} size={22} className="nav-icon" />}
                             {r.label}
-                            {badges[r.key]?.count !== undefined && <span className="cnt">{badges[r.key].count}</span>}
+                            {badges[r.key]?.count !== undefined && <span className={badges[r.key].alert ? 'cnt cnt-e' : 'cnt'}>{badges[r.key].count}</span>}
                             {!!badges[r.key]?.errors && <span className="cnt cnt-e" aria-label={`${badges[r.key].errors} dead`}>{badges[r.key].errors}</span>}
                         </a>
                     ))}

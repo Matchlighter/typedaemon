@@ -32,8 +32,9 @@ async function mount() {
     act(() => sock.current.open());
 }
 
-function loadAll(over: { apps?: AppRow[]; orphans?: string[]; plugins?: PluginRow[]; events?: LifecycleEvent[]; calls?: any[]; entities?: any[]; schedules?: any[]; resumables?: any[] } = {}) {
-    snapshot('system', { version: '1.2.3', startedAt: Date.now() - 3 * 3600_000, now: Date.now(), state: 'running', configPath: '/config/td.yaml', location: { timezone: 'America/Denver' }, crossCalls: over.calls ?? [] });
+function loadAll(over: { apps?: AppRow[]; orphans?: string[]; plugins?: PluginRow[]; events?: LifecycleEvent[]; stuckCalls?: number; entities?: any[]; schedules?: any[]; resumables?: any[] } = {}) {
+    snapshot('system', { version: '1.2.3', startedAt: Date.now() - 3 * 3600_000, now: Date.now(), state: 'running', configPath: '/config/td.yaml', location: { timezone: 'America/Denver' } });
+    snapshot('counts', { entities: 0, ...(over.stuckCalls !== undefined && { stuckCalls: over.stuckCalls }) });
     snapshot('apps', { apps: over.apps ?? [row('a')], orphans: (over.orphans ?? []).map(id => ({ id })) });
     snapshot('plugins', { plugins: over.plugins ?? [plug('mqtt')], append: [] });
     snapshot('lifecycle', { events: over.events ?? [] });
@@ -64,7 +65,7 @@ describe('Overview view', () => {
     it('subscribes to every topic it needs', async () => {
         await mount();
         const topics = sock.current.sent.filter((m: any) => m.type === 'subscribe').map((m: any) => m.topic).sort();
-        expect(topics).toEqual(['apps', 'entities', 'lifecycle', 'plugins', 'resumables', 'schedules', 'system']);
+        expect(topics).toEqual(['apps', 'counts', 'entities', 'lifecycle', 'plugins', 'resumables', 'schedules', 'system']);
     });
 
     it('answers "is everything OK" with five summary cards', async () => {
@@ -118,6 +119,14 @@ describe('Overview view', () => {
         ]);
         expect(text()).toContain('failed while compiling');
         expect(host.querySelector('.ov-detail-error')!.textContent).toBe('boom');
+    });
+
+    it('flags stuck cross-app calls from the server counts, linking to the Cross-app calls tab', async () => {
+        await mount();
+        loadAll({ stuckCalls: 2 });
+        const item = host.querySelector('[data-attention="calls:stuck"]')!;
+        expect(item.textContent).toContain('2 cross-app calls stuck');
+        expect(item.querySelector('a.btn')!.getAttribute('href')).toBe('#/calls');
     });
 
     it('cards link to the relevant view', async () => {

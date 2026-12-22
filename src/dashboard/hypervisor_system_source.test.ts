@@ -11,26 +11,19 @@ let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-dash-sysinfo-')) });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function setup(over: { calls?: any[]; apps?: { id: string; state: string }[]; state?: string; config?: any; plugins?: any[] } = {}) {
+function setup(over: { apps?: { id: string; state: string }[]; state?: string; config?: any; plugins?: any[] } = {}) {
     const events = new EventEmitter();
-    const callChange = new EventEmitter();
-    const cancelled: string[] = [];
     const host = {
         state: over.state ?? 'running',
         configFile: '/etc/td/typedaemon.yaml',
         working_directory: dir,
         currentConfig: over.config ?? { location: { timezone: 'Europe/Paris' } },
-        crossCallStore: {
-            cancelCall: (uuid: string) => cancelled.push(uuid),
-            listCalls: () => over.calls ?? [],
-            onChange: (cb: () => void) => { callChange.on('c', cb); return () => callChange.off('c', cb) },
-        },
         listApplications: () => over.apps ?? [],
         listPlugins: () => over.plugins ?? [],
         on: (e: string, cb: any) => events.on(e, cb),
         off: (e: string, cb: any) => events.off(e, cb),
     } as unknown as SystemHost;
-    return { host, source: hypervisorSystemSource(host), events, callChange, cancelled };
+    return { host, source: hypervisorSystemSource(host), events };
 }
 
 describe('hypervisorSystemSource', () => {
@@ -46,37 +39,15 @@ describe('hypervisorSystemSource', () => {
         expect(JSON.stringify(resolvedConfig)).not.toContain('hunter2');
     });
 
-    it('maps calls to rows with the target app state; unknown target has none', async () => {
-        const { source } = setup({
-            apps: [{ id: 'b', state: 'dead' }, { id: 'a', state: 'started' }],
-            calls: [
-                { uuid: 'u1', source_app: 'a', target_app: 'b', method: 'ping', status: 'pending', created_at: 5, start_by: 99, parameters: ['hi', { n: 1 }] },
-                { uuid: 'u2', source_app: 'a', target_app: 'gone', method: 'x', status: 'started' },
-            ],
-        });
-        expect((await source.get()).crossCalls).toEqual([
-            { uuid: 'u1', source: 'a', target: 'b', method: 'ping', status: 'pending', since: 5, timeoutAt: 99, targetState: 'dead', args: '"hi", {"n":1}' },
-            { uuid: 'u2', source: 'a', target: 'gone', method: 'x', status: 'started' },
-        ]);
-    });
-
-    it('cancelCall delegates to the call store', () => {
-        const { source, cancelled } = setup();
-        source.cancelCall('u1');
-        expect(cancelled).toEqual(['u1']);
-    });
-
-    it('onChange fires for call changes and app lifecycle; disposer detaches all', async () => {
-        const { source, events, callChange } = setup();
+    it('onChange fires for app lifecycle; disposer detaches', async () => {
+        const { source, events } = setup();
         const cb = vi.fn();
         const off = source.onChange(cb);
-        callChange.emit('c');
         events.emit('app_lifecycle');
-        expect(cb).toHaveBeenCalledTimes(2);
+        expect(cb).toHaveBeenCalledTimes(1);
         off();
-        callChange.emit('c');
         events.emit('app_lifecycle');
-        expect(cb).toHaveBeenCalledTimes(2);
+        expect(cb).toHaveBeenCalledTimes(1);
     });
 
     it('carries the HA base URL; a connection change of a plugin is a change', async () => {
