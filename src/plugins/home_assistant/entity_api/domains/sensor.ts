@@ -18,7 +18,11 @@ export interface SensorOptions extends EntityOptionsCommon {
     /** The number of decimals which should be used in the sensor’s state after rounding. */
     suggested_display_precision?: number;
 
-    /** The state_class of the sensor. Defaults to `measurement`, except for non-numeric device classes (date, enum, timestamp). */
+    /**
+     * The state_class of the sensor. Defaults to `measurement` when `unit_of_measurement` is set (HA then requires a numeric
+     * state), except for non-numeric device classes (date, enum, timestamp). Set it for a unitless numeric sensor to get
+     * long-term statistics.
+     */
     state_class?: "measurement" | "total" | "total_increasing";
 
     /** Defines the units of measurement of the sensor, if any. The unit_of_measurement can be null. */
@@ -49,10 +53,10 @@ export class TDSensor extends EntityClass<number | string | Date | null, {}, Sen
      */
     @observable accessor last_reset: Date | undefined;
 
-    /** The state class to advertise: the option, else `measurement` unless the device class isn't numeric */
+    /** The state class to advertise: the option, else `measurement` for a sensor with a unit, unless the device class isn't numeric */
     private get effective_state_class() {
-        const non_numeric = NON_NUMERIC_DEVICE_CLASSES.includes(this.options?.device_class);
-        return this.options?.state_class || (non_numeric ? undefined : "measurement");
+        const numeric = this.options?.unit_of_measurement != null && !NON_NUMERIC_DEVICE_CLASSES.includes(this.options?.device_class);
+        return this.options?.state_class || (numeric ? "measurement" : undefined);
     }
 
     /** Set the value and start a new meter cycle at `at` (`state_class: "total"` sensors), in one state update */

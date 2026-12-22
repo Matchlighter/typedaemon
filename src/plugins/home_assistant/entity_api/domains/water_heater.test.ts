@@ -39,6 +39,11 @@ const CASES: CommandCase[] = [
         cmd: { mqtt: [["mode_command", "eco"], ["temperature_command", "50"]], ws: ["set_temperature", { temperature: 50, operation_mode: "eco" }] },
         invokes: [["set_mode", ["eco"]], ["set_target_temperature", [50]]], optimistic: { state: "eco", target_temperature: 50 },
     },
+    {
+        title: "set_temperature with only a mode leaves the temperature alone",
+        cmd: { mqtt: [["mode_command", "eco"]], ws: ["set_temperature", { operation_mode: "eco" }] },
+        invokes: [["set_mode", ["eco"]]], optimistic: { state: "eco", target_temperature: undefined },
+    },
 ];
 
 describe.each(Object.entries(ENTITY_ENCODINGS))("TDWaterHeater commands over %s", (_name, connect) => {
