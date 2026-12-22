@@ -118,10 +118,10 @@ The client side reuses `StorageKeyRow`, `JsonViewer`, `ConfirmDialog`, `ListStat
 
 ## Open questions
 
-- [ ] Recording model: decided Dec 21: server history of configurable length, plus Capture that streams to the browser only.
-- [ ] Should `readProperty` reads show in Recent? They aren’t calls and can fire on every MobX recompute, so I left them out.
-- [ ] Should the Overview get a card or a Needs-attention row for stuck calls, now that System no longer shows them?
-- [ ] Delete key on shared stores: wanted in this round, or read-only first?
+- [x] Recording model: decided Dec 21: server history of configurable length, plus Capture that streams to the browser only.
+- [x] Should `readProperty` reads show in Recent? No (Dec 21): they aren’t calls and can fire on every MobX recompute.
+- [x] Should the Overview show stuck calls, now that System no longer does? Yes (Dec 21).
+- [x] Delete key on shared stores in this round? Yes (Dec 21).
 
 ## Design rule for the mock
 
