@@ -264,7 +264,8 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
     // ========= Input Entity Helpers ========= //
 
-    function _inputDecorator<V, O extends {} = {}>(domain: string, options: InputOptions<any> & O) {
+    /** `entCls`: the domain's helper class, whose autocleaner removes the helper */
+    function _inputDecorator<V, O extends {} = {}>(domain: string, options: InputOptions<any> & O, entCls: typeof InputEntity<any> = InputEntity) {
         return ((access, context) => {
             const { entity_options, registration_options } = separateRegistrationOptions(options);
 
@@ -276,7 +277,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
             const initialValues = new WeakMap<any, any>();
 
             const { get_linked } = _linkFieldEntityBase(
-                (self) => new InputEntity(entity_options.id || String(context.name), {
+                (self) => new entCls(entity_options.id || String(context.name), {
                     domain,
                     initial: initialValues.get(self),
                     ...entity_options,
@@ -308,7 +309,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
         }
 
         return funcOrNew(
-            (options: O & EntityRegistrationOptions) => _inputDecorator<V, O>(domain, options),
+            (options: O & EntityRegistrationOptions) => _inputDecorator<V, O>(domain, options, TIEnt),
             TIEnt as typeof InputEntity<V>,
         )
     }
@@ -469,7 +470,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
         /** Create an `input_select` helper and sync it with the decorated accessor */
         select: funcOrNew(
-            <const T extends string>(options: T[], config?: InputOptions<T>) => _inputDecorator<T, InputOptions<T>>("input_select", { options, ...config }),
+            <const T extends string>(options: T[], config?: InputOptions<T>) => _inputDecorator<T, InputOptions<T>>("input_select", { options, ...config }, InputSelect as typeof InputEntity<any>),
             InputSelect,
         ),
 

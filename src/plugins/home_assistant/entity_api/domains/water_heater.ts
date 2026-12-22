@@ -143,7 +143,7 @@ export class TDWaterHeater extends EntityClass<string | undefined, WaterHeaterSe
         // HA's set_temperature may carry a mode too; MQTT sends the mode first, then the temperature
         const { operation_mode, temperature } = data;
         if (operation_mode != null) await this.invoke("set_mode", [operation_mode]);
-        await this.invoke("set_target_temperature", [temperature]);
+        if (temperature != null) await this.invoke("set_target_temperature", [temperature]);
     }
 
     // #endregion

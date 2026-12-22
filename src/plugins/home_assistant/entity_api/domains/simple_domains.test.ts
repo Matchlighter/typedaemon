@@ -47,7 +47,9 @@ describe("MQTT encoding: discovery payloads of the simpler domains", () => {
     it("image publishes its state as the url_topic", async () => {
         const { dd } = await discovered(new TDImage("uuid:ent1"));
         expect(dd.url_topic).toBe(`${BASE}/stat`);
+        expect(dd.url_template).toBe("{{ value_json.state }}");
         expect(dd.state_topic).toBeUndefined();
+        expect(dd.value_template).toBeUndefined();
     });
 
     it("event passes its types through", async () => {
@@ -183,7 +185,7 @@ describe("websocket encoding of the simpler domains", () => {
 
     it("sensor", async () => {
         expect(await props(new TDSensor("ent1"))).toEqual({
-            name: "ent1", extra_state_attributes: {}, state_class: "measurement", native_value: null,
+            name: "ent1", extra_state_attributes: {}, native_value: null,
         });
         const s = new TDSensor("ent1", {
             device_class: "energy", state_class: "total", unit_of_measurement: "kWh", suggested_display_precision: 2, force_update: true,

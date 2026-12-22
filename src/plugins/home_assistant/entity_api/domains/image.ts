@@ -1,5 +1,4 @@
 
-import { RawStatePayload } from "..";
 import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon } from "./base";
 
 export interface ImageOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
@@ -30,15 +29,12 @@ export class TDImage extends EntityClass<string, {}, ImageOptions> {
 
     protected discovery_data() {
         const dd = super.discovery_data();
-        // @ts-ignore
+        // The URL is the state field of the JSON state payload
         dd.url_topic = dd.state_topic;
+        dd.url_template = dd.value_template;
         delete dd.state_topic;
+        delete dd.value_template;
         return dd;
-    }
-
-    protected _publishState(v: RawStatePayload<string>): void {
-        // TODO Make the image accessible and publish the URL (not the image directly)
-        super._publishState(v);
     }
 
     // #endregion

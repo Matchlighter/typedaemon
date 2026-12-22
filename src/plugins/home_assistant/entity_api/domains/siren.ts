@@ -37,9 +37,17 @@ export class TDSiren extends BooleanEntityClass<SirenServices, SirenOptions> {
 
     protected optimistic_updates(): OptimisticUpdates<SirenServices> {
         return {
-            turn_on: (params) => this.setState(true, { ...params }),
-            turn_off: () => this.setState(false),
+            ...super.optimistic_updates(),
+            turn_on: (params) => this.setState(true, { ...this.appAttrs(), ...params }),
+            turn_off: () => this.setState(false, this.appAttrs()),
         };
+    }
+
+    /** `state_attrs` without the turn-on parameters an optimistic turn_on exposed */
+    private appAttrs() {
+        const attrs = { ...this.state_attrs };
+        for (const k of TURN_ON_PARAMS) delete attrs[k];
+        return attrs;
     }
 
     protected service_validators(): ServiceValidators<SirenServices> {

@@ -53,6 +53,20 @@ describe.each(Object.entries(ENTITY_ENCODINGS))("TDSiren commands over %s", (_na
     });
 });
 
+describe("TDSiren optimistic attributes", () => {
+    it("keeps the app's attributes, replacing the turn-on parameters", async () => {
+        const e = new TDSiren("uuid:ent1", TONES);
+        e.state_attrs = { zone: "hall" };
+        const { subscriptions } = await discovered(e);
+        subscriptions[`${BASE}/cmd`](`${BASE}/cmd`, JSON.stringify({ state: "ON", tone: "bell", duration: 10 }));
+        expect(e.state_attrs).toEqual({ zone: "hall", tone: "bell", duration: 10 });
+        subscriptions[`${BASE}/cmd`](`${BASE}/cmd`, JSON.stringify({ state: "ON", volume_level: 0.5 }));
+        expect(e.state_attrs).toEqual({ zone: "hall", volume_level: 0.5 });
+        subscriptions[`${BASE}/cmd`](`${BASE}/cmd`, "OFF");
+        expect(e.state_attrs).toEqual({ zone: "hall" });
+    });
+});
+
 describe("TDSiren websocket encoding", () => {
     it("supports volume and duration by default, like HA's MQTT siren", async () => {
         const { subs } = await wsRegistered(new TDSiren("ent1"));

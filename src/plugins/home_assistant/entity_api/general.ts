@@ -1,4 +1,5 @@
 
+import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { setAutocleaner } from "./auto_cleaning";
 import { TDEntity } from "./base";
 import { type EntityDeviceOption, type TDDevice, resolveDevice } from "./device";
@@ -168,7 +169,12 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
      * @internal
      */
     async _unlink() {
-        this.markUnavailable();
+        try {
+            await this.markUnavailable();
+        } catch (ex) {
+            const plugin = this._bound_store?.plugin;
+            if (plugin) logPluginClientMessage(plugin, "warn", `Couldn't mark entity '${this.uuid}' unavailable:`, ex);
+        }
     }
 
     /** Send the entity's config to HA again (eg after changing options) */

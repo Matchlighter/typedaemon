@@ -53,6 +53,20 @@ export interface NumberInputOptions extends InputOptions<number> {
 export type HassBoolean = "on" | "off";
 
 /**
+ * `input_datetime.set_datetime` data for a value: a `Date`, a moment or a number (seconds since the epoch) as
+ * `timestamp`; `YYYY-MM-DD` as `date`; `HH:MM[:SS]` as `time`; any other string as `datetime`
+ */
+export function datetimeServiceData(value: unknown): Record<string, any> {
+    if (value instanceof Date) return { timestamp: value.getTime() / 1000 };
+    if (moment.isMoment(value)) return { timestamp: value.valueOf() / 1000 };
+    if (typeof value == "number") return { timestamp: value };
+    const s = String(value);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return { date: s };
+    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return { time: s };
+    return { datetime: s };
+}
+
+/**
  * A Home Assistant helper (`input_number`, `input_text`, ...). `state` reads the helper's value; assigning it sets the value in HA.
  */
 class InputEntity<T> extends TDEntity<T> {
@@ -62,12 +76,15 @@ class InputEntity<T> extends TDEntity<T> {
 
     /** @internal */
     static _defaultAutocleaner() {
+        // The base class's key is `td_input-undefined` (no static domain): kept, entries saved by earlier versions use it
         setAutocleaner(this, {
             key: `td_input-${(this as any).domain}`,
             make_entry: (entity) => {
-                return { id: entity['_uuid'], domain: entity.domain }
+                return { id: entity.id, domain: entity.domain }
             },
             destroy_entity: async (state, store: EntityStore) => {
+                // Entries saved before the id was recorded name no helper: nothing to remove
+                if (!state.id) return;
                 const tempEntity = new this(state.id, { domain: state.domain });
                 tempEntity._bound_store = store;
                 return await tempEntity._destroy();
@@ -102,31 +119,25 @@ class InputEntity<T> extends TDEntity<T> {
             this._state = value;
         }
 
-        let service: string;
-        const service_params: any = {
-            entity_id: this.uuid,
-        };
+        const [service, data] = this.serviceForValue(value);
+        this.plugin.callService(service, { entity_id: this.uuid, ...data }).catch(ex => {
+            this.application?.logMessage("error", `Couldn't set ${this.uuid} in HA:`, ex);
+        });
+    }
 
-        if (this.domain == "input_datetime" && value instanceof Date) {
-            value = value.toISOString() as any;
+    /** @internal The HA service setting the helper to `value`, and its data (without `entity_id`) */
+    protected serviceForValue(value: any): [string, Record<string, any>] {
+        switch (this.domain) {
+            case "input_select":
+                return ["input_select.select_option", { option: value }];
+            case "input_boolean":
+                // HA has no input_boolean.set_value
+                return [value === true || value == "on" ? "input_boolean.turn_on" : "input_boolean.turn_off", {}];
+            case "input_datetime":
+                return ["input_datetime.set_datetime", datetimeServiceData(value)];
+            default:
+                return [`${this.domain}.set_value`, { value }];
         }
-        if (this.domain == "input_datetime" && moment.isMoment(value)) {
-            value = value.toISOString() as any;
-        }
-        if (this.domain == "input_boolean" && typeof value == "boolean") {
-            value = value ? "on" : "off" as any;
-        }
-
-        if (this.domain == "input_select") {
-            service = "input_select.select_option";
-            service_params["option"] = value;
-        } else {
-            service = `${this.domain}.set_value`;
-            service_params["value"] = value;
-        }
-
-        // Set: {"type":"call_service","domain":"input_number","service":"set_value","service_data":{"value":50,"entity_id":"input_number.test"},"id":69}
-        this.plugin.callService(service, service_params).catch(console.error)
     }
 
     /** @internal */
@@ -134,9 +145,19 @@ class InputEntity<T> extends TDEntity<T> {
 
     protected _unlink() { }
 
-    protected _destroy() {
-        // TODO
-        throw new Error("Method not implemented.");
+    /** Delete the helper from HA (a helper linked with `existing: true` isn't TypeDaemon's to delete) */
+    protected async _destroy() {
+        if (this.options?.existing) {
+            this.application?.logMessage("warn", `Not deleting ${this.uuid} from HA: it was linked with \`existing: true\``);
+            return;
+        }
+        const pl = this.plugin;
+        const domain = this.domain;
+        const helper_id = this.uuid.split('.')[1];
+        // Already deleted in HA: nothing to remove (HA would refuse the delete)
+        const helpers = await pl.request<{ id: string }[]>(`${domain}/list`, {});
+        if (!helpers.some(h => h.id == helper_id)) return;
+        await pl.request(`${domain}/delete`, { [`${domain}_id`]: helper_id });
     }
 
     protected async _register_in_ha() {
@@ -202,6 +223,9 @@ class InputEntity<T> extends TDEntity<T> {
 /** Options of `ha.input.button` */
 export interface ButtonOptions extends HelperOptions { }
 
+/** A state of an `input_button` that records a press (its time): not `unknown` (never pressed) or `unavailable` */
+const isPress = (state: unknown) => state != null && state != "unknown" && state != "unavailable";
+
 /** An `input_button` helper. `on_pressed` is called when it is pressed */
 class InputButton extends InputEntity<never> {
     static domain = "input_button";
@@ -220,10 +244,15 @@ class InputButton extends InputEntity<never> {
 
         await this.ensureExists(pl);
 
-        // Listen to HA entity
-        plgmobx.reaction(this.application, () => pl.state[this.uuid]?.state, (state) => {
-            this.on_pressed();
-        }, { fireImmediately: false })
+        // A press is a new press time after none (`unknown`) or an earlier one. Not one: the state loading, HA restarting
+        // (`unavailable`, then the restored press time)
+        this._disposers.append(
+            plgmobx.reaction(this.application, () => pl.state[this.uuid]?.state, (state, previous) => {
+                if (isPress(state) && state != previous && (previous == "unknown" || isPress(previous))) {
+                    this.on_pressed();
+                }
+            }, { fireImmediately: false })
+        );
     }
 }
 
@@ -245,4 +274,3 @@ class InputSelect<const T extends string> extends InputEntity<T> {
 }
 
 export { InputButton, InputEntity, InputSelect };
-
