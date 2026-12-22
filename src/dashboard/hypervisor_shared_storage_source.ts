@@ -25,19 +25,19 @@ export function hypervisorSharedStorageSource(host: SharedStorageHost): SharedSt
     value(name: string, key: string): Promise<unknown>;
     remove(name: string, key: string): Promise<void>;
 } {
-    const shared = host.sharedStorages;
+    const shared = () => host.sharedStorages;
 
     /** Store names come from the socket: only a loaded store or an existing file is accepted, so no name reaches outside the folder or creates a store */
-    const known = async (name: unknown) => typeof name === 'string' && (!!shared.get(name) || (await shared.listOnDisk()).includes(name));
+    const known = async (name: unknown) => typeof name === 'string' && (!!shared().get(name) || (await shared().listOnDisk()).includes(name));
     const assertKnown = async (name: string) => {
         if (!await known(name)) throw new Error(`Unknown shared store: ${name}`);
     };
 
     /** The loaded store, else a read-only temporary load of its file (dropped unwritten) */
     const read = async (name: string) => {
-        const open = shared.get(name);
+        const open = shared().get(name);
         if (open) return open;
-        const temp = new PersistentStorage(shared.fileOf(name));
+        const temp = new PersistentStorage(shared().fileOf(name));
         await temp.load();
         return temp;
     };
@@ -45,11 +45,11 @@ export function hypervisorSharedStorageSource(host: SharedStorageHost): SharedSt
     return {
         async get(name): Promise<StorageSnapshot | undefined> {
             if (!await known(name)) return undefined;
-            const file = shared.fileOf(name);
+            const file = shared().fileOf(name);
             return { path: path.relative(host.working_directory, file), rows: storageRows(await read(name), file) };
         },
 
-        onChange: (name, cb) => observeSharedStorages(shared, n => { if (n === name) cb() }),
+        onChange: (name, cb) => observeSharedStorages(shared(), n => { if (n === name) cb() }),
 
         async value(name, key) {
             await assertKnown(name);
@@ -62,7 +62,7 @@ export function hypervisorSharedStorageSource(host: SharedStorageHost): SharedSt
             if (isInternalStorageKey(key)) throw new Error(`Refusing to remove internal key '${key}'`);
             await assertKnown(name);
             // Through the hypervisor's own (single) writer: writing the file behind a loaded store's back would be lost on its next compaction
-            await (await shared.load(name)).deleteKey(key);
+            await (await shared().load(name)).deleteKey(key);
         },
     };
 }
