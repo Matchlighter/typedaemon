@@ -7,6 +7,8 @@ export type PluginLookup = Omit<OtherPluginConfig, "type"> & { type?: string | n
 /** A config entry's plugin definition, and where it came from */
 export interface PluginResolution {
     definition: PluginDefinition;
+    /** A built-in plugin type (part of TypeDaemon) */
+    builtin?: boolean;
     /** Files the definition was loaded from afresh (so a restart picks up edits); watched to restart on change */
     files?: string[];
     /**
@@ -77,7 +79,7 @@ export class PluginResolver {
         if (builtin && config.source != null) {
             throw new PluginLoadError(`${JSON.stringify(config.type)} is a built-in plugin type; it can't be loaded from \`source\` (${JSON.stringify(config.source)}). Give the plugin type another name`);
         }
-        if (builtin) return builtin;
+        if (builtin) return { ...builtin, builtin: true };
 
         for (const source of this.sources) {
             const resolution = await source.resolve(config);

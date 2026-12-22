@@ -73,8 +73,17 @@ export interface Configuration {
     sentry?: {
         /** DSN for errors from your applications (failed startups, unhandled errors in app code). App errors are not reported when unset. */
         dsn?: string;
-        /** DSN for system errors (TypeDaemon itself, plugins). Unset: TypeDaemon's default; `null` or `''`: don't report system errors. */
+        /**
+         * DSN for system errors (TypeDaemon itself, built-in plugins). Unset: TypeDaemon's default (unless
+         * `enable_remote` is off); `null` or `''`: don't report system errors.
+         */
         system_dsn?: string | null;
+        /**
+         * Whether DSNs you didn't set yourself apply: TypeDaemon's default `system_dsn`, and the DSNs external plugin
+         * authors declare for their plugins' errors. DSNs you set (`system_dsn`, a plugin's `sentry_dsn`) apply either way.
+         * @default true
+         */
+        enable_remote?: boolean;
     }
 
     /**

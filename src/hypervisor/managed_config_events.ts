@@ -22,6 +22,8 @@ export class FallbackRequireRestart extends RequireRestart { }
 export function configChangeHandler<C>(instance: BaseInstance<C, CCHBaseInstanceClient<C>>, prehandle: (context: CCHPrehandlerContext<C>) => void, transform_for_client?: (any) => any) {
     return async (ncfg: C, ocfg: C) => {
         if (instance.state == 'stopping' || instance.state == 'stopped') return;
+        // Entry removed: the namespace's sync stops the instance (config watchers run in no set order)
+        if (ncfg === undefined) return;
 
         // A dead or still-starting instance has not applied (and cannot be told about) this config; only a fresh start can.
         // Watchers only fire on an actual change, so an unchanged config does not restart it.

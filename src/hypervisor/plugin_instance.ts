@@ -10,6 +10,7 @@ import { registerPluginManifest } from "../plugins/definition";
 import { PluginLoadError, type PluginResolution } from "../plugins/resolver";
 import type { LogLevel } from "./logging";
 import { configChangeHandler } from "./managed_config_events";
+import { registerPluginSentry, type PluginSentrySource } from "./sentry";
 
 /**
  * A configured plugin, as plugin code sees it: the one running (`current.plugin`) or a peer
@@ -91,6 +92,11 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
 
         const { definition } = resolution;
         registerPluginManifest(definition);
+        const sentrySource = (cfg: PluginConfiguration): PluginSentrySource => ({
+            builtin: !!resolution.builtin, author_dsn: definition.manifest?.sentry_dsn, sentry_dsn: cfg.sentry_dsn,
+        });
+        const sentry = registerPluginSentry(this.id, sentrySource(this.options));
+        this.cleanups.append(() => sentry.dispose());
         const PluginClass = await definition.load();
         // Plugin code (construction, initialize, shutdown) runs in the plugin's context, as apps' does: `current.plugin`, log and Sentry attribution
         this._instance = this.invoke(() => new PluginClass(this));
@@ -101,6 +107,10 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
                 await handle("logging", () => {
                     this.options.logging = ncfg.logging;
                     this._updateLogConfig();
+                });
+                await handle("sentry_dsn", () => {
+                    this.options.sentry_dsn = ncfg.sentry_dsn;
+                    sentry.update(sentrySource(ncfg));
                 });
 
                 await invoke_client_handler(ncfg, ocfg);

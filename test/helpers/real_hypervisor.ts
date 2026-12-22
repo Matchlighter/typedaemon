@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 vi.mock('../../src/hypervisor/logging', async (importOriginal) => ({ ...await importOriginal<any>(), createDomainLogger: () => ({ logMessage() { }, close() { } }), setFallbackLogger: vi.fn() }));
-vi.mock('../../src/hypervisor/sentry', () => ({ captureExceptionWithSourceMaps: vi.fn(), configureSentry: vi.fn() }));
+vi.mock('../../src/hypervisor/sentry', () => ({ captureExceptionWithSourceMaps: vi.fn(), configureSentry: vi.fn(), registerPluginSentry: vi.fn(() => ({ update: vi.fn(), dispose: vi.fn() })) }));
 vi.mock('../../src/hypervisor/packages', () => ({ installDependencies: vi.fn(async () => { }), installConfigDependencies: vi.fn(async () => { }) }));
 vi.mock('../../src/dashboard/listener', () => ({ startDashboardListener: vi.fn(async () => ({ port: 0, dispose: async () => { } })) }));
 
