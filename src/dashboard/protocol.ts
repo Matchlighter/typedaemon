@@ -6,9 +6,9 @@
  * (`TopicRegistry.register`) and, if the client needs custom delta handling, a reducer client-side.
  */
 
-import type { AppLifecycle, PluginConnectionState, ScheduleKind, StartCause } from '../common/shared_types';
+import type { AppLifecycle, CrossCallOutcome, PluginConnectionState, ScheduleKind, StartCause } from '../common/shared_types';
 
-export type { ScheduleKind };
+export type { CrossCallOutcome, ScheduleKind };
 
 /** Delta of a list of rows identified by a string id: `upsert` replaces/adds rows, `remove` drops ids. Absent lists did not change */
 export interface KeyedDelta<R> {
@@ -29,13 +29,31 @@ export interface RowsTopic<R, P = void> {
 
 /** Topic name -> its shapes. Extend this for every new topic. */
 export interface TopicMap {
-    /** Daemon facts, version/uptime and pending cross-app calls (System page) */
+    /** Daemon facts and version/uptime (System page) */
     system: {
         params: void;
         snapshot: SystemSnapshot;
         delta: SystemDelta;
     };
-    /** Totals by name (e.g. `entities`) for always-on UI such as nav badges, so it needn't hold a heavy list topic. Every delta is the full, fresh snapshot (replace) */
+    /**
+     * Cross-app calls: the unfinished ones (`waiting`) and the server's history of finished ones (`recent`, `dashboard.cross_call_history`).
+     * Deltas replace `waiting` and append to `recent`; an append may repeat calls the snapshot has: dedupe by `CrossCallLogRow.uuid`
+     */
+    crossCalls: {
+        params: void;
+        snapshot: CrossCallsSnapshot;
+        delta: CrossCallsDelta;
+    };
+    /**
+     * Capture: every cross-app call that finishes from now on and matches the params, past the history's length.
+     * Nothing is kept on the server: the snapshot is empty, and each delta is the next batch (fold them yourself; a resubscribe starts over)
+     */
+    crossCallCapture: {
+        params: CrossCallCaptureParams;
+        snapshot: CrossCallCaptureBatch;
+        delta: CrossCallCaptureBatch;
+    };
+    /** Totals by name (e.g. `entities`, `waitingCalls`, `stuckCalls`) for always-on UI such as nav badges, so it needn't hold a heavy list topic. Every delta is the full, fresh snapshot (replace) */
     counts: {
         params: void;
         snapshot: CountsSnapshot;
@@ -198,7 +216,6 @@ export interface SystemSnapshot {
     location?: { latitude?: number; longitude?: number; elevation?: number; timezone?: string };
     /** The loaded config, read-only: secrets hidden, `plugins`/`apps` reduced to their ids */
     resolvedConfig?: Record<string, unknown>;
-    crossCalls: CrossCallRow[];
 }
 /** The periodic `{ now }` tick merges into the snapshot; any other delta is a full, fresh snapshot (replace, so cleared fields clear) */
 export type SystemDelta = { now: number } | SystemSnapshot;
@@ -219,6 +236,62 @@ export interface CrossCallRow {
     targetState?: AppState;
     /** Call arguments as JSON text (comma separated, no brackets), cut at 200 chars; absent when the call has none */
     args?: string;
+    /** Its target will not run or finish it: dead, or no longer an app */
+    stuck?: true;
+}
+
+/** A finished cross-app call from the log. `source`/`target` are app ids, times epoch ms (server clock) */
+export interface CrossCallLogRow {
+    uuid: string;
+    source: string;
+    target: string;
+    method: string;
+    /** Arguments as JSON text (comma separated, no brackets), cut at 2 KB; absent when there are none */
+    args?: string;
+    /** The result as JSON text, or the error's text; cut at 2 KB. Absent when there is none */
+    result?: string;
+    outcome: CrossCallOutcome;
+    /** False for fire-and-forget calls */
+    awaited: boolean;
+    /** Made before TypeDaemon last started */
+    resumed: boolean;
+    madeAt?: number;
+    startedAt?: number;
+    finishedAt?: number;
+    /** When the source got the result; absent when it never did (not awaited, dropped) */
+    returnedAt?: number;
+}
+
+export interface CrossCallsSnapshot {
+    /** Unfinished calls, in no order */
+    waiting: CrossCallRow[];
+    /** Finished calls kept by the server, oldest first */
+    recent: CrossCallLogRow[];
+    /** How many finished calls the server keeps (`0`: history off) */
+    historyLength: number;
+}
+export interface CrossCallsDelta {
+    /** The fresh waiting list, when it changed */
+    waiting?: CrossCallRow[];
+    /** Newly finished calls, oldest first */
+    append?: CrossCallLogRow[];
+    historyLength?: number;
+}
+
+/** Which calls a capture streams. Every call when empty */
+export interface CrossCallCaptureParams {
+    /** Source app id */
+    source?: string;
+    /** Target app id */
+    target?: string;
+    /** Part of the method name (any case) */
+    method?: string;
+    /** Calls left out: a bare name is an app (either side), `app.method` a target's method, `*.method` that method on any target */
+    exclude?: string[];
+}
+export interface CrossCallCaptureBatch {
+    /** Oldest first */
+    calls: CrossCallLogRow[];
 }
 
 export type AppState = AppLifecycle;

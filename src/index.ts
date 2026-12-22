@@ -6,6 +6,7 @@
 import './reload_lock';
 
 export type { Configuration } from "./hypervisor/config"
+export type { CrossCallHistoryConfig } from "./hypervisor/cross_call_history"
 export type { AppConfiguration, AppRegistry, AppConfigOf } from "./hypervisor/config_app"
 
 // The registries (augmented as `@td`) and the API lookups they feed; constraint helpers (`*WithApi`) are in @td/types

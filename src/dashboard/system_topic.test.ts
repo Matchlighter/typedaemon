@@ -2,7 +2,7 @@ import type { SystemFacts, SystemSource } from './system_topic';
 import { systemTopic } from './system_topic';
 
 const INFO = { version: 'v1', nodeVersion: '22.11.0', startedAt: 500 };
-const facts = (over: Partial<SystemFacts> = {}): SystemFacts => ({ state: 'running', crossCalls: [], ...over });
+const facts = (over: Partial<SystemFacts> = {}): SystemFacts => ({ state: 'running', ...over });
 
 function setup() {
     let current = facts();

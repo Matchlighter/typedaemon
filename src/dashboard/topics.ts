@@ -105,11 +105,20 @@ export function replaceTopic<T extends TopicName>(opts: Omit<DiffTopicOptions<T,
     return diffTopic<T, TopicSnapshot<T>>({ ...opts, diff: (_prev, next) => next as TopicDelta<T> | undefined });
 }
 
+/** Runs `run` once, `ms` after the first `schedule()` since its last run: a burst of changes becomes one message. `cancel` drops a pending run */
+export function coalesce(ms: number, run: () => void): { schedule(): void; cancel(): void } {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return {
+        schedule: () => { timer ??= setTimeout(() => { timer = undefined; run() }, ms) },
+        cancel: () => { clearTimeout(timer); timer = undefined },
+    };
+}
+
 /** `onChange` (of a `DiffTopicOptions`) whose bursts of changes become one `cb`, `ms` after the first: for sources that are costly to re-read */
 export function coalesceChanges<P>(onChange: (params: P, cb: () => void) => () => void, ms: number): (params: P, cb: () => void) => () => void {
     return (params, cb) => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const off = onChange(params, () => { timer ??= setTimeout(() => { timer = undefined; cb() }, ms) });
-        return () => { off(); clearTimeout(timer) };
+        const burst = coalesce(ms, cb);
+        const off = onChange(params, burst.schedule);
+        return () => { off(); burst.cancel() };
     };
 }

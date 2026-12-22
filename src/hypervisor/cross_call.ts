@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { _isComputingDerivation, computed, createAtom, onBecomeUnobserved } from "mobx";
 import type { Atom, IComputedValue } from "mobx/dist/internal";
 
+import type { CrossCallOutcome } from "../common/shared_types";
 import { isThenable, serializable } from "../common/util";
 import { ResumablePromise } from "../runtime/resumable";
 import { SerializeContext } from "../runtime/resumable/resumable_promise";
@@ -13,6 +14,7 @@ import { Hypervisor } from "./hypervisor";
 import { logMessage } from "./logging";
 import { PersistentStorage } from "./persistent_storage";
 import { sharedListener } from "../common/shared_listener";
+import { CrossCallHistory } from "./cross_call_history";
 
 export interface CrossAppCall {
     uuid: string;
@@ -27,6 +29,32 @@ export interface CrossAppCall {
     start_by?: number;
     /** epoch ms the call was made (absent on calls persisted by older versions) */
     created_at?: number;
+    /** epoch ms the target started running it */
+    started_at?: number;
+    /** epoch ms it finished (ran, timed out or was cancelled) */
+    finished_at?: number;
+    /** Set once finished */
+    outcome?: CrossCallOutcome;
+    /** epoch ms the source got the result. Only on the `returned` event: the call is gone from the store by then */
+    returned_at?: number;
+}
+
+/**
+ * A step in a call's life: `made`; `started` (the target runs it); `finished`, `cancelled` or `timed_out`; then `returned`
+ * (the source got the result). A call whose awaiter is gone is `dropped` at any point
+ */
+export type CrossCallEventType = 'made' | 'started' | 'finished' | 'cancelled' | 'timed_out' | 'returned' | 'dropped';
+
+export interface CrossCallEvent {
+    type: CrossCallEventType;
+    /** The call as of this event */
+    call: Readonly<CrossAppCall>;
+    /** epoch ms */
+    at: number;
+    /** The call left the store: its last event (`returned`, `dropped`, or the finish of a fire-and-forget call) */
+    done: boolean;
+    /** The call was made before TypeDaemon last started */
+    resumed: boolean;
 }
 
 /** Options for {@link "@td"!ApplicationReference.callMethod} */
@@ -64,6 +92,38 @@ class AppScopedStore {
 export class CrossCallStore {
     constructor(readonly hypervisor: Hypervisor) {
         this.storage = new PersistentStorage(path.join(hypervisor.operations_directory, ".cross_calls.jkv"))
+        this.history = new CrossCallHistory(() => hypervisor.currentConfig?.dashboard?.cross_call_history);
+    }
+
+    /** The last finished calls (`dashboard.cross_call_history`) */
+    readonly history: CrossCallHistory;
+
+    /** Calls made before this run, until their last event */
+    private resumed = new Set<string>();
+    private listeners = new Set<(e: CrossCallEvent) => void>();
+
+    /** `cb` gets every call event from now on (`readProperty` reads are not calls); returns a disposer */
+    onEvent(cb: (e: CrossCallEvent) => void): () => void {
+        const l = (e: CrossCallEvent) => cb(e);
+        this.listeners.add(l);
+        return () => { this.listeners.delete(l) };
+    }
+
+    private emit(type: CrossCallEventType, call: CrossAppCall, done = false) {
+        const event: CrossCallEvent = { type, call, at: Date.now(), done, resumed: this.resumed.has(call.uuid) };
+        if (done) {
+            this.resumed.delete(call.uuid);
+            this.history.add(event);
+        }
+        for (const l of this.listeners) {
+            try { l(event) } catch (ex) { logMessage("error", "CrossAppCall event listener failed:", ex) }
+        }
+    }
+
+    /** Delete a call that is over, as its last event */
+    private finishCall(call: CrossAppCall, type: CrossCallEventType) {
+        this.writeCall(call.uuid, undefined);
+        this.emit(type, call, true);
     }
 
     /** Every persisted call that has not completed yet */
@@ -76,7 +136,7 @@ export class CrossCallStore {
         const call = this.storage.getValue<CrossAppCall>(uuid);
         if (!call) throw new UnknownCrossCallError(`No such cross-app call: ${uuid}`);
         if (call.status != "pending") throw new CrossCallError(`Call is ${call.status}, only pending calls can be cancelled`);
-        this._awaiterCompleted(uuid, "reject", new Error("Cancelled from the dashboard"));
+        this._awaiterCompleted(uuid, "reject", new Error("Cancelled from the dashboard"), "cancelled");
     }
 
     /** `cb` fires whenever a call is created, changes status or is dropped; returns a disposer */
@@ -90,6 +150,7 @@ export class CrossCallStore {
 
     async load() {
         await this.storage.load();
+        for (const uuid of this.storage.keys) this.resumed.add(uuid);
     }
 
     private app_state_atoms: Record<string, ReturnType<typeof createAtom>> = {};
@@ -191,6 +252,7 @@ export class CrossCallStore {
         }
 
         this.writeCall(cac);
+        this.emit('made', cac);
 
         if (destApp?.state == 'started') {
             this.dispatchCallInDest(cac, destApp);
@@ -214,7 +276,7 @@ export class CrossCallStore {
                     // Start "pending" items where app is dest
                     if (call.start_by && call.start_by < Date.now()) {
                         app.logMessage("debug", `Expired Pending CrossCall observed. Returning: ${JSON.stringify(call)}`);
-                        this._awaiterCompleted(uuid, "reject", new Error(`Timedout while pending`));
+                        this._awaiterCompleted(uuid, "reject", new Error(`Timedout while pending`), "timed_out");
                     } else {
                         app.logMessage("debug", `Pending CrossCall observed. Starting: ${JSON.stringify(call)}`);
                         this.dispatchCallInDest(call, app);
@@ -223,7 +285,7 @@ export class CrossCallStore {
                     // Clean dead (not awaiting anything) "started" where app is dest
                     if (!touches.has(call)) {
                         app.logMessage("debug", `Dropping dead (not awaiting) CrossCall: ${JSON.stringify(call)}`);
-                        this.writeCall(call.uuid, undefined);
+                        this.finishCall(call, 'dropped');
                     }
                 }
             } else if (call.source_app == appuuid) {
@@ -231,45 +293,53 @@ export class CrossCallStore {
                     // Clean dead (not awaited by anything) "returning" where app is source
                     if (!touches.has(call)) {
                         app.logMessage("debug", `Dropping dead (not awaited) CrossCall: ${JSON.stringify(call)}`);
-                        this.writeCall(call.uuid, undefined);
+                        this.finishCall(call, 'dropped');
                     }
                 }
             }
         }
     }
 
-    _awaiterCompleted(call_uuid: string, status: "accept" | "reject", value) {
+    /** `outcome`: why it ended, when not by running (`timed_out`, `cancelled`) */
+    _awaiterCompleted(call_uuid: string, status: "accept" | "reject", value, outcome?: "timed_out" | "cancelled") {
         let call = this.storage.getValue<CrossAppCall>(call_uuid);
         if (!call) {
             logMessage("error", "Received CrossAppCall completion for an unknown call");
             return
         }
 
-        // Fire-and-forget mode
-        if (!call.awaited) {
-            this.writeCall(call_uuid, undefined);
-            return;
-        }
-
-        call = { ...call }
+        call = { ...call, finished_at: Date.now() }
         if (status == "accept") {
             call.result = "accept";
+            call.outcome = "ok";
             if (!serializable(value, [])) {
-                logMessage("error", `CrossAppCall to ${call.target_app}.${call.method}() return non-JSON-serialiable`, value);
+                if (call.awaited) logMessage("error", `CrossAppCall to ${call.target_app}.${call.method}() return non-JSON-serialiable`, value);
                 call.result = "reject_error";
+                call.outcome = "threw";
                 value = "Cross-App Call returns must be JSON serializable";
             }
         } else {
             // Errors thrown inside an app's sandbox are of another realm, so `instanceof` alone misses them
             if (value instanceof Error || Object.prototype.toString.call(value) == "[object Error]") {
-                logMessage("error", `CrossAppCall ${call.source_app}->${call.target_app}.${call.method}() threw:`, value);
+                if (call.awaited) logMessage("error", `CrossAppCall ${call.source_app}->${call.target_app}.${call.method}() threw:`, value);
                 value = String(value);
                 call.result = "reject_error";
+                call.outcome = "threw";
             } else {
                 call.result = "reject_raw";
+                call.outcome = "rejected";
             }
         }
+        if (outcome) call.outcome = outcome;
         call.value = value;
+        const type = outcome ?? 'finished';
+
+        // Fire-and-forget mode: nobody picks the result up
+        if (!call.awaited) {
+            this.finishCall(call, type);
+            return;
+        }
+
         call.status = "returning";
 
         const destApp = this.hypervisor.getApplication(call.source_app);
@@ -278,12 +348,14 @@ export class CrossCallStore {
             const prom = adata.pendingPromises[call_uuid];
 
             if (prom) {
+                this.emit(type, call);
                 this.dispatchCallResolution(call, prom);
                 return;
             }
         }
 
         this.writeCall(call);
+        this.emit(type, call);
     }
 
     _setClientPromise(app: ApplicationInstance, call_uuid: string, prom: CrossCallPromise) {
@@ -313,9 +385,9 @@ export class CrossCallStore {
     private dispatchCallInDest(call: CrossAppCall, dest: ApplicationInstance) {
         if (call.status != "pending") return;
 
-        call = { ...call };
-        call.status = 'started';
+        call = { ...call, status: 'started', started_at: Date.now() };
         this.writeCall(call);
+        this.emit('started', call);
 
         dest.invoke(() => {
             try {
@@ -343,7 +415,7 @@ export class CrossCallStore {
         } else {
             prom.reject(call.value);
         }
-        this.writeCall(call.uuid, undefined);
+        this.finishCall({ ...call, returned_at: Date.now() }, 'returned');
     }
 
     private writeCall(call: CrossAppCall)
