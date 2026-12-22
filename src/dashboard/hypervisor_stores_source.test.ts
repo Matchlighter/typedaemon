@@ -116,6 +116,21 @@ describe('hypervisorStoresSource.list', () => {
         expect(rows['shared:default']).toMatchObject({ kind: 'shared', id: 'default', name: 'default', path: rel(shared.fileOf('default')), keys: 1, loaded: true, usedBy: ['lights'] });
         expect(rows['shared:house_mode']).toMatchObject({ keys: 1, loaded: false, usedBy: [] });
     });
+
+    it('uses the shared stores the host has by then (the dashboard starts before the hypervisor creates them)', async () => {
+        const { host } = setup();
+        const h = host as { sharedStorages?: SharedStorages };
+        delete h.sharedStorages;
+        const source = hypervisorStoresSource(host);
+        h.sharedStorages = shared;
+        shared.primary.setValue('greeting', 'hi', NOW);
+        const cb = vi.fn();
+        const off = source.onChange(cb);
+        shared.primary.setValue('b', 1, NOW);
+        expect(cb).toHaveBeenCalled();
+        off();
+        expect(byKey(await source.list())['shared:default']).toMatchObject({ keys: 2 });
+    });
 });
 
 describe('hypervisorStoresSource.onChange', () => {

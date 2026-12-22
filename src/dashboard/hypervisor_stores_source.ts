@@ -21,7 +21,7 @@ const exists = (file: string) => fs.promises.access(file).then(() => true, () =>
 
 export function hypervisorStoresSource(host: StoresHost): StoresSource {
     const fileSummaries = storeFileSummaries();
-    const shared = host.sharedStorages;
+    const shared = () => host.sharedStorages;
 
     /** Counts of the open store, else of its file; a read error goes in the row */
     const row = async (base: RowBase, file: string, open: PersistentStorage | undefined): Promise<StoreSummaryRow> => {
@@ -58,9 +58,9 @@ export function hypervisorStoresSource(host: StoresHost): StoresSource {
         return rows.filter(r => r !== undefined);
     };
 
-    const sharedRows = async () => Promise.all((await sharedStoreNames(shared)).map(name => {
-        const open = shared.get(name);
-        return row({ key: `shared:${name}`, kind: 'shared', id: name, name, loaded: !!open, usedBy: shared.usedBy(name) }, shared.fileOf(name), open);
+    const sharedRows = async () => Promise.all((await sharedStoreNames(shared())).map(name => {
+        const open = shared().get(name);
+        return row({ key: `shared:${name}`, kind: 'shared', id: name, name, loaded: !!open, usedBy: shared().usedBy(name) }, shared().fileOf(name), open);
     }));
 
     return {
@@ -73,7 +73,7 @@ export function hypervisorStoresSource(host: StoresHost): StoresSource {
                 // Apps that are running but no longer configured
                 onAppLifecycle(host, undefined, () => cb()),
                 sharedListener(host, 'orphans_changed', cb),
-                observeSharedStorages(shared, () => cb()),
+                observeSharedStorages(shared(), () => cb()),
             ];
             return () => offs.forEach(off => off());
         },
