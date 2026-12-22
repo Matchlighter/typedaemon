@@ -12,3 +12,19 @@ export const guides: { text: string, slug: string }[] = [
     { text: "CLI & SSH", slug: "cli" },
     { text: "Troubleshooting & FAQ", slug: "troubleshooting" },
 ];
+
+// The "Entity domains" sidebar group. Add a page here and create guides/entities/<slug>.md.
+export const entityDomains: { text: string, slug: string }[] = [
+    { text: "Calendars", slug: "calendar" },
+    { text: "Cameras", slug: "camera" },
+    { text: "Custom entities", slug: "custom" },
+    { text: "Dates and times", slug: "date-time" },
+    { text: "Geo location", slug: "geo-location" },
+    { text: "Infrared", slug: "infrared" },
+    { text: "Media players", slug: "media-player" },
+    { text: "Notify", slug: "notify" },
+    { text: "Radio frequency", slug: "radio-frequency" },
+    { text: "Remotes", slug: "remote" },
+    { text: "To-do lists", slug: "todo" },
+    { text: "Weather", slug: "weather" },
+];

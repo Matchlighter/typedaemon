@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type DefaultTheme } from "vitepress";
 
-import { guides } from "./guides";
+import { entityDomains, guides } from "./guides";
 import { listReleases } from "./releases";
 
 const REPO = "https://github.com/Matchlighter/typedaemon";
@@ -48,6 +48,7 @@ export default defineConfig({
         sidebar: {
             "/guides/": [
                 { text: "Guides", items: guides.map((g) => ({ text: g.text, link: `/guides/${g.slug}` })) },
+                { text: "Entity domains", items: entityDomains.map((d) => ({ text: d.text, link: `/guides/entities/${d.slug}` })) },
             ],
             "/api/": [
                 { text: "API Reference", link: "/api/", items: apiSidebar() },
