@@ -23,6 +23,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.service import async_set_service_schema
+from homeassistant.loader import async_get_integration
 
 from .backend_switch import MQTT_DOMAIN, NoTargetPlatform, async_release_entity
 from .calls import CallForwarder, pending_call
@@ -51,6 +52,8 @@ from .const import (
     DATA_SERVICES,
     DATA_WEBHOOKS,
     DOMAIN,
+    MIN_PROTOCOL_VERSION,
+    PROTOCOL_VERSION,
 )
 from .device_trigger import (
     DEVICE_TRIGGER_DOMAIN,
@@ -82,6 +85,7 @@ _LOGGER = logging.getLogger(__name__)
 @callback
 def register_websocket_handlers(hass: HomeAssistant) -> None:
     """Register the websocket handlers."""
+    websocket_api.async_register_command(hass, websocket_info)
     websocket_api.async_register_command(hass, websocket_register_action)
     websocket_api.async_register_command(hass, websocket_action_response)
     websocket_api.async_register_command(hass, websocket_register_webhook)
@@ -114,6 +118,29 @@ def _require_loaded(
     if data is None:
         connection.send_error(msg[CONF_ID], "not_loaded", f"{DOMAIN} is not loaded")
     return data
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required(CONF_TYPE): "typedaemon/info"})
+@websocket_api.async_response
+async def websocket_info(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """What this integration speaks, so TypeDaemon can tell whether either side needs updating.
+
+    `protocol` is the websocket protocol it speaks and `min_protocol` the oldest TypeDaemon protocol it still serves
+    (see const.py); `version` is its release, for display only. Answers whether or not the integration is set up.
+    """
+    integration = await async_get_integration(hass, DOMAIN)
+    connection.send_result(
+        msg[CONF_ID],
+        {
+            "protocol": PROTOCOL_VERSION,
+            "min_protocol": MIN_PROTOCOL_VERSION,
+            "version": str(integration.version) if integration.version else None,
+            "loaded": _domain_data(hass, DATA_ENTRY) is not None,
+        },
+    )
 
 
 @callback

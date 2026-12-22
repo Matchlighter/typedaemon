@@ -40,6 +40,7 @@ import { HomeAssistantApi, homeAssistantApi } from './api';
 import { syncEntityTypes, type EntityTypesConfig, type HassServiceName, type ServiceCallArgs, type StringLike } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
+import { checkIntegration, describeIntegrationStatus, integrationStatusRow, sameIntegrationStatus, type IntegrationStatus } from './integration_compat';
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore } from './entity_api/store';
@@ -148,7 +149,8 @@ export interface HomeAssistantPluginConfig {
      *   `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`) are ignored, with a warning.
      *
      * Switching keeps each entity's `entity_id` and customizations (not device-level ones, nor entities registered
-     * without auto-clean). TypeDaemon and the integration must be the same release.
+     * without auto-clean). The integration doesn't need updating with every TypeDaemon release: TypeDaemon checks its
+     * protocol version on connect and warns when either side needs updating.
      *
      * The deprecated `stream_camera` ignores this option and always uses the integration. MQTT is only required when an
      * app uses an MQTT entity.
@@ -313,8 +315,26 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
     get connectionState() { return this._connectionState }
     get statusSummary() {
         if (this._connectionState !== 'connected' || !this._synced_store) return undefined;
-        return [{ label: 'WebSocket', value: `subscribed · ${Object.keys(this.entities ?? {}).length} entities` }];
+        const rows = [{ label: 'WebSocket', value: `subscribed · ${Object.keys(this.entities ?? {}).length} entities` }];
+        const integration = integrationStatusRow(this._integration);
+        if (integration) rows.push(integration);
+        return rows;
     }
+
+    private _integration: IntegrationStatus | undefined;
+    /** HA's TypeDaemon integration, and whether it speaks a protocol this TypeDaemon understands. Checked on every (re)connect */
+    get integration() { return this._integration }
+
+    private async refreshIntegration() {
+        const status = await checkIntegration((type, params) => this.request(type, params));
+        const changed = !sameIntegrationStatus(this._integration, status);
+        this._integration = status;
+        if (!changed) return;
+        const { level, message } = describeIntegrationStatus(status);
+        this[HyperWrapper].logMessage(level, message);
+        this.connectionChanged();
+    }
+
     get connectionTarget() { return partialHaConnection(this.config).url }
 
     private _haBaseUrl: string | undefined;
@@ -391,12 +411,15 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
 
         this.setConnectionState('connected');
         void this.refreshBaseUrl();
+        void this.refreshIntegration();
         this.addCleanup(() => this.setConnectionState('disconnected'));
 
         this._ha_api.addEventListener("ready", () => {
             this[HyperWrapper].logMessage("info", `HA Websocket Ready`)
             this.setConnectionState('connected');
             void this.refreshBaseUrl();
+            // HA may have restarted with another integration version
+            void this.refreshIntegration();
         })
         this._ha_api.addEventListener("disconnected", () => {
             this[HyperWrapper].logMessage("warn", `HA Websocket Disconnected`)
