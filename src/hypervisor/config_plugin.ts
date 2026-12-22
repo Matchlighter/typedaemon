@@ -2,6 +2,12 @@
 import { merger } from "@matchlighter/common_library/data/config";
 
 import type { PluginDefinitionAppConfig, PluginDefinitionConfig } from "../plugins/definition";
+import type { HomeAssistantApi } from "../plugins/home_assistant/api";
+import type { homeAssistantPlugin } from "../plugins/home_assistant/definition";
+import type { HttpApi } from "../plugins/http/api";
+import type { httpPlugin } from "../plugins/http/definition";
+import type { MqttApi } from "../plugins/mqtt/api";
+import type { mqttPlugin } from "../plugins/mqtt/definition";
 import { LogLevel } from "./logging";
 
 /** Options every plugin entry accepts */
@@ -48,9 +54,10 @@ export interface OtherPluginConfig {
 }
 
 /**
- * Maps plugin `type` names to their config and API types. Built-in and external plugin types alike are added by
- * augmentation of `typedaemon/plugin` (not `@td`: TypeScript merges only one module's augmentations of a re-exported
- * interface, and plugin packages can't name `@td`), eg.:
+ * Maps plugin `type` names to their config and API types. Built-in types are declared here, so any program that sees
+ * the registry sees them (an augmentation elsewhere only applies where its file is part of the program). External
+ * types are added by augmentation of `typedaemon/plugin` (not `@td`: TypeScript merges only one module's augmentations
+ * of a re-exported interface, and plugin packages can't name `@td`), eg.:
  *
  * ```ts
  * declare module "typedaemon/plugin" {
@@ -58,7 +65,11 @@ export interface OtherPluginConfig {
  * }
  * ```
  */
-export interface PluginRegistry {}
+export interface PluginRegistry {
+    home_assistant: PluginRegistration<typeof homeAssistantPlugin, HomeAssistantApi>;
+    mqtt: PluginRegistration<typeof mqttPlugin, MqttApi>;
+    http: PluginRegistration<typeof httpPlugin, HttpApi>;
+}
 
 /** Builds a {@link PluginRegistry} entry from a plugin definition (its config types) and the type's API */
 export type PluginRegistration<D, A = never> = { config: PluginDefinitionConfig<D>, app_config: PluginDefinitionAppConfig<D> } & ([A] extends [never] ? {} : { api: A });
@@ -120,9 +131,7 @@ export type PluginConfiguration = BasePluginConfig & OtherPluginConfig;
  * type's config. (An external plugin type must be registered too; use `config: any` there to opt out of checking.)
  * Or a {@link SourcePluginConfig}: a plugin file without `type`, unchecked.
  */
-export type PluginEntryConfiguration = [PluginType] extends [never]
-    ? PluginConfiguration
-    : (BasePluginConfig & { [K in PluginType]: PluginConfig<K> }[PluginType]) | SourcePluginConfig;
+export type PluginEntryConfiguration = (BasePluginConfig & { [K in PluginType]: PluginConfig<K> }[PluginType]) | SourcePluginConfig;
 
 export const defaultPluginConfig: PluginConfiguration = {
     type: null,
