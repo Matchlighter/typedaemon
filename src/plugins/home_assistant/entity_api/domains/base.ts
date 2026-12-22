@@ -13,17 +13,12 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
      * @param id The entity's id; defaults to the property name when created with a decorator
      * @param options The domain's options
      */
-    constructor(id: string, options?: TDAbstractEntityOptions & O & LegacyMqttOptions<O>) {
-        const { options: lifted, moved } = liftLegacyMqttOptions(options);
-        super(id, lifted);
-        this.legacy_mqtt_options = moved;
+    constructor(id: string, options?: TDAbstractEntityOptions & O) {
+        super(id, options);
     }
 
-    /** The options the entity was created with (MQTT-only ones given at the top level moved under `mqtt`) */
+    /** The options the entity was created with */
     declare readonly options: Readonly<TDAbstractEntityOptions & O>;
-
-    /** @internal MQTT-only options the app gave at the top level, moved under `mqtt` (warned about on registering) */
-    readonly legacy_mqtt_options: readonly string[];
 
     @observable private accessor _state: T;
 
@@ -219,8 +214,8 @@ export type EntityClassServices<T extends EntityClass<any, any, any>> = T extend
 
 /** The state type of an {@link EntityClass} */
 export type EntityClassType<T extends EntityClass<any, any>> = T extends EntityClass<infer S, any, any> ? S : never;
-/** The options of an {@link EntityClass} (with, for one release, its `mqtt` options at the top level: see `LegacyMqttOptions`) */
-export type EntityClassOptions<T extends EntityClass<any, any>> = T extends EntityClass<any, any, infer O> ? O & TDAbstractEntityOptions & LegacyMqttOptions<O> : never;
+/** The options of an {@link EntityClass} */
+export type EntityClassOptions<T extends EntityClass<any, any>> = T extends EntityClass<any, any, infer O> ? O & TDAbstractEntityOptions : never;
 
 /** Copy the given (defined) options into discovery data verbatim */
 export function discoveryPassOptions<O extends {}>(options: O | undefined, keys: (keyof O)[]) {
@@ -449,27 +444,5 @@ export interface MqttEntityOptions<M = MqttOptionsCommon> {
     mqtt?: M;
 }
 
-/** @deprecated The MQTT options moved under `mqtt` (`MqttOptionsCommonW`); top-level ones still work for one release */
+/** @deprecated The MQTT options moved under `mqtt`: use `MqttOptionsCommonW` */
 export type EntityOptionsCommonW = MqttOptionsCommonW;
-
-/**
- * Deprecated, for one release: an entity's `mqtt` options given at the top level (`{ qos: 1 }` for `{ mqtt: { qos: 1 } }`).
- * They're moved under `mqtt` (where `mqtt` doesn't set them) with a warning.
- */
-export type LegacyMqttOptions<O> = O extends { mqtt?: infer M } ? { [K in keyof NonNullable<M>]?: NonNullable<M>[K] } : {};
-
-/** Options that only ever meant something to HA's MQTT discovery, when given at the top level (see `LegacyMqttOptions`) */
-const LEGACY_MQTT_OPTION = (key: string) =>
-    ["qos", "retain", "optimistic", "encoding", "expire_after", "off_delay"].includes(key) || key.endsWith("_template") || key.endsWith("_topic");
-
-/** `options` with the top-level MQTT-only ones moved under `mqtt` (where it doesn't set them), and the keys moved */
-export function liftLegacyMqttOptions<O extends {}>(options: O | undefined): { options: O | undefined, moved: string[] } {
-    const moved = Object.keys(options ?? {}).filter(k => k != "mqtt" && options![k] !== undefined && LEGACY_MQTT_OPTION(k));
-    if (!moved.length) return { options, moved };
-    const rest: Record<string, any> = { ...options }, mqtt: Record<string, any> = { ...(options as any).mqtt };
-    for (const k of moved) {
-        if (mqtt[k] === undefined) mqtt[k] = rest[k];
-        delete rest[k];
-    }
-    return { options: { ...rest, mqtt } as unknown as O, moved };
-}

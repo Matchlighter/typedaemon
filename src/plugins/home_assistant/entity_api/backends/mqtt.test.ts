@@ -42,11 +42,4 @@ describe("`mqtt` entity options", () => {
         expect(logs).toEqual([]);
     });
 
-    it("still work at the top level (deprecated, for one release), with a warning; `mqtt` wins", async () => {
-        const sw = new TDSwitch("uuid:ent1", { qos: 1, retain: true, mqtt: { retain: false } } as any);
-        expect((sw as any).options).toEqual({ mqtt: { qos: 1, retain: false } });
-        const { dd, logs } = await discovered(sw);
-        expect(dd).toMatchObject({ qos: 1, retain: false });
-        expect(logs).toEqual([{ level: "warn", message: expect.stringMatching(/'ent1': MQTT options at the top level are deprecated.*under `mqtt`: qos, retain$/) }]);
-    });
 });

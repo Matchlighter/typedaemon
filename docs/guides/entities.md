@@ -213,8 +213,8 @@ Options that only HA's MQTT discovery reads go under the entity's `mqtt` option:
 const motion = new ha.entity.binary_sensor("motion", { device_class: "motion", mqtt: { off_delay: 30, qos: 1 } });
 ```
 
-::: warning Deprecated: MQTT options at the top level
-Before 0.9 these options sat at the top level (`{ off_delay: 30 }`). That still works in 0.9, with a warning in the app's log, and stops working in the next release. Move them under `mqtt`. Where both are given, `mqtt` wins.
+::: warning Changed in 0.9
+Before 0.9 these options sat at the top level (`{ off_delay: 30 }`). Move them under `mqtt`.
 :::
 
 `mqtt.optimistic` is HA's MQTT flag: HA shows a command's result without waiting for TypeDaemon to publish the new state. TypeDaemon's own optimistic updates, where an unhandled command updates the entity's state, are a separate thing and work on both backends. HA's MQTT integration implements `mqtt.expire_after` (sensor and binary sensor) and `mqtt.off_delay` (binary sensor), so over the integration a sensor never expires and a binary sensor doesn't turn itself off. Do that in the app if you need it.
