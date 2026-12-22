@@ -20,7 +20,3 @@ get front_door() {
 Over the integration, the image travels base64-encoded inside a websocket message, and HA closes the connection on a message over 4 MiB. TypeDaemon doesn't send a larger one and logs an error instead, so keep images under about 3 MiB. Every change to the camera's attributes or name sends the image again.
 
 HA doesn't share devices across integrations, so a camera created over the integration sits on a TypeDaemon-integration device that mirrors the app's device, not on the app's MQTT device.
-
-## `stream_camera` (deprecated)
-
-`ha.entity.stream_camera` is the older stream camera. Its state is the stream URL, and it always uses the integration, whatever the `entities` option says. It still works, but new code should use `camera` with `stream_source`. Switching an existing one to `camera` gives it a new HA unique id (`td-<app>-camera-<id>` instead of `td-<app>-stream_camera-<id>`), so HA creates a new entity and auto-clean removes the old one.

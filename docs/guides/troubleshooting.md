@@ -48,7 +48,7 @@ TypeDaemon couldn't find a timezone and guessed one. Set `location.timezone` in 
 
 ### Custom actions or camera streams don't work
 
-Both need the [companion integration](./home-assistant#companion-integration) installed and added in HA, and a camera's stream needs `entities: "integration"` too (`stream_camera` uses the integration whatever that option says). If they stopped registering after an update, the integration and TypeDaemon are on different releases: update both and restart HA.
+Both need the [companion integration](./home-assistant#companion-integration) installed and added in HA, and a camera's stream needs `entities: "integration"` too. If they stopped registering after an update, the integration and TypeDaemon are on different releases: update both and restart HA.
 
 ### `td` says "Unable to connect to TypeDaemon"
 

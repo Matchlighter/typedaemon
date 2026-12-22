@@ -141,7 +141,6 @@ Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and 
 | `select` | both | accessor (read/write) |
 | `sensor` | both | getter/accessor |
 | `siren` | both | |
-| [`stream_camera`](./entities/camera) (deprecated) | integration | getter/accessor (stream URL) |
 | `switch` | both | accessor (read/write) |
 | `tag` | both | |
 | `text` | both | accessor (read/write) |

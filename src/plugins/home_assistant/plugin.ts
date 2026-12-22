@@ -156,8 +156,7 @@ export interface HomeAssistantPluginConfig {
      * without auto-clean). The integration doesn't need updating with every TypeDaemon release: TypeDaemon checks its
      * protocol version on connect and warns when either side needs updating.
      *
-     * The deprecated `stream_camera` ignores this option and always uses the integration. MQTT is only required when an
-     * app uses an MQTT entity.
+     * MQTT is only required when an app uses an MQTT entity.
      * See https://matchlighter.github.io/typedaemon/guides/entities#entity-backends
      */
     entities?: EntitiesOption;

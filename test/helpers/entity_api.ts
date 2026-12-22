@@ -65,6 +65,20 @@ export function fakeStore() {
 /** Stand-in for the store's `HomeAssistantPlugin` */
 export const fakePlugin = () => ({ [HyperWrapper]: { id: "ha" } });
 
+/** The app's persisted storage (the calls the entity API makes), in memory */
+export function memoryStorage() {
+    const kv: Record<string, any> = {};
+    return {
+        kv,
+        getValue: (k: string) => kv[k],
+        setValue: (k: string, v: any) => { kv[k] = v },
+        objectSet: (k: string, sub: string, v: any) => {
+            kv[k] ??= {};
+            if (v === undefined) delete kv[k][sub]; else kv[k][sub] = v;
+        },
+    };
+}
+
 /** Stand-in for the entity's `ApplicationInstance`, with empty persisted storage */
 export const fakeApplication = () => ({
     uuid: "app1",

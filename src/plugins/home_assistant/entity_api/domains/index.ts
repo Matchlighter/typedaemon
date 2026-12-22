@@ -27,7 +27,6 @@ import { TDRadioFrequencyTransmitter } from "./radio_frequency";
 import { TDRemote } from "./remote";
 import { TDScene } from "./scene";
 import { TDSiren } from "./siren";
-import { TDStreamCamera } from "./stream_camera";
 import { TDSelect } from "./select";
 import { TDSensor } from "./sensor";
 import { TDSwitch } from "./switch";
@@ -104,8 +103,6 @@ export const domain_entities = {
     siren: TDSiren,
     /** The `sensor` entity class: `new ha.entity.sensor(id, options)`, then `ha.registerEntity()` */
     sensor: TDSensor,
-    /** @deprecated Use `camera` with the `stream_source` option. HA `camera` whose state is its stream URL, always via the companion integration */
-    stream_camera: TDStreamCamera,
     /** The `switch` entity class: `new ha.entity.switch(id, options)`, then `ha.registerEntity()` */
     switch: TDSwitch,
     /** The `tag` entity class: `new ha.entity.tag(id, options)`, then `ha.registerEntity()` */
