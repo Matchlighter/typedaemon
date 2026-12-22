@@ -8,6 +8,7 @@ import { AppRoute } from './views/AppRoute';
 import { Entities } from './views/Entities';
 import { Overview } from './views/Overview';
 import { Plugins } from './views/Plugins';
+import { Storage } from './views/Storage';
 import { More } from './views/More';
 
 /**
@@ -48,6 +49,11 @@ export const routes: RouteDef[] = [
         key: 'plugins', label: 'Plugins', nav: true,
         // `#/plugins` = list; `#/plugins/<id>` = list + that plugin's inline detail panel
         render: ({ segments: [, id] }) => <Plugins selected={id} />,
+    },
+    {
+        key: 'storage', label: 'Storage', nav: true,
+        // `#/storage` = every store + the first one with keys; `#/storage/app/<id>`, `#/storage/shared/<name>` = that store
+        render: ({ segments: [, kind, id] }) => <Storage kind={kind} id={id} />,
     },
     { key: 'logs', label: 'Logs', nav: true, phone: true, icon: mdiTextLong, render: () => <Logs /> },
     { key: 'system', label: 'System', nav: true, render: () => <System /> },

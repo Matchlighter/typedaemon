@@ -71,3 +71,18 @@ describe('plugins route', () => {
         expect(detail()).not.toBeNull();
     });
 });
+
+describe('nav', () => {
+    it('lists Storage after Plugins, without a badge', async () => {
+        const { navRoutes } = await import('./routes');
+        expect(navRoutes.map(r => r.label)).toEqual(['Overview', 'Apps', 'Entities', 'Plugins', 'Storage', 'Logs', 'System']);
+    });
+
+    it('/storage/<kind>/<id> selects that store', async () => {
+        const { routes } = await import('./routes');
+        await act(async () => { root.render(<>{routes.find(r => r.key === 'storage')!.render({ segments: ['storage', 'shared', 'presence'] } as any)}</>) });
+        act(() => sock.current.open());
+        expect(sock.current.sent[0]).toMatchObject({ topic: 'stores' });
+        expect(host.querySelector('h1')!.textContent).toBe('Storage');
+    });
+});

@@ -1,9 +1,11 @@
-import type { AppStorageDelta, AppStorageSnapshot, StorageRow } from '@protocol';
+import type { StorageDelta, StorageRow, StorageSnapshot, StoreSummaryRow } from '@protocol';
 import { lazy } from '../components/json_model';
+import type { BadgeState } from '../components/StateBadge';
+import { plural } from '../format';
 import { applyKeyedDelta } from './keyed_rows';
 
-/** Fold an `appStorage` topic delta into the snapshot */
-export const applyStorageDelta = (cur: AppStorageSnapshot, d: AppStorageDelta): AppStorageSnapshot =>
+/** Fold an `appStorage` / `sharedStorage` topic delta into the snapshot */
+export const applyStorageDelta = (cur: StorageSnapshot, d: StorageDelta): StorageSnapshot =>
     ({ ...cur, rows: applyKeyedDelta(cur.rows, d) });
 
 /** The value to show: the real one, or a placeholder the JSON viewer fetches on expand */
@@ -17,4 +19,34 @@ export function visibleStorageRows(rows: StorageRow[], showInternal: boolean, fi
         rows: rows.filter(r => (showInternal || !r.internal) && r.key.toLowerCase().includes(needle)).sort((a, b) => a.key.localeCompare(b.key)),
         internal,
     };
+}
+
+/** State badge of a store: its app's state (orphan first), or whether a shared store is loaded */
+export function storeBadge(r: StoreSummaryRow): BadgeState {
+    if (r.kind === 'shared') return { kind: 'store', state: r.loaded ? 'loaded' : 'unloaded' };
+    return { kind: 'app', state: r.orphan ? 'orphan' : r.state ?? 'stopped' };
+}
+
+const byName = (a: StoreSummaryRow, b: StoreSummaryRow) => a.name.localeCompare(b.name);
+
+/** The Storage list's groups, each sorted by name; `filter`: case-insensitive substring of the store's name or id */
+export function storeGroups(rows: StoreSummaryRow[], filter = '') {
+    const needle = filter.trim().toLowerCase();
+    const shown = rows.filter(r => !needle || r.name.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)).sort(byName);
+    return { apps: shown.filter(r => r.kind === 'app'), shared: shown.filter(r => r.kind === 'shared') };
+}
+
+/** What `#/storage` opens with nothing selected: the first store (in list order) with keys, else the first one */
+export function defaultStore(rows: StoreSummaryRow[]): StoreSummaryRow | undefined {
+    const { apps, shared } = storeGroups(rows);
+    const all = [...apps, ...shared];
+    return all.find(r => r.keys > 0) ?? all[0];
+}
+
+/** List row's second line: key count (app stores: `empty` without keys), and for shared stores who used it this run */
+export function storeLine(r: StoreSummaryRow): string {
+    const keys = r.kind === 'app' && r.keys === 0 ? 'empty' : plural(r.keys, 'key');
+    if (r.kind === 'app') return keys;
+    if (r.usedBy?.length) return `${keys}, used by ${r.usedBy.join(', ')}`;
+    return r.loaded ? keys : `${keys}, not loaded`;
 }
