@@ -19,10 +19,10 @@ describe("`mqtt` entity options typing", () => {
         new entity.switch("s", { mqtt: { icon: "mdi:x" } });
     });
 
-    typeTest("still takes them at the top level (deprecated, for one release)", () => {
-        new entity.switch("s", { qos: 1, retain: true });
+    typeTest("refuses them at the top level", () => {
+        // @ts-expect-error MQTT options go under `mqtt`
+        new entity.switch("s", { qos: 1 });
+        // @ts-expect-error MQTT options go under `mqtt`
         entity.binary_sensor({ id: "b", expire_after: 30 });
-        // @ts-expect-error only the domain's own MQTT options
-        new entity.sensor("t", { retain: true });
     });
 });

@@ -57,15 +57,8 @@ function backendOnlyOptions(kind: EntityBackendKind, entity: TDAbstractEntity<an
 /** Backend names as the user knows them (the `entities` option) */
 const BACKEND_LABEL: Record<EntityBackendKind, string> = { mqtt: "MQTT", websocket: "integration" };
 
-/**
- * Warn about the entity's options that backend `kind` ignores (those only another backend reads), and about MQTT
- * options given at the top level (deprecated: see `LegacyMqttOptions`)
- */
+/** Warn about the entity's options that backend `kind` ignores (those only another backend reads) */
 export function warnIgnoredOptions(kind: EntityBackendKind, entity: TDAbstractEntity<any>, log: (level: LogLevel, ...args: any[]) => void) {
-    const legacy: readonly string[] = (entity as any).legacy_mqtt_options ?? [];
-    if (legacy.length) {
-        log("warn", `Entity '${entity.uuid}': MQTT options at the top level are deprecated and will stop working in the next release; move them under \`mqtt\`: ${legacy.join(", ")}`);
-    }
     for (const other of Object.keys(BACKEND_LABEL) as EntityBackendKind[]) {
         if (other == kind) continue;
         const ignored = backendOnlyOptions(other, entity);
