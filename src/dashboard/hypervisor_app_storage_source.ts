@@ -54,14 +54,6 @@ const isOrphanDir = (host: Pick<AppStorageHost, 'defaultAppOperatingDirectory'>,
     try { return fs.lstatSync(host.defaultAppOperatingDirectory(id)).isDirectory() } catch { return false }
 };
 
-/** The store file of a configured, running or orphan app; throws for any other id */
-export function appStoreFile(host: Pick<AppStorageHost, 'getApplication' | 'currentConfig' | 'defaultAppOperatingDirectory' | 'defaultAppPersistenceFile'>, id: string) {
-    const live = host.getApplication(id);
-    // Neither configured nor running: an orphan, if its (default) operating dir is still there
-    if (!live && !host.currentConfig.apps?.[id] && !isOrphanDir(host, id)) throw new Error(`Unknown app: ${id}`);
-    return live ? live.persistence_file : host.defaultAppPersistenceFile(id);
-}
-
 /** Every key of `store` as a row; `file` (the store's file) dates keys not written during this run */
 export function storageRows(store: PersistentStorage, file: string): StorageRow[] {
     const fallback = fileMtime(file);
@@ -81,7 +73,12 @@ export function hypervisorAppStorageSource(host: AppStorageHost): AppStorageSour
 } {
     const instance = (id: string) => host.getApplication(id);
 
-    const fileOf = (id: string) => appStoreFile(host, id);
+    const fileOf = (id: string) => {
+        const live = instance(id);
+        // Neither configured nor running: an orphan, if its (default) operating dir is still there
+        if (!live && !host.currentConfig.apps?.[id] && !isOrphanDir(host, id)) throw new Error(`Unknown app: ${id}`);
+        return live ? live.persistence_file : host.defaultAppPersistenceFile(id);
+    };
 
     /** Run `fn` on `live`'s open store, or on a temporary load of the app's file if it has none open */
     const useStore = async <T>(id: string, live: ApplicationInstance | undefined, fn: (s: PersistentStorage) => Promise<T> | T, mutates = false): Promise<T> => {

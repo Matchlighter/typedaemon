@@ -51,12 +51,15 @@ function StoreGroup({ title, total, rows, selected, empty }: { title: string; to
     );
 }
 
+/** App states whose store is read from its file (the app has none open) */
+const NOT_RUNNING: StoreSummaryRow['state'][] = ['stopping', 'stopped', 'dead'];
+
 /** Meta line of the selected store */
 function storeMeta(r: StoreSummaryRow) {
     if (r.kind === 'app' && r.keys === 0) return <>No stored keys.</>;
     const write = r.lastWriteAt !== undefined && <>, last write <RelativeTime at={r.lastWriteAt} /></>;
     const counts = <>{plural(r.keys, 'key')}, {formatBytes(r.bytes)}{write}</>;
-    if (r.kind === 'app') return <>{counts}{r.state !== 'started' && '. Read from the file; the app is not running.'}</>;
+    if (r.kind === 'app') return <>{counts}{(r.orphan || NOT_RUNNING.includes(r.state!)) && '. Read from the file; the app is not running.'}</>;
     const users = r.usedBy?.length ? `used this run by ${r.usedBy.join(', ')}`
         : r.loaded ? 'no app has used it this run' : 'no app has loaded it since the last restart';
     return <>{counts}, {users}</>;

@@ -452,6 +452,33 @@ describe("SharedStorages", () => {
         await shared.dispose();
     });
 
+    it("concurrent loads share one complete load", async () => {
+        tmp.write("other.jkv", `SET {"a":1}\n`);
+        const shared = new SharedStorages(tmp.dir);
+        const [x, y] = await Promise.all([shared.load("other"), shared.load("other")]);
+        expect(x).toBe(y);
+        expect(x.getValue("a")).toBe(1);
+        await shared.dispose();
+    });
+
+    it("a failed load rejects, lists nothing and is retried on the next call", async () => {
+        tmp.write("bad.jkv", `MRG {oops\nMRG {"a":1}\n`);
+        const shared = new SharedStorages(tmp.dir);
+        await expect(shared.load("bad")).rejects.toThrow();
+        expect(shared.list()).toEqual([]);
+        expect(shared.get("bad")).toBeUndefined();
+        tmp.write("bad.jkv", `SET {"a":2}\n`);
+        expect((await shared.load("bad")).getValue("a")).toBe(2);
+        await shared.dispose();
+    });
+
+    it("knows no store named like an Object property", async () => {
+        const shared = new SharedStorages(tmp.dir);
+        expect(shared.get("constructor")).toBeUndefined();
+        expect(shared.get("__proto__")).toBeUndefined();
+        expect(shared.usedBy("toString")).toEqual([]);
+    });
+
     it("lists nothing on disk when the folder does not exist", async () => {
         expect(await new SharedStorages(tmp.path("missing")).listOnDisk()).toEqual([]);
     });

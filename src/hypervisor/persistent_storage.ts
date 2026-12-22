@@ -478,7 +478,8 @@ export class SharedStorages extends TypedEmitter<SharedStoragesEvents> {
     private _primary: PersistentStorage;
     get primary() { return this._primary }
 
-    private users: Record<string, Set<string>> = {};
+    // Null prototype: names are arbitrary strings (eg `constructor`)
+    private users: Record<string, Set<string>> = Object.create(null);
 
     /** Record that an app accessed a store (this run only; not persisted) */
     noteUse(name: string, appId: string | undefined) {
@@ -492,21 +493,31 @@ export class SharedStorages extends TypedEmitter<SharedStoragesEvents> {
     /** Ids of apps that accessed a store since start, sorted */
     usedBy(name: string): string[] { return [...(this.users[name] ?? [])].sort() }
 
-    private loaded_storages: Record<string, PersistentStorage> = {};
+    private loaded_storages: Record<string, PersistentStorage> = Object.create(null);
+    private loading: Record<string, Promise<PersistentStorage>> = Object.create(null);
 
     async initialize() {
         this._primary = await this.load("default");
     }
 
-    async load(name: string) {
-        let storage = this.loaded_storages[name];
-        if (!storage) {
-            storage = this.loaded_storages[name] = new PersistentStorage(this.fileOf(name));
+    /**
+     * The store, loaded once: concurrent callers share the load and get the store only once it is complete. A failed load
+     * rejects every one of them and is not kept (the next call reads the file again)
+     */
+    load(name: string): Promise<PersistentStorage> {
+        return this.loading[name] ??= (async () => {
+            const storage = new PersistentStorage(this.fileOf(name));
+            try {
+                await storage.load();
+            } catch (ex) {
+                delete this.loading[name];
+                throw ex;
+            }
             storage.on("change", (change) => this.emit("change", name, change));
-            await storage.load();
+            this.loaded_storages[name] = storage;
             this.emit("usage", name);
-        }
-        return storage;
+            return storage;
+        })();
     }
 
     async dispose() {
