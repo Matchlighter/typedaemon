@@ -3,12 +3,14 @@ import { RouteStore, type HashHost, parseHash } from './route_store';
 
 function fakeHost(hash = '') {
     const listeners = new Set<() => void>();
+    const replaced: string[] = [];
     const host: HashHost = {
         get hash() { return hash },
         set hash(v: string) { hash = v.startsWith('#') ? v : '#' + v; listeners.forEach(l => l()); },
+        replace: v => { hash = v; replaced.push(v); },
         onChange: cb => { listeners.add(cb); return () => listeners.delete(cb); },
     };
-    return { host, setExternally: (h: string) => { hash = h; listeners.forEach(l => l()); } };
+    return { host, replaced, setExternally: (h: string) => { hash = h; listeners.forEach(l => l()); } };
 }
 
 describe('parseHash', () => {
@@ -39,6 +41,14 @@ describe('RouteStore', () => {
         expect(host.hash).toBe('#/apps/lights?tab=logs');
         expect(r.path).toBe('/apps/lights');
         expect(r.query).toEqual({ tab: 'logs' });
+    });
+
+    it('navigate with `replace` stays in the current history entry', () => {
+        const { host, replaced } = fakeHost('#/calls');
+        const r = new RouteStore(host);
+        r.navigate('/calls', { src: 'a' }, { replace: true });
+        expect(replaced).toEqual(['#/calls?src=a']);
+        expect(r.query).toEqual({ src: 'a' });
     });
 
     it('follows external hash changes (back/forward)', () => {

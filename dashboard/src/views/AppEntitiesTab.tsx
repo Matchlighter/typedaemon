@@ -59,7 +59,7 @@ export class AppEntitiesTab extends Component<{ appId: string }> {
                     syncingLabel="Syncing entities…"
                 >
                     <EntityTable rows={rows.map(r => ({
-                        key: r.key, entityId: displayEntityId(r), name: r.name, domain: r.domain, state: r.state, linked: r.linked,
+                        key: r.key, entityId: displayEntityId(r), haEntityId: r.entityId, name: r.name, domain: r.domain, state: r.state, linked: r.linked,
                         stale: down.has(r.plugin), autoClean: r.autoClean, persistState: r.persistState,
                         detailHref: entityHref(`${this.props.appId}/${r.key}`),
                         ha: r.entityId ? haEntityHref(r.entityId, haBaseUrl) : undefined,

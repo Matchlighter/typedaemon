@@ -44,6 +44,11 @@ describe('EntityRow', () => {
         expect(html({ owner: { id: 'lights' } })).not.toContain('<a');
     });
 
+    it('tags HA input helpers', () => {
+        expect(html({ entityId: 'input_number.target' })).toMatch(/<span[^>]*class="chip"[^>]*>input<\/span>/);
+        expect(html()).not.toContain('>input<');
+    });
+
     it('flags render only when set', () => {
         expect(html()).not.toContain('auto_clean');
         const out = html({ autoClean: true, persistState: true });

@@ -93,7 +93,7 @@ describe('Cross-app calls view', () => {
         await mount();
         await snapshot({});
         await click(button('Swap source and target'));
-        expect(sock.route.navigate).toHaveBeenLastCalledWith('/calls', { dst: 'lights' });
+        expect(sock.route.navigate).toHaveBeenLastCalledWith('/calls', { dst: 'lights' }, { replace: true });
     });
 
     it('outcome chips narrow Recent to failures', async () => {

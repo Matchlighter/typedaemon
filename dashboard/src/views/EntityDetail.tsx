@@ -5,7 +5,7 @@ import { observer } from 'mobx-react';
 import { Component } from 'react';
 import { app } from '../app';
 import { Chip } from '../components/Chip';
-import { domainIcon } from '../components/EntityRow';
+import { domainIcon, InputTag, MoreInfoButton } from '../components/EntityRow';
 import { Icon } from '../components/Icon';
 import { JsonViewer } from '../components/JsonViewer';
 import { ListStates } from '../components/ListStates';
@@ -47,6 +47,7 @@ export class EntityPanel extends Component<EntityPanelProps> {
                     <h2 id="entp-title">{e.name || displayEntityId(e)}</h2>
                     {e.name && <span className="mono entp-id">{displayEntityId(e)}</span>}
                 </div>
+                <MoreInfoButton entityId={e.entityId} />
                 <a className="icon-btn" href={RouteStore.href('/entities')} aria-label="Close detail" title="Close"><Icon path={mdiClose} size={16} /></a>
             </header>
         );
@@ -70,7 +71,7 @@ export class EntityPanel extends Component<EntityPanelProps> {
                             {e.persistState && <Chip mono>persist_state</Chip>}
                         </dd></>
                     )}
-                    <dt>Domain</dt><dd className="mono">{e.domain}</dd>
+                    <dt>Domain</dt><dd className="mono">{e.domain} <InputTag domain={e.domain} /></dd>
                     <dt>Plugin</dt><dd className="mono">{e.plugin}</dd>
                     <dt>Last updated</dt><dd>{time(e.lastUpdated)}</dd>
                 </dl>

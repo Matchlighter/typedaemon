@@ -49,21 +49,31 @@ describe('store list', () => {
 
     it('groups app and shared stores, each sorted by name, filtered by name or id', () => {
         const g = storeGroups(rows);
-        expect(g.apps.map(r => r.id)).toEqual(['hvac', 'lights']);
+        expect(g.apps.map(r => r.id)).toEqual(['hvac']);
         expect(g.shared.map(r => r.id)).toEqual(['default', 'presence']);
-        expect(storeGroups(rows, ' LIG ').apps.map(r => r.id)).toEqual(['lights']);
-        expect(storeGroups(rows, 'pres').shared.map(r => r.id)).toEqual(['presence']);
+        expect(storeGroups(rows, { filter: ' HV ' }).apps.map(r => r.id)).toEqual(['hvac']);
+        expect(storeGroups(rows, { filter: 'pres' }).shared.map(r => r.id)).toEqual(['presence']);
     });
 
-    it('opens the first store with keys, in list order; else the first', () => {
+    it('leaves out empty app stores, except the selected one and unreadable ones', () => {
+        const apps = (selected?: string, showInternal?: boolean) => storeGroups([...rows, store({ kind: 'app', id: 'internal', internalKeys: 2 }), store({ kind: 'app', id: 'bad', error: 'x' })], { selected, showInternal }).apps.map(r => r.id);
+        expect(apps()).toEqual(['bad', 'hvac']);
+        expect(apps(undefined, true)).toEqual(['bad', 'hvac', 'internal']);
+        expect(apps('app:lights')).toEqual(['bad', 'hvac', 'lights']);
+        expect(storeGroups([store({ kind: 'shared', id: 's' })]).shared).toHaveLength(1);
+    });
+
+    it('opens the first store with keys, in list order; else the first listed', () => {
         expect(defaultStore(rows)!.id).toBe('hvac');
-        expect(defaultStore([store({ kind: 'shared', id: 'b' }), store({ kind: 'app', id: 'a' })])!.id).toBe('a');
+        expect(defaultStore([store({ kind: 'shared', id: 'b' }), store({ kind: 'app', id: 'a' })])!.id).toBe('b');
         expect(defaultStore([])).toBeUndefined();
     });
 
     it('describes each row', () => {
         expect(storeLine(store({ kind: 'app', id: 'a' }))).toBe('empty');
         expect(storeLine(store({ kind: 'app', id: 'a', keys: 1 }))).toBe('1 key');
+        expect(storeLine(store({ kind: 'app', id: 'a', internalKeys: 2 }))).toBe('empty');
+        expect(storeLine(store({ kind: 'app', id: 'a', keys: 1, internalKeys: 2 }), true)).toBe('1 key, 2 internal keys');
         expect(storeLine(store({ kind: 'shared', id: 's', keys: 2, loaded: true, usedBy: ['a', 'b'] }))).toBe('2 keys, used by a, b');
         expect(storeLine(store({ kind: 'shared', id: 's', keys: 0, loaded: true, usedBy: [] }))).toBe('0 keys');
         expect(storeLine(store({ kind: 'shared', id: 's', keys: 2, loaded: false, usedBy: [] }))).toBe('2 keys, not loaded');

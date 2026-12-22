@@ -73,7 +73,7 @@ export class Entities extends Component<{ /** `GlobalEntityRow.key` whose detail
                     syncingLabel="Syncing entities…"
                 >
                     <EntityTable virtual label="Entities" columns={{ owner: true, domain: false, flags: false }} rows={rows.map(r => ({
-                        key: r.key, entityId: displayEntityId(r), name: r.name, domain: r.domain, state: r.state, linked: r.linked,
+                        key: r.key, entityId: displayEntityId(r), haEntityId: r.entityId, name: r.name, domain: r.domain, state: r.state, linked: r.linked,
                         selected: r.key === selected, stale: down.has(r.plugin), detailHref: entityHref(r.key),
                         owner: { id: r.app, orphan: r.orphan, href: appHref(r.app) },
                         // An orphan's app isn't running, so `entity.delete` can't reach it: its cleanup (all of its leftovers at once) is on its page

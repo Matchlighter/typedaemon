@@ -184,7 +184,7 @@ export class CrossCalls extends Component {
     private get filter(): CallFilter { return callFilterFromQuery(app.route.query); }
 
     private setFilter(next: CallFilter) {
-        app.route.navigate('/calls', callFilterQuery({ ...this.filter, ...next }));
+        app.route.navigate('/calls', callFilterQuery({ ...this.filter, ...next }), { replace: true });
     }
 
     /** What a capture streams: the filter bar and the mutes, applied on the server */

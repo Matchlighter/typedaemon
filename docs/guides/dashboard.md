@@ -4,7 +4,7 @@ The dashboard shows what TypeDaemon is doing: which apps are running, what they 
 
 ## Opening it
 
-With the add-on, open **TypeDaemon** in the Home Assistant sidebar. The dashboard is served through HA's ingress, so HA handles the login.
+With the add-on, open **TypeDaemon** in the Home Assistant sidebar. The dashboard is served through HA's ingress, so HA handles the login. The page you are on is part of HA's URL, so the browser's back and forward buttons, reloads and bookmarks work across HA and the dashboard.
 
 TypeDaemon serves the dashboard on its own port, `8099` by default (`dashboard.port` in the config). By default it only accepts requests that come through the Supervisor's ingress proxy. For direct access, for example in a Docker install, set `dashboard.token` in the config and pass it as `?token=<token>` or as an `Authorization: Bearer` header.
 
@@ -45,7 +45,7 @@ Click an app to open its page. The header shows its state and has **Restart** an
 
 ![Entities page](./dashboard/entities.png)
 
-Every entity created by any app, including orphans. Filter by app, domain or link status, or search by entity ID to answer "which app owns `sensor.foo`?". Click an entity for its live state and attributes, its owner and flags, and a link to it in Home Assistant.
+Every entity created by any app, including orphans. Filter by app, domain or link status, or search by entity ID to answer "which app owns `sensor.foo`?". Click an entity for its live state and attributes, its owner and flags, and a link to it in Home Assistant. Inside HA, the info button opens HA's own popup for the entity. The `input` tag marks [helpers](./entities) created with `ha.input.*`.
 
 ## Plugins
 
@@ -53,7 +53,7 @@ Each plugin's connection state and target (the HA websocket, the MQTT broker, th
 
 ## Storage
 
-Every store at a glance: each app's store (stopped and dead apps are read from their file, orphans are listed while their store file remains) and every shared store, loaded this run or only on disk, with which apps used it since the last restart. Counts and sizes leave out TypeDaemon's internal keys. Select a store to browse and filter its keys and values, live, and delete keys. Deleting a key only touches the store: an app that has it loaded keeps its in-memory value until it writes the key again or restarts.
+Every store at a glance: each app's store (stopped and dead apps are read from their file, orphans are listed while their store file remains; apps that have stored nothing are left out) and every shared store, loaded this run or only on disk, with which apps used it since the last restart. TypeDaemon's internal keys are left out unless you tick **Show internal keys**. Select a store to browse and filter its keys and values, live, and delete keys. Deleting a key only touches the store: an app that has it loaded keeps its in-memory value until it writes the key again or restarts.
 
 ## Cross-app calls
 

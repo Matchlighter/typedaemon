@@ -3,6 +3,7 @@ import type { GlobalEntityRow, ServerMessage } from '@protocol';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as haFrame from '../ha_frame';
 import { stubDialog } from '../test/dialog';
 import { stubLayout } from '../test/layout';
 import { FakeSocket } from '../test/fake_socket';
@@ -63,6 +64,31 @@ const sample = () => [
 ];
 
 describe('Entities view', () => {
+    it('tags input helpers', async () => {
+        await mount();
+        await snapshot([row('lights', 'input_number.level'), row('lights', 'light.hall')]);
+        expect(rowEls().map(r => [...r.querySelectorAll('.chip')].map(c => c.textContent))).toEqual([['input'], []]);
+    });
+
+    it("inside HA, offers HA's popup for entities HA knows", async () => {
+        const open = vi.fn();
+        const spy = vi.spyOn(haFrame, 'haMoreInfo').mockImplementation(id => () => open(id));
+        try {
+            await mount();
+            await snapshot([row('lights', 'light.hall'), row('lights', 'sensor.new', { entityId: undefined })]);
+            const buttons = host.querySelectorAll('.entity-more-info');
+            expect(buttons).toHaveLength(1);
+            click(buttons[0]);
+            expect(open).toHaveBeenCalledWith('light.hall');
+        } finally { spy.mockRestore(); }
+    });
+
+    it("outside HA, doesn't", async () => {
+        await mount();
+        await snapshot(sample());
+        expect(host.querySelector('.entity-more-info')).toBeNull();
+    });
+
     it('subscribes to the entities topic and shows syncing first', async () => {
         await mount();
         expect(sent()[0]).toMatchObject({ type: 'subscribe', topic: 'entities' });
