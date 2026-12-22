@@ -1,4 +1,4 @@
-import { autoCleanEntitiesKey, destroyUnlinkedEntity, registerAutocleaner, type AutoCleanEntry } from "./auto_cleaning";
+import { autoCleanEntitiesKey, destroyUnlinkedEntity, entityBackendsKey, registerAutocleaner, type AutoCleanEntry } from "./auto_cleaning";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 
 function setup(registry: Record<string, AutoCleanEntry>, tracked: string[] = []) {
@@ -43,6 +43,14 @@ describe('destroyUnlinkedEntity', () => {
         await expect(destroyUnlinkedEntity(store, 'a-sensor')).rejects.toThrow(/still linked/);
         expect(destroyed).toEqual([]);
         expect(Object.keys(kv[key])).toEqual(['a-sensor']);
+    });
+
+    it('forgets where the entity was created, leaving the other entries of the backend registry', async () => {
+        const { store, kv } = setup({ 'a-sensor': entry('a') });
+        const backends = entityBackendsKey(store.plugin);
+        kv[backends] = { 'a-sensor': entry('a'), 'h-sensor': entry('h') };
+        await destroyUnlinkedEntity(store, 'a-sensor');
+        expect(Object.keys(kv[backends])).toEqual(['h-sensor']);
     });
 
     it('rejects unknown keys', async () => {

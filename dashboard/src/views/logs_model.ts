@@ -54,6 +54,11 @@ export function filterLogs(rows: readonly LogRow[], f: LogFilters): LogRow[] {
         && matches(haystack(r)));
 }
 
+/** The first line at or after `ts` (epoch ms), else the newest one */
+export function lineAt(rows: readonly LogRow[], ts: number): LogRow | undefined {
+    return rows.find(r => r.ts >= ts) ?? rows[rows.length - 1];
+}
+
 export function lastError(rows: readonly LogRow[]): LogRow | undefined {
     for (let i = rows.length - 1; i >= 0; i--) if (rows[i].level === 'error') return rows[i];
     return undefined;

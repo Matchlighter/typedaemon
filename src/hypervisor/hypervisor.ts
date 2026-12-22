@@ -18,7 +18,8 @@ import { LifecycleHelper } from "../common/lifecycle_helper";
 import { cloneTree, DeepReadonly, fileExists, operationsDirectory, resolveSourceFile, timeoutPromise, watchFile } from "../common/util";
 
 import { controlSocketPath } from "../common/control_socket";
-import { saveAppRegistry, saveGeneratedTsconfig } from "../common/generate_tsconfig";
+import { installDaemonModuleResolution } from "../common/daemon_modules";
+import { saveAppRegistry, saveGeneratedTsconfig, savePluginRegistry } from "../common/generate_tsconfig";
 import { Plugin } from "../plugins/base";
 import { Application } from "../runtime/application";
 import { internal_sleep } from "../util";
@@ -37,8 +38,10 @@ import { appDirectory, environmentsDirectory, persistenceFile } from "./app_path
 import { assertOrphan, destroyOrphan, listOrphanIds, recordRemoval } from "./orphan_apps";
 import { installConfigDependencies } from "./packages";
 import { SharedStorages } from "./persistent_storage";
-import { registerPluginManifests } from "../plugins/manifest";
-import { PluginInstance } from "./plugin_instance";
+import { BUILTIN_PLUGINS, registerPluginManifests } from "../plugins/builtin";
+import { installedPackageVersion, localPluginSource, packagePluginSource, releasePluginPackage } from "../plugins/external";
+import { PluginResolver } from "../plugins/resolver";
+import { PluginInstance, type PluginHandle } from "./plugin_instance";
 import { ReplOptions, startRepl } from "./repl";
 
 
@@ -60,7 +63,19 @@ export type HypervisorEvents = {
 /** Log source of the hypervisor itself (what the dashboard calls "system") */
 const HYPERVISOR_LOG_SOURCE: LogSource = { kind: 'system', id: 'hypervisor' };
 
-export class Hypervisor extends TypedEmitter<HypervisorEvents> {
+/**
+ * The daemon, as plugin code sees it (`current.hypervisor`): a way to find other plugins.
+ *
+ * The daemon passes itself; this type only limits what plugins rely on. Don't implement it yourself.
+ */
+export interface HypervisorHandle {
+    /** The plugin running under `id` (in any state, including failed), if any. Not stopped ones */
+    getPlugin(id: string): PluginHandle | undefined;
+    /** Every running plugin, in any state */
+    listPlugins(): PluginHandle[];
+}
+
+export class Hypervisor extends TypedEmitter<HypervisorEvents> implements HypervisorHandle {
     constructor(private options: {
         working_directory: string,
         configFile?: string,
@@ -69,6 +84,23 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         super();
         // Built-in plugins' internal key prefixes must be known even when their plugin is not configured (and so never loaded)
         registerPluginManifests();
+        // Host code (config, plugins, hosted_modules) importing `typedaemon`/`@td` gets this daemon
+        installDaemonModuleResolution();
+    }
+
+    /**
+     * Where plugin types come from: built-ins first, then a local file (`source`, relative to the config directory),
+     * then an npm package named by `type` (installed via config `dependencies`)
+     */
+    readonly pluginResolver = new PluginResolver(
+        [localPluginSource(() => this.working_directory), packagePluginSource(() => this.working_directory)],
+        { builtins: BUILTIN_PLUGINS },
+    );
+
+    /** Packages app sandboxes load from the host (shared): `hosted_modules`, plus the packages current plugins come from */
+    get hostedModules(): readonly (string | RegExp)[] {
+        const pluginPackages = this.pluginInstances.listInstances().map(p => p.hostedPackage).filter(Boolean);
+        return [...(this.currentConfig?.hosted_modules ?? []), ...new Set(pluginPackages)];
     }
 
     private _state: "running" | "shutting_down" = "running";
@@ -184,6 +216,11 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
             await saveAppRegistry(this)
         })
 
+        this.getAndWatchConfigEntry("plugins", async () => {
+            this.logMessage("debug", "Writing generated plugin registry");
+            await savePluginRegistry(this)
+        })
+
         configureSentry(this.currentConfig.sentry);
 
         await this.startControlServer();
@@ -242,9 +279,18 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
             captureExceptionWithSourceMaps(err);
         })
 
+        // Before plugins: plugin types may come from these packages
+        await this.syncConfigDependencies();
+        this.watchConfigEntry("dependencies", () => this.syncConfigDependencies());
+
         this.logMessage("info", "Starting Plugins");
         this.pluginInstances.on("instance_lifecycle", (instance, levent) => {
             this.emit("plugin_lifecycle", instance, levent);
+            // Hosted while a plugin uses it (see hostedModules); once none does, re-adding one loads the package afresh
+            const pkg = instance.hostedPackage;
+            if (levent == "stopped" && pkg && !this.pluginInstances.listInstances().some(p => p.hostedPackage == pkg)) {
+                releasePluginPackage(this.working_directory, pkg);
+            }
         });
         const proms = this.pluginInstances.sync(this.currentConfig.plugins || {});
 
@@ -263,7 +309,11 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         //         break;
         //     }
         // }
-        this.watchConfigEntry("plugins", () => this.pluginInstances.sync(this.currentConfig.plugins));
+        // A reload may add a plugin package and its entry together: install first (watchers run in no set order)
+        this.watchConfigEntry("plugins", async () => {
+            await this.syncConfigDependencies();
+            return this.pluginInstances.sync(this.currentConfig.plugins);
+        });
 
         if (this.state != 'running') return;
 
@@ -274,9 +324,6 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
 
         this.crossCallStore = new CrossCallStore(this);
         await this.crossCallStore.load();
-
-        await this.syncConfigDependencies();
-        this.watchConfigEntry("dependencies", () => this.syncConfigDependencies());
 
         this.logMessage("info", "Starting Apps");
         this.appInstances.on("instance_lifecycle", (instance, levent) => {
@@ -300,13 +347,41 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         });
     }
 
-    /** Install pre-installed packages (`dependencies` config) into the config root's node_modules */
-    private async syncConfigDependencies() {
-        try {
-            await installConfigDependencies(this.working_directory, this.currentConfig.dependencies);
-        } catch (ex) {
-            this.logMessage("error", "Failed to install pre-installed packages", ex);
-        }
+    private dependenciesSync?: { key: string, done: Promise<void>, failed: boolean };
+    /** `dependencies` as last installed successfully: each one's spec and the version that install left */
+    private installedDependencies: Record<string, { spec: string, version: string | undefined }> = {};
+    /**
+     * Install pre-installed packages (`dependencies` config) into the config root's node_modules. Resolves once the
+     * current `dependencies` are installed (or failed to). Installs run one at a time; a value installed (or
+     * installing) isn't installed again, but a failed install is retried on the next call.
+     */
+    private syncConfigDependencies(): Promise<void> {
+        const dependencies = this.currentConfig.dependencies;
+        const key = JSON.stringify(dependencies ?? {});
+        const last = this.dependenciesSync;
+        if (last?.key == key && !last.failed) return last.done;
+
+        const sync = { key, failed: false, done: undefined as Promise<void> };
+        sync.done = (last?.done ?? Promise.resolve()).then(async () => {
+            try {
+                await installConfigDependencies(this.working_directory, dependencies);
+                // Only packages the install changed can have been fixed by it: a new spec, or a new version under the
+                // same one (eg a range resolving to a newer release)
+                const installed = Object.fromEntries(Object.entries(dependencies ?? {}).map(([name, spec]) =>
+                    [name, { spec, version: installedPackageVersion(this.working_directory, name) }]));
+                const changed = new Set(Object.keys(installed).filter(name => {
+                    const last = this.installedDependencies[name];
+                    return last?.spec !== installed[name].spec || last.version !== installed[name].version;
+                }));
+                this.installedDependencies = installed;
+                for (const plugin of this.pluginInstances.listInstances()) plugin.retryAfterInstall(changed);
+            } catch (ex) {
+                sync.failed = true;
+                this.logMessage("error", "Failed to install pre-installed packages", ex);
+            }
+        });
+        this.dependenciesSync = sync;
+        return sync.done;
     }
 
     async shutdown() {
@@ -360,8 +435,12 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
         getInstanceConfig: (id) => this.getConfigEntry(`plugins.${id}`),
         summarizeInstance: (options) => {
             const bits: string[] = [
-                chalk.green((options.type)),
+                chalk.green((options.type ?? "")),
             ];
+
+            if (options.source) {
+                bits.push(chalk`from {green ${options.source}}`)
+            }
 
             if ('url' in options) {
                 bits.push(chalk`at {green ${options.url}}`)
@@ -451,7 +530,9 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
 
     private async startDashboard() {
         await this.listenDashboard();
-        this.watchConfigEntry("dashboard", () => {
+        this.watchConfigEntry<NormalizedConfiguration["dashboard"]>("dashboard", (next, prev) => {
+            // Other keys (eg `cross_call_history`) are read live
+            if (next?.port === prev?.port && next?.token === prev?.token) return;
             this.dashboardRestart = this.dashboardRestart.then(async () => {
                 if (this.state == 'shutting_down') return;
                 await this.dashboardListener?.dispose();
@@ -498,7 +579,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
     }
 
     /** Apply defaults to an app's raw config entry and resolve its `source` */
-    private async normalizeAppConfig(cfg: DeepReadonly<Configuration>, id: string, raw_cfg: AppConfiguration): Promise<AppConfiguration> {
+    private async normalizeAppConfig(cfg: DeepReadonly<Pick<Configuration, "daemon" | "logging">>, id: string, raw_cfg: AppConfiguration): Promise<AppConfiguration> {
         const appcfg = AppConfigMerger.mergeConfigs(defaultAppConfig, {
             watch: {
                 config: cfg.daemon.watch?.app_configs,
@@ -557,8 +638,10 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
             // Normalize plugin configs
             for (let [ak, raw_cfg] of Object.entries(cfg.plugins)) {
                 const plcfg = PluginConfigMerger.mergeConfigs(defaultPluginConfig, {
+                    // Plugin code runs unsandboxed, so reloading it is opt-in (`watch.source`), not `daemon.watch.app_source`
                     watch: {
                         config: cfg.daemon.watch?.app_configs,
+                        source: false,
                     },
                     logging: {
                         level: cfg.logging.system,
@@ -567,7 +650,7 @@ export class Hypervisor extends TypedEmitter<HypervisorEvents> {
                 }, raw_cfg);
 
                 if (no_watching) {
-                    plcfg.watch = { config: false }
+                    plcfg.watch = { config: false, source: false }
                 }
 
                 cfg.plugins[ak] = plcfg;

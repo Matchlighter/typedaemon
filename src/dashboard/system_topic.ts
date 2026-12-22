@@ -1,4 +1,4 @@
-import type { SystemParams, SystemSnapshot } from "./protocol";
+import type { SystemSnapshot } from "./protocol";
 import type { TopicProvider } from "./topics";
 
 /** The daemon's live facts: everything in the snapshot but the static `version`/`startedAt` and the ticking `now` */
@@ -9,35 +9,33 @@ export type SystemFacts = Omit<SystemSnapshot, 'version' | 'nodeVersion' | 'star
  * The source only says "something may have changed"; the topic re-reads and sends the whole snapshot.
  */
 export interface SystemSource {
-    /** `stores`: include the (heavy) shared stores */
-    get(stores: boolean): SystemFacts | Promise<SystemFacts>;
+    get(): SystemFacts | Promise<SystemFacts>;
     onChange(cb: () => void): () => void;
 }
 
 /**
  * Version/uptime plus the daemon's live facts. Deltas are a periodic `{ now }` tick and, on change, the full fresh snapshot.
- * `coalesceMs`: shared stores can be written in bursts; they become one delta
+ * `coalesceMs`: changes (eg cross-app calls) can come in bursts; they become one delta
  */
 export function systemTopic(
     info: { version: string; nodeVersion: string; startedAt: number },
     source: SystemSource,
     { intervalMs = 5000, coalesceMs = 250 } = {},
 ): TopicProvider<'system'> {
-    const wantsStores = (params: SystemParams | undefined) => !!params?.stores;
     return {
-        snapshot: async params => ({ ...info, now: Date.now(), ...await source.get(wantsStores(params)) }),
-        subscribe: (params, emit) => {
+        snapshot: async () => ({ ...info, now: Date.now(), ...await source.get() }),
+        subscribe: (_params, emit) => {
             const ticker = setInterval(() => emit({ now: Date.now() }), intervalMs);
             let timer: ReturnType<typeof setTimeout> | undefined;
             // Lifecycle events fire often but rarely change what is shown; don't resend identical (value-carrying) snapshots
             let last: string | undefined;
-            Promise.resolve(source.get(wantsStores(params))).then(f => { last ??= JSON.stringify(f) }, () => { });
+            Promise.resolve(source.get()).then(f => { last ??= JSON.stringify(f) }, () => { });
             const off = source.onChange(() => {
                 if (timer) return;
                 timer = setTimeout(async () => {
                     timer = undefined;
                     try {
-                        const next = await source.get(wantsStores(params));
+                        const next = await source.get();
                         const json = JSON.stringify(next);
                         if (json === last) return;
                         last = json;

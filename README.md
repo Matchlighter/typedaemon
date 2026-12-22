@@ -13,7 +13,7 @@ Docs: <https://matchlighter.github.io/typedaemon/> ([guides](https://matchlighte
 ## What's in it
 
 - Typed Home Assistant API: read states, call services and subscribe to changes, with entity IDs typed from your own instance. See [Home Assistant](https://matchlighter.github.io/typedaemon/guides/home-assistant).
-- Entities over MQTT: expose sensors, switches, buttons, cameras and more as decorated class members. TypeDaemon removes them when an app stops declaring them. See [Entities](https://matchlighter.github.io/typedaemon/guides/entities) and [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
+- Entities over MQTT or the companion integration: expose sensors, switches, buttons, cameras and more as decorated class members. TypeDaemon removes them when an app stops declaring them. See [Entities](https://matchlighter.github.io/typedaemon/guides/entities) and [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
 - Schedules: time-of-day, sunrise/sunset, interval and limited cron schedules. See [Schedules](https://matchlighter.github.io/typedaemon/guides/schedules).
 - Resumable scripts: `@resumable` methods keep their state across restarts. See [Resumable](https://matchlighter.github.io/typedaemon/guides/resumable).
 - HTTP: register webhooks and HTTP handlers from apps. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http#http).
@@ -41,10 +41,10 @@ TypeDaemon follows semver in the 0.x series. Breaking changes can land in any mi
 On first start TypeDaemon creates a template config at `/config/typedaemon`. Open it in your editor (Studio Code Server works well) and see [Getting started](https://matchlighter.github.io/typedaemon/guides/getting-started).
 
 ### MQTT
-Many features need an MQTT broker: every `ha.entity.*` entity (sensors, switches, buttons, snapshot cameras, device triggers and more are created through MQTT discovery) and the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; the TypeDaemon add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and stream cameras work without it. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; the TypeDaemon add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it. See [MQTT and HTTP](https://matchlighter.github.io/typedaemon/guides/mqtt-and-http).
 
 ### Companion integration
-Custom Actions and stream cameras need the companion integration. Install it via the Marketplace (custom repository `https://github.com/Matchlighter/typedaemon`, type *Integration*), restart Home Assistant, then add TypeDaemon under Settings > Devices & Services. Details in [Companion Integration](https://matchlighter.github.io/typedaemon/guides/home-assistant#companion-integration).
+Custom Actions and camera streams need the companion integration, as do entities if you set `entities: integration`. Install it via the Marketplace (custom repository `https://github.com/Matchlighter/typedaemon`, type *Integration*), restart Home Assistant, then add TypeDaemon under Settings > Devices & Services. Details in [Companion Integration](https://matchlighter.github.io/typedaemon/guides/home-assistant#companion-integration).
 
 ## Where thar be dragons
 

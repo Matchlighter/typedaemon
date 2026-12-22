@@ -4,14 +4,34 @@
   "license": "AGPL-3.0-only",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "bin": "dist/cli.js",
+  "engines": {
+    "node": ">=22.15"
+  },
   "scripts": {
     "dev": "ts-node --transpile-only src/cli.ts",
     "build": "script/build.sh",
     "postinstall": "patch-package",
     "test": "vitest run",
-    "test:types": "tsc -p tsconfig.spec.json",
+    "test:types": "tsc -p tsconfig.spec.json && tsc -p tsconfig.spec.ungenerated.json",
     "test:e2e:fresh-install": "test/e2e/fresh-install/run.sh",
+    "test:e2e:plugin-packages": "test/e2e/plugin-packages/run.sh",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "release-notes": "ts-node --transpile-only script/release_notes.ts",
@@ -40,7 +60,8 @@
     "express": "^4.18.2",
     "extract-comments": "^1.1.0",
     "fs-extra": "^11.1.0",
-    "home-assistant-js-websocket": "^9.4.0",
+    "ha-typegen": "^0.1.2",
+    "home-assistant-js-websocket": "^9.5.0",
     "js-yaml": "^4.1.0",
     "json5": "^2.2.3",
     "line-reader": "^0.4.0",
@@ -64,7 +85,7 @@
     "tiny-typed-emitter": "^2.1.0",
     "tsconfig-paths": "^4.1.2",
     "type-fest": "^4.5.0",
-    "typescript": "^5.3.0",
+    "typescript": "~5.9.3",
     "vm2": "^3.9.19",
     "why-is-node-still-running": "^1.0.0",
     "winston": "^3.8.2",

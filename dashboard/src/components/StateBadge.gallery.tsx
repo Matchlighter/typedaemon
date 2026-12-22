@@ -8,7 +8,9 @@ const groups: [string, BadgeState[]][] = [
     ]],
     ['Entity link', [{ kind: 'entity', state: 'linked' }, { kind: 'entity', state: 'unlinked' }]],
     ['Resumable / call', [{ kind: 'resumable', state: 'running' }, { kind: 'resumable', state: 'suspended' }, { kind: 'resumable', state: 'failed' }, { kind: 'call', state: 'pending' }]],
+    ['Cross-app call outcome', (['ok', 'threw', 'rejected', 'timed_out', 'cancelled', 'dropped'] as const).map(state => ({ kind: 'outcome', state }) as BadgeState)],
     ['Plugin', [{ kind: 'plugin', state: 'connected' }, { kind: 'plugin', state: 'reconnecting' }, { kind: 'plugin', state: 'disconnected' }, { kind: 'plugin', state: 'listening' }]],
+    ['Shared store', [{ kind: 'store', state: 'loaded' }, { kind: 'store', state: 'unloaded' }]],
     ['Result', [{ kind: 'result', state: 'ok' }, { kind: 'result', state: 'error', label: 'last: error' }]],
 ];
 

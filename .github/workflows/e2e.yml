@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   fresh-install:
-    name: Fresh install (HA Core + Mosquitto + TypeDaemon in Docker)
+    name: Fresh install (HA Core + Mosquitto + TypeDaemon in Docker), plugin packages
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,3 +34,11 @@ jobs:
       # Builds the TypeDaemon image from this tree, starts a throwaway compose project and tears it down
       - name: Fresh-install test
         run: yarn test:e2e:fresh-install
+
+      # ESM and CJS plugin packages against the image the fresh-install step built (also when that test failed)
+      - name: Plugin packages test
+        if: ${{ !cancelled() }}
+        env:
+          TD_IMAGE: typedaemon:e2e
+          TD_E2E_SKIP_BUILD: "1"
+        run: yarn test:e2e:plugin-packages

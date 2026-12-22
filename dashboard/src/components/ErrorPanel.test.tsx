@@ -34,7 +34,7 @@ describe('ErrorPanel', () => {
         expect(out).toContain('disconnected');
         expect(out).toContain('connected');
         expect(out).toContain('Dependencies at failure');
-        expect(out).not.toContain('Plugins were healthy');
+        expect(out).not.toContain('All plugins were connected');
     });
 
     it('has no plugins card without plugins', () => {
@@ -55,8 +55,8 @@ describe('ErrorPanel', () => {
 
     it('says the plugins were healthy only when every one is up', () => {
         const ok = { id: 'mqtt', type: 'mqtt', state: 'started' as const, connection: 'connected' as const };
-        expect(renderToString(<ErrorPanel phase="x" message="y" frames={[]} plugins={[ok]} />)).toContain('Plugins were healthy');
-        expect(renderToString(<ErrorPanel phase="x" message="y" frames={[]} plugins={[ok, { ...ok, id: 'ha', connection: 'disconnected' }]} />)).not.toContain('Plugins were healthy');
+        expect(renderToString(<ErrorPanel phase="x" message="y" frames={[]} plugins={[ok]} />)).toContain('All plugins were connected');
+        expect(renderToString(<ErrorPanel phase="x" message="y" frames={[]} plugins={[ok, { ...ok, id: 'ha', connection: 'disconnected' }]} />)).not.toContain('All plugins were connected');
     });
 
     it('says when a blocked call times out', () => {

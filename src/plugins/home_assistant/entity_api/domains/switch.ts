@@ -1,9 +1,9 @@
 
-import { BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, HATemplate, discoveryPassOptions, parseOnOff } from "./base";
+import { CommandHandlers, EntityOptionsCommon, HATemplate, MqttEntityOptions, MqttOptionsCommonW, OnOffEntityClass, definedProperties, discoveryPassOptions } from "./base";
 
 type SwitchDeviceClass = string;
 
-export interface SwitchOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface SwitchOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** The type/class of the switch to set the icon in the frontend. The device_class can be null. */
     device_class?: SwitchDeviceClass;
 
@@ -30,15 +30,21 @@ export interface SwitchOptions extends EntityOptionsCommon, EntityOptionsCommonW
 }
 
 type SwitchServices = {
-    turn_on: [value: boolean];
-    turn_off: [value: string];
+    turn_on: [];
+    turn_off: [];
 }
 
-export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> {
+/**
+ * Switch. State is boolean (on/off). Commands from HA call `on_turn_on`/`on_turn_off`; when a handler isn't set
+ * the command is applied optimistically. Works with both entity backends.
+ */
+export class TDSwitch extends OnOffEntityClass<SwitchServices, SwitchOptions> {
     /** The HA domain */
     static domain = "switch";
 
     static { this._defaultAutocleaner(); }
+
+    // #region MQTT encoding
 
     protected discovery_data() {
         const dd = super.discovery_data();
@@ -51,7 +57,23 @@ export class TDSwitch extends BooleanEntityClass<SwitchServices, SwitchOptions> 
     }
 
     handle_command(payload: any) {
-        const on = parseOnOff(payload);
-        if (on != null) this.state = on;
+        return this.invokeOnOff(payload);
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: this.options?.device_class }),
+            is_on: this.state ?? null,
+        };
+    }
+
+    // #endregion
 }
+
+/** `on_<service>` handlers, called for commands from HA */
+export interface TDSwitch extends CommandHandlers<SwitchServices> { }

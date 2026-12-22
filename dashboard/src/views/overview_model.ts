@@ -1,16 +1,15 @@
-import type { AppRow, CrossCallRow, GlobalEntityRow, GlobalScheduleRow, LifecycleCause, LifecycleDelta, LifecycleEvent, LifecycleSnapshot, OrphanRow, PluginRow } from '@protocol';
+import type { AppRow, GlobalEntityRow, GlobalScheduleRow, LifecycleCause, LifecycleDelta, LifecycleEvent, LifecycleSnapshot, OrphanRow, PluginRow } from '@protocol';
 import type { BadgeState } from '../components/StateBadge';
 import { formatBytes, plural } from '../format';
-import { appHref, pluginHref } from '../hrefs';
-import { RouteStore } from '../stores/route_store';
+import { appHref, callsHref, pluginHref } from '../hrefs';
 import { segmentCounts } from './apps_model';
-import { isStuck } from './system_model';
 
 export interface OverviewInput {
     apps: AppRow[];
     orphans: OrphanRow[];
     plugins: PluginRow[];
-    calls: CrossCallRow[];
+    /** Cross-app calls whose target is dead or gone (`counts.stuckCalls`) */
+    stuckCalls: number;
 }
 
 export interface HealthSummary {
@@ -85,11 +84,15 @@ function pluginProblem(p: PluginRow): PluginProblem | undefined {
 function orphanDetail(o: OrphanRow): string {
     const s = o.summary;
     if (!s) return 'Clean up its leftovers';
-    return [`${plural(s.entities, 'entity', 'entities')} still in HA`, `${plural(s.destroyers.length, 'pending destroyer')}`, `operating dir ${formatBytes(s.dirBytes)}`].join(' · ');
+    return [
+        s.entities > 0 && `${plural(s.entities, 'entity', 'entities')} still in HA`,
+        s.destroyers.length > 0 && plural(s.destroyers.length, 'pending destroyer'),
+        `operating dir ${formatBytes(s.dirBytes)}`,
+    ].filter(Boolean).join(', ');
 }
 
 /** Everything that needs the operator, errors first; each links to where it is fixed */
-export function attentionItems({ apps, orphans, plugins, calls }: OverviewInput): AttentionItem[] {
+export function attentionItems({ apps, orphans, plugins, stuckCalls }: OverviewInput): AttentionItem[] {
     const items: AttentionItem[] = [];
     for (const a of apps) {
         if (a.state === 'dead') {
@@ -105,21 +108,19 @@ export function attentionItems({ apps, orphans, plugins, calls }: OverviewInput)
         const problem = pluginProblem(p);
         if (problem) items.push({ key: `plugin:${p.id}`, ...problem, subject: p.id, ...(p.target && { detail: p.target, detailTone: 'muted' as const }), href: pluginHref(p.id), action: 'View plugin' });
     }
-    for (const c of calls) {
-        if (isStuck(c)) {
-            items.push({
-                key: `call:${c.uuid}`, severity: 'error', badge: { kind: 'call', state: 'pending' }, subject: 'Cross-app call stuck',
-                text: `target app is ${c.targetState ?? 'missing'}`, detail: `${c.source} → ${c.target}.${c.method}()`, detailTone: 'error',
-                href: RouteStore.href('/system'), action: 'View call',
-            });
-        }
+    if (stuckCalls > 0) {
+        items.push({
+            key: 'calls:stuck', severity: 'error', badge: { kind: 'call', state: 'pending' },
+            subject: stuckCalls === 1 ? 'Cross-app call stuck' : `${plural(stuckCalls, 'cross-app call')} stuck`,
+            text: 'target app is dead or missing', href: callsHref(), action: stuckCalls === 1 ? 'View call' : 'View calls',
+        });
     }
     for (const a of apps) {
         if (a.failedResumes) {
             const n = a.failedResumes;
             items.push({
                 key: `resume:${a.id}`, severity: 'warn', badge: { kind: 'resumable', state: 'failed' }, subject: a.name,
-                text: `has ${plural(n, 'resumable')} that failed to resume`, detail: 'Retried at every start until fixed or discarded', detailTone: 'muted',
+                text: `has ${plural(n, 'resumable')} that failed to resume`, detail: 'Retried each time the app starts', detailTone: 'muted',
                 href: appHref(a.id, 'resumables'), action: 'View resumables',
             });
         }
@@ -146,6 +147,7 @@ const CAUSES: Record<LifecycleCause, string> = {
     source_change: 'after source change',
     config_change: 'after config change',
     plugin_started: 'after a plugin it needs started',
+    dependency_change: 'after its package was reinstalled',
 };
 export const causeLabel = (c: LifecycleCause | undefined): string | undefined => c && CAUSES[c];
 
@@ -172,9 +174,51 @@ function feedReason(event: LifecycleEvent): string | undefined {
     if (event.state === 'stopped') return 'Stopped';
 }
 
-/** Feed lines, newest first, each carrying the state its app was in before */
+/** Steps an app only passes through; the feed folds a run of them into the step it ends in */
+const PASSING = new Set<LifecycleEvent['state']>([...TRANSITIONAL, 'stopping']);
+/** A restart stops the app, then starts it with a cause: a `stopped` this close before such a start is part of it */
+const RESTART_GAP_MS = 5000;
+
+/**
+ * One event per settled step: each app's run of passing steps (`compiling`, `starting`, ...) is folded into the
+ * `started`/`stopped`/`dead` that ends it, or, while still running, into its latest step. The folded event keeps the
+ * run's `from` (the state before the run) and its latest cause/detail, and sits where the run ended. A restart's
+ * `stopped` (one just before a start that has a cause) counts as part of the run.
+ */
+function foldPassing(events: LifecycleEvent[]): LifecycleEvent[] {
+    const out: (LifecycleEvent | undefined)[] = [];
+    /** App -> index in `out` of its unfinished run */
+    const open = new Map<string, number>();
+    /** App -> index in `out` of its last lifecycle step */
+    const last = new Map<string, number>();
+    for (const event of events) {
+        if (event.state === 'resumed' || event.state === 'orphan') { out.push(event); continue }
+        let at = open.get(event.app);
+        if (at === undefined && PASSING.has(event.state) && event.cause) {
+            const prev = out[last.get(event.app) ?? -1];
+            if (prev?.state === 'stopped' && event.ts - prev.ts <= RESTART_GAP_MS) at = last.get(event.app);
+        }
+        let folded = event;
+        if (at !== undefined) {
+            const run = out[at]!;
+            out[at] = undefined;
+            const { from: _, ...rest } = event;
+            folded = { ...rest, ...(run.from && { from: run.from }) };
+            const cause = event.cause ?? run.cause, detail = event.detail ?? run.detail;
+            if (cause) folded.cause = cause;
+            if (detail) folded.detail = detail;
+        }
+        out.push(folded);
+        last.set(event.app, out.length - 1);
+        if (PASSING.has(event.state)) open.set(event.app, out.length - 1);
+        else open.delete(event.app);
+    }
+    return out.filter((e): e is LifecycleEvent => !!e);
+}
+
+/** Feed lines, newest first, each carrying the state its app was in before; passing steps are folded (see `foldPassing`) */
 export function feedEntries(events: LifecycleEvent[]): FeedEntry[] {
-    const out = events.map((event): FeedEntry => {
+    const out = foldPassing(events).map((event): FeedEntry => {
         const { from } = event;
         const reason = feedReason(event);
         const resumed = event.state === 'resumed';
@@ -183,7 +227,8 @@ export function feedEntries(events: LifecycleEvent[]): FeedEntry[] {
         return {
             event,
             ...(from && { from }),
-            transition: resumed ? `resumed ${(event.resumed ?? []).join(', ')}`.trim() : from ? `${from} → ${event.state}` : event.state,
+            // A restart folds to `started → started`: the reason says it was a restart, so just the state
+            transition: resumed ? `resumed ${(event.resumed ?? []).join(', ')}`.trim() : from && from !== event.state ? `${from} → ${event.state}` : event.state,
             tone: { kind: 'app', state },
             ...(reason && { reason }),
         };

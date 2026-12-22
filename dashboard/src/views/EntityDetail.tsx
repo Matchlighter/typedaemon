@@ -82,7 +82,7 @@ export class EntityPanel extends Component<EntityPanelProps> {
         const empty = !e.attributes || Object.keys(e.attributes).length === 0;
         return (
             <section className="entp-attrs" aria-label="Attributes">
-                <span className="entp-label">Attributes · live</span>
+                <span className="entp-label">Attributes</span>
                 {empty
                     ? <p className="note">{e.linked ? 'Home Assistant reports no attributes.' : 'Not in Home Assistant right now, so no attributes.'}</p>
                     : <JsonViewer value={e.attributes} scope={`entity-attrs/${e.key}`} />}

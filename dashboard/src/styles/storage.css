@@ -1,5 +1,5 @@
 /* Storage key row. */
-.skey-row { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 72px 96px auto auto; align-items: start; column-gap: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--div); border-radius: 8px; }
+.skey-row { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) 72px 96px auto auto; align-items: start; column-gap: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--div); border-radius: var(--radius-card); }
 .skey-row-internal { background: var(--sunk); border-style: dashed; }
 .skey-key { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
 .skey-row-internal .skey-key { color: var(--text2); }

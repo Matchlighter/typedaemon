@@ -128,6 +128,25 @@ describe('Hypervisor dashboard config', () => {
     });
 });
 
+describe('Hypervisor dashboard config: cross_call_history', () => {
+    it('applies at once, without restarting the dashboard listener', async () => {
+        const { h, file } = setup([]);
+        fs.writeFileSync(file, JSON.stringify({ apps: {}, dashboard: { port: 0 } }));
+        await h.readAndWatchConfig(file);
+        await h.startDashboard();
+        const listener = h.dashboardListener;
+        try {
+            fs.writeFileSync(file, JSON.stringify({ apps: {}, dashboard: { port: 0, cross_call_history: { length: 5 } } }));
+            await h.reloadConfig();
+            await h.dashboardRestart;
+            expect(h.dashboardListener).toBe(listener);
+            expect(h.currentConfig.dashboard.cross_call_history).toEqual({ length: 5 });
+        } finally {
+            await h.dashboardListener?.dispose();
+        }
+    });
+});
+
 describe('Hypervisor app config normalization', () => {
     const daemonCfg = (script_wait_timeout?: number) => ({ daemon: { watch: {}, script_wait_timeout }, logging: {} });
 

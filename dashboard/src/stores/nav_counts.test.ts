@@ -18,6 +18,13 @@ describe('NavCounts', () => {
         stop();
     });
 
+    it('badges waiting cross-app calls, red when any is stuck; none waiting shows no bubble', () => {
+        const badges = (counts: object) => { const nc = new NavCounts(fakeConn({ counts })); nc.activate(); return nc.badges.calls };
+        expect(badges({ waitingCalls: 0, stuckCalls: 0 })).toBeUndefined();
+        expect(badges({ waitingCalls: 3, stuckCalls: 0 })).toEqual({ count: 3, alert: false });
+        expect(badges({ waitingCalls: 3, stuckCalls: 1 })).toEqual({ count: 3, alert: true });
+    });
+
     it('never subscribes to the heavy entities topic', () => {
         const conn = fakeConn({});
         new NavCounts(conn).activate();

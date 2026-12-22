@@ -2,10 +2,15 @@ import { discovered, lastState } from "../../../../../test/helpers/entity_api";
 import { TDSensor } from "./sensor";
 
 describe("TDSensor discovery", () => {
-    it("defaults to measurement and omits last_reset_value_template (HA rejects it)", async () => {
-        const { dd } = await discovered(new TDSensor("uuid:ent1"));
+    it("defaults to measurement with a unit, and omits last_reset_value_template (HA rejects it)", async () => {
+        const { dd } = await discovered(new TDSensor("uuid:ent1", { unit_of_measurement: "W" }));
         expect(dd.state_class).toBe("measurement");
         expect(dd).not.toHaveProperty("last_reset_value_template");
+    });
+
+    it("has no state_class by default without a unit (a text sensor isn't numeric)", async () => {
+        const { dd } = await discovered(new TDSensor("uuid:ent1"));
+        expect(dd).not.toHaveProperty("state_class");
     });
 
     it("omits last_reset_value_template for explicit measurement and total_increasing", async () => {

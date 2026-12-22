@@ -95,7 +95,7 @@ describe('orphanUnlinkedHint', () => {
     const r = (app: string, linked: boolean, orphan?: boolean) => ({ app, linked, orphan }) as any;
     it('names the single orphan, counts several, and is absent without unlinked orphan rows', () => {
         expect(orphanUnlinkedHint([r('a', true), r('b', false)])).toBeUndefined();
-        expect(orphanUnlinkedHint([r('o', false, true), r('o', false, true), r('o', true, true)])).toMatch(/^2 unlinked belong to orphan o /);
-        expect(orphanUnlinkedHint([r('o', false, true), r('p', false, true)])).toMatch(/^2 unlinked belong to 2 orphans /);
+        expect(orphanUnlinkedHint([r('o', false, true), r('o', false, true), r('o', true, true)])).toMatch(/^2 unlinked belong to orphan o\. /);
+        expect(orphanUnlinkedHint([r('o', false, true), r('p', false, true)])).toMatch(/^2 unlinked belong to 2 orphans\. /);
     });
 });

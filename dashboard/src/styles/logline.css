@@ -6,7 +6,7 @@
 .log-line:hover { background: var(--sunk); }
 .log-error:hover { background: var(--errb); }
 /* Column header: same grid as a line */
-.log-head { border-bottom: 1px solid var(--div); padding-top: 6px; padding-bottom: 6px; color: var(--text2); font: 500 11.5px/19px var(--font); text-transform: uppercase; letter-spacing: .5px; }
+.log-head { border-bottom: 1px solid var(--div); padding-top: 6px; padding-bottom: 6px; color: var(--text2); font: 500 12.5px/19px var(--font); }
 .log-head:hover { background: var(--card); }
 .log-head > span { white-space: nowrap; }
 .log-ts, .log-src { color: var(--text2); font-variant-numeric: tabular-nums; }

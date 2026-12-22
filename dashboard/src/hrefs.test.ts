@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appHref, appPath, entityHref, entityPath, errorLogsHref, haEntityHref, pluginHref } from './hrefs';
+import { appHref, appPath, callsHref, entityHref, entityPath, errorLogsHref, haEntityHref, logsAtHref, pluginHref, storageHref } from './hrefs';
 
 describe('hrefs', () => {
     it('app links escape the id; overview is the bare page', () => {
@@ -18,6 +18,18 @@ describe('hrefs', () => {
     it('error log links focus the given line, else the newest error', () => {
         expect(errorLogsHref('lights', 42)).toBe('#/apps/lights/logs?focus=42');
         expect(errorLogsHref('lights')).toBe('#/apps/lights/logs?focus=error');
+    });
+
+    it('storage links: the page, or one store with its id escaped', () => {
+        expect(storageHref()).toBe('#/storage');
+        expect(storageHref('app', 'my app')).toBe('#/storage/app/my%20app');
+        expect(storageHref('shared', 'a/b')).toBe('#/storage/shared/a%2Fb');
+    });
+
+    it('cross-app call links carry the filter; log links can open at a time', () => {
+        expect(callsHref()).toBe('#/calls');
+        expect(callsHref({ src: 'lights', dst: '', method: 'set' })).toBe('#/calls?src=lights&method=set');
+        expect(logsAtHref('lights', 1234)).toBe('#/apps/lights/logs?focus=at%3A1234');
     });
 
     it('plugin links escape the id', () => {

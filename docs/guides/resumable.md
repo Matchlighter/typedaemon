@@ -46,7 +46,7 @@ const ns = await persistence.load_namespace("laundry");
 ns.set("detergent_left", 12);
 ```
 
-Each app's values are stored in `.typedaemon/app_environments/<app id>/.persistence.jkv`. The app's **Storage** tab in the [dashboard](./dashboard) shows them and can delete keys. Shared stores appear under **System**.
+Each app's values are stored in `.typedaemon/app_environments/<app id>/.persistence.jkv`. The app's **Storage** tab in the [dashboard](./dashboard) shows them and can delete keys. The dashboard's **Storage** page shows every app's store and the shared stores.
 
 ## `@resumable`
 

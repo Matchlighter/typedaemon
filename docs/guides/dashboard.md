@@ -29,7 +29,7 @@ Click an app to open its page. The header shows its state and has **Restart** an
 - **Overview**: details (source, uuid, export, log level, packages), what the app depends on, and recent logs. If the app is dead, the startup error and its source-mapped stack trace are shown at the top.
 - **Logs**: the app's log, live.
 - **Entities**: the entities the app has registered in HA (*linked*), plus *unlinked* ones its auto-clean registry still remembers. Unlinked entities can be deleted from HA here.
-- **Storage**: the app's [persisted values](./resumable#persistence), live. Deleting a key removes it from the store and nothing else: a running app keeps its in-memory value until it writes again or restarts.
+- **Storage**: the app's [persisted values](./resumable#persistence), live (**Open in Storage** shows the same store on the Storage page). Deleting a key removes it from the store and nothing else: a running app keeps its in-memory value until it writes again or restarts.
 - **Resumables & Scripts**: running, suspended and failed [`@resumable`](./resumable) calls with what each is waiting on, and `@script` runs (running and queued) against their limits. Cancel a running one, or discard one that failed to resume.
 - **Schedules**: the app's schedules and timers, with the expression as written, the next run and the last result.
 - **HTTP**: the routes and static mounts the app serves on the [HTTP plugin](./mqtt-and-http#http), with copyable URLs.
@@ -51,6 +51,30 @@ Every entity created by any app, including orphans. Filter by app, domain or lin
 
 Each plugin's connection state and target (the HA websocket, the MQTT broker, the HTTP port), how long it has been in that state, its log level and which apps use it. A disconnected plugin is a common reason for an app not starting, so check here first.
 
+## Storage
+
+Every store at a glance: each app's store (stopped and dead apps are read from their file, orphans are listed while their store file remains) and every shared store, loaded this run or only on disk, with which apps used it since the last restart. Counts and sizes leave out TypeDaemon's internal keys. Select a store to browse and filter its keys and values, live, and delete keys. Deleting a key only touches the store: an app that has it loaded keeps its in-memory value until it writes the key again or restarts.
+
+## Cross-app calls
+
+Calls one app makes to another with [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`. **Waiting** lists the calls that have not returned yet, with the ones whose target app is dead or missing first; a pending call can be cancelled, and the caller sees it fail. The nav badge counts waiting calls and turns red when any is stuck, and the Overview flags stuck calls.
+
+**Recent** lists finished calls with their outcome, duration and timings. Select one to see its arguments and result or error, with links to both apps' logs at that minute. Filter by source, target and method (the App page links here with these set) and by outcome.
+
+The server keeps the last finished calls in memory, 250 by default, lost on restart, with arguments and results cut to 2 KB. Set the length, or exclude busy apps and methods from it, in the config; changes apply at once:
+
+```yaml
+dashboard:
+  cross_call_history:
+    length: 250       # 0 keeps no history
+    exclude:
+      - sensors       # an app, as caller or target
+      - hvac.tick     # a method of an app
+      - "*.heartbeat" # a method of any app
+```
+
+**Capture** streams every matching call to this browser while it runs, beyond that length, and **Clear** hides the calls listed so far. Mute a method or an app from a call's menu to hide it here and leave it out of a capture; mutes are saved in this browser. Reads with `readProperty` are not listed.
+
 ## Logs
 
 ![Logs page](./dashboard/logs.png)
@@ -59,7 +83,7 @@ The combined log of the system, plugins and apps. Filter by source and level, se
 
 ## System
 
-The hypervisor's version, uptime, state, config file and location; pending cross-app calls (with a way to drop stuck ones); shared storage and which apps use it; and the resolved system config. **Reload config** re-reads the config file, in case the file watcher missed a change.
+The hypervisor's version, uptime, state, config file and location, and the resolved system config. **Reload config** re-reads the config file, in case the file watcher missed a change.
 
 ## Cleaning up removed apps
 

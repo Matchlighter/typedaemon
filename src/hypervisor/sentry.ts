@@ -14,13 +14,36 @@ const OWN_HANDLER_INTEGRATIONS = new Set(["OnUncaughtException", "OnUnhandledRej
 export const DEFAULT_SYSTEM_DSN: string | undefined = undefined;
 
 /**
- * `undefined` = not configured: use the default (else the `SENTRY_DSN` environment variable).
- * `null` or `''` = explicit opt-out: nothing is reported, whatever the environment says.
+ * `system_dsn` `undefined` = not configured: the default (else the `SENTRY_DSN` environment variable), unless
+ * `enable_remote` is off. `null` or `''` = explicit opt-out: nothing is reported, whatever the environment says.
  */
-export function resolveSystemDsn(configured: string | null | undefined, fallback = DEFAULT_SYSTEM_DSN): { dsn?: string; enabled: boolean } {
-    if (configured === undefined) return { dsn: fallback, enabled: true };
+export function resolveSystemDsn(cfg: SentryConfig | undefined, fallback = DEFAULT_SYSTEM_DSN): { dsn?: string; enabled: boolean } {
+    const configured = cfg?.system_dsn;
+    if (configured === undefined) return (cfg?.enable_remote ?? true) ? { dsn: fallback, enabled: true } : { enabled: false };
     if (!configured) return { enabled: false };
     return { dsn: configured, enabled: true };
+}
+
+/** What decides where a plugin's errors go */
+export interface PluginSentrySource {
+    /** A built-in plugin type (falls back to the system DSN); else external (never does) */
+    builtin: boolean;
+    /** The DSN the plugin type's author declared (its manifest's `sentry_dsn`) */
+    author_dsn?: string;
+    /** The user's `plugins.<id>.sentry_dsn`. `null` or `''`: off */
+    sentry_dsn?: string | null;
+}
+
+/**
+ * Where a plugin's errors go: a DSN of its own, `'system'` (the system client) or `null` (not reported).
+ * The user's `sentry_dsn` always wins; the author's DSN applies only with `enable_remote`. External plugins never
+ * fall back to the system DSN.
+ */
+export function resolvePluginDsn(src: PluginSentrySource, cfg: SentryConfig | undefined): string | 'system' | null {
+    const own = src.sentry_dsn !== undefined ? src.sentry_dsn : ((cfg?.enable_remote ?? true) ? src.author_dsn : undefined);
+    if (own === null || own === '') return null;
+    if (own) return own === resolveSystemDsn(cfg).dsn ? 'system' : own;
+    return src.builtin ? 'system' : null;
 }
 
 function initSystemClient(dsn?: string, enabled = true) {
@@ -40,29 +63,86 @@ export type SentryTarget = 'app' | 'system';
 export interface SentryConfig {
     /** DSN for errors from user applications. App errors are dropped when unset (they never go to `system_dsn`). */
     dsn?: string;
-    /** DSN for system errors (TypeDaemon itself, plugins). Unset: TypeDaemon's default; `null` or `''`: don't report system errors. */
+    /** DSN for system errors (TypeDaemon itself, built-in plugins). Unset: TypeDaemon's default; `null` or `''`: don't report system errors. */
     system_dsn?: string | null;
+    /** Whether DSNs you didn't set apply: TypeDaemon's default `system_dsn` and plugin authors' DSNs. Default `true` */
+    enable_remote?: boolean;
 }
 
+/** Standalone client (no global handlers/instrumentation): only ever used via captureExceptionWithSourceMaps */
+function createStandaloneClient(dsn: string) {
+    const client = new Sentry.NodeClient({
+        dsn,
+        integrations: [],
+        transport: Sentry.makeNodeTransport,
+        stackParser: Sentry.defaultStackParser,
+    });
+    client.init();
+    return client;
+}
+
+let sentryConfig: SentryConfig | undefined;
 let appClient: Sentry.NodeClient | undefined;
 
-export function configureSentry(cfg?: SentryConfig) {
-    void appClient?.close();
-    appClient = undefined;
+interface PluginRoute {
+    source: PluginSentrySource;
+    /** The plugin stopped: it has no client of its own any more, but stray errors still follow its policy */
+    stopped?: boolean;
+    /** Its own client when it has a DSN (see {@link resolvePluginDsn}) */
+    route: Sentry.NodeClient | 'system' | null;
+}
 
-    const system = resolveSystemDsn(cfg?.system_dsn);
+/**
+ * Plugins by id. Entries outlive their plugin (`stopped`) so a stray error from a stopped external plugin is still
+ * kept from the system DSN; an id with no entry (or no plugin) reports to the system client.
+ */
+const plugins = new Map<string, PluginRoute>();
+
+/** (Re)resolves `entry`'s route for the current config, closing any client it had */
+function reroute(entry: PluginRoute) {
+    if (entry.route instanceof Sentry.NodeClient) void entry.route.close();
+    const dsn = resolvePluginDsn(entry.source, sentryConfig);
+    entry.route = dsn === null ? null : dsn === 'system' ? 'system' : entry.stopped ? null : createStandaloneClient(dsn);
+}
+
+/**
+ * Routes plugin `id`'s errors (attributed by `current.plugin`) per `source`, replacing any earlier registration.
+ * `update` re-routes (eg. on a config change); `dispose` closes the plugin's client.
+ */
+export function registerPluginSentry(id: string, source: PluginSentrySource) {
+    const previous = plugins.get(id);
+    if (previous) { previous.stopped = true; reroute(previous) }
+    const entry: PluginRoute = { source, route: null };
+    reroute(entry);
+    plugins.set(id, entry);
+    return {
+        update(source: PluginSentrySource) {
+            entry.source = source;
+            reroute(entry);
+        },
+        dispose() {
+            entry.stopped = true;
+            reroute(entry);
+        },
+    };
+}
+
+export function configureSentry(cfg?: SentryConfig) {
+    sentryConfig = cfg;
+    void appClient?.close();
+    appClient = cfg?.dsn ? createStandaloneClient(cfg.dsn) : undefined;
+
+    const system = resolveSystemDsn(cfg);
     initSystemClient(system.dsn, system.enabled);
 
-    if (cfg?.dsn) {
-        // Standalone client (no global handlers/instrumentation): only ever used via captureExceptionWithSourceMaps
-        appClient = new Sentry.NodeClient({
-            dsn: cfg.dsn,
-            integrations: [],
-            transport: Sentry.makeNodeTransport,
-            stackParser: Sentry.defaultStackParser,
-        });
-        appClient.init();
-    }
+    plugins.forEach(reroute);
+}
+
+function captureWithClient(client: Sentry.NodeClient, exception: Error, context: any) {
+    const scope = new Sentry.Scope();
+    scope.setClient(client);
+    scope.update(context);
+    return client.captureException(exception, {}, scope);
 }
 
 /** Sentry only renders a useless "Object captured as exception with keys: ..." for non-Errors; give them a message */
@@ -110,12 +190,14 @@ export function captureExceptionWithSourceMaps(exception: any, context?: Paramet
 
     if (target === 'app') {
         // Third-party app errors are only ever reported to the user's own DSN
-        if (!appClient) return undefined;
-        const scope = new Sentry.Scope();
-        scope.setClient(appClient);
-        scope.update(enhancedContext);
-        return appClient.captureException(exception, {}, scope);
+        return appClient ? captureWithClient(appClient, exception, enhancedContext) : undefined;
     }
+
+    // Unregistered plugins (and TypeDaemon itself) report to the system client
+    const entry = enhancedContext.tags.plugin ? plugins.get(enhancedContext.tags.plugin) : undefined;
+    const route = entry ? entry.route : 'system';
+    if (route === null) return undefined;
+    if (route !== 'system') return captureWithClient(route, exception, enhancedContext);
     return Sentry.captureException(exception, enhancedContext);
 }
 

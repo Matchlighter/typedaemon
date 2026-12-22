@@ -12,6 +12,8 @@ import {
     createConnection as _createConnection,
     callService,
     getConfig,
+    subscribeServices,
+    type HassServices,
     createLongLivedTokenAuth
 } from 'home-assistant-js-websocket';
 import * as ws from "ws";
@@ -35,12 +37,14 @@ import { internal_sleep } from '../../util';
 import { Plugin, get_plugin, handle_client_error, type PluginConnectionState } from '../base';
 import { MqttPlugin } from '../mqtt/plugin';
 import { HomeAssistantApi, homeAssistantApi } from './api';
-import { EntityTypesConfig, HassEntityServiceTarget, syncEntityTypes } from './entity_ids';
+import { syncEntityTypes, type EntityTypesConfig, type HassServiceName, type ServiceCallArgs, type StringLike } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
+import { checkIntegration, describeIntegrationStatus, integrationStatusRow, sameIntegrationStatus, type IntegrationStatus } from './integration_compat';
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
-import { EntityStore } from './entity_api/store';
+import { EntityStore, systemEntitiesMode, type SystemEntitiesMode } from './entity_api/store';
+import type { EntitiesOption, EntityBackendAvailability } from './entity_api/backends';
 
 // @ts-ignore
 global.WebSocket ||= ws.WebSocket
@@ -138,8 +142,29 @@ export interface HomeAssistantPluginConfig {
     mqtt_plugin?: string;
 
     /**
-     * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...).
-     * Enabled (for all entities) by default; set to `false` to disable.
+     * How `ha.entity.*` entities are created in HA.
+     * - `mqtt`: MQTT discovery, through the MQTT plugin (`mqtt_plugin`)
+     * - `integration`: through the TypeDaemon integration (`custom_components/typedaemon`) over HA's websocket. Entities
+     *   are unavailable while TypeDaemon is disconnected. MQTT-only entity options (`qos`, `retain`, `optimistic`,
+     *   `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`) are ignored, with a warning.
+     *
+     * Left out, it's picked from what is set up, as each app starts registering entities: `mqtt` if TypeDaemon has the
+     * MQTT plugin and HA the MQTT integration, else `integration` if the TypeDaemon integration is set up in HA, else
+     * registering fails. The integration is opt-in for now; in a future release it will be picked first when set up.
+     *
+     * Switching keeps each entity's `entity_id` and customizations (not device-level ones, nor entities registered
+     * without auto-clean). The integration doesn't need updating with every TypeDaemon release: TypeDaemon checks its
+     * protocol version on connect and warns when either side needs updating.
+     *
+     * MQTT is only required when an app uses an MQTT entity.
+     * See https://matchlighter.github.io/typedaemon/guides/entities#entity-backends
+     */
+    entities?: EntitiesOption;
+
+    /**
+     * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...), its areas, floors and
+     * labels (`HassAreaRef`, ...) and its services (typing `callService`), via ha-typegen. Enabled (for all entities and
+     * services) by default; set to `false` to disable.
      */
     entity_types?: EntityTypesConfig | false;
 }
@@ -147,11 +172,48 @@ export interface HomeAssistantPluginConfig {
 /** Max time `initialize()` waits for the store's first sync */
 const FIRST_SYNC_TIMEOUT = 30_000;
 
-export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
+/** An app's settings for a Home Assistant plugin: `plugins: { <plugin id>: { ... } }` in the app's config entry */
+export interface HomeAssistantAppConfig {
+    /**
+     * The diagnostic "Running" binary sensor on the app's device, which keeps the device in HA (and devices connected
+     * through it linked) even when no entity of the app sits on it:
+     * - `"lazy"` (default): created with the app's first entity.
+     * - `"always"`: created as the app starts, whether or not it registers entities.
+     * - `false`: never (an existing one is removed by auto-clean).
+     */
+    system_entities?: SystemEntitiesMode;
+}
+
+/** Max time `entityBackendAvailability()` waits for HA's config */
+const BACKEND_AVAILABILITY_TIMEOUT = 30_000;
+
+export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeAssistantAppConfig> {
     readonly api: HomeAssistantApi = homeAssistantApi(this);
 
     async initialize() {
         await this.connect();
+        this.watchAlwaysSystemEntities();
+    }
+
+    /** Give apps with `system_entities: "always"` their system entities as they start (and those already running now) */
+    private watchAlwaysSystemEntities() {
+        const hypervisor = this[HyperWrapper].hypervisor;
+        const ensure = (app: ApplicationInstance) => {
+            try {
+                if (systemEntitiesMode(this, app) != "always") return;
+                app.invoke(() => EntityStore.forApplication(this, app).ensureSystemEntities());
+            } catch (ex) {
+                app.logMessage("error", ex);
+            }
+        };
+        const onLifecycle = (app: ApplicationInstance, state: string) => {
+            if (state == "starting") ensure(app);
+        };
+        hypervisor.on("app_lifecycle", onLifecycle);
+        this.addCleanup(() => hypervisor.off("app_lifecycle", onLifecycle));
+        for (const app of hypervisor.listApplications()) {
+            if (app.state == "started") ensure(app);
+        }
     }
 
     async shutdown() {
@@ -179,9 +241,19 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         return this._ha_api.sendMessage({ type, ...parameters });
     }
 
-    async callService(serviceStr: string, data: any, target?: HassEntityServiceTarget) {
+    /**
+     * Call a Home Assistant service (`"domain.service"`). With generated service types (see `entity_types`), the name
+     * suggests known services, and data and target are typed from each service's fields. Other service names (unknown,
+     * or a plain `string`) take untyped data and target.
+     */
+    async callService<S extends StringLike<HassServiceName>>(...[serviceStr, data, target]: ServiceCallArgs<S>): Promise<unknown> {
         const [domain, service] = serviceStr.split('.')
         return await callService(this._ha_api, domain, service, data, target);
+    }
+
+    /** Subscribe to HA's services (re-notified as services are registered/removed). Returns an unsubscriber. */
+    subscribeServices(onChange: (services: HassServices) => void) {
+        return subscribeServices(this._ha_api, onChange);
     }
 
     /** Fires when an app's tracked entities change (not for state changes - see `observeAppEntities`) */
@@ -250,6 +322,20 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
         await destroyUnlinkedEntity(EntityStore.forApplication(this, app), cuid);
     }
 
+    /** Which entity backends are set up, for when the `entities` option is left out. Waits for HA's config */
+    async entityBackendAvailability(): Promise<EntityBackendAvailability> {
+        try {
+            await when(() => !!this._synced_store?.ha_config?.components, { timeout: BACKEND_AVAILABILITY_TIMEOUT });
+        } catch {
+            throw new Error(`Home Assistant's config didn't load within ${BACKEND_AVAILABILITY_TIMEOUT / 1000}s, so TypeDaemon can't tell which entity backend is set up. Set the Home Assistant plugin's \`entities\` option to skip this`);
+        }
+        const components = this.ha_config.components;
+        return {
+            mqtt: components.includes("mqtt") && !!this.mqttPlugin(),
+            integration: components.includes("typedaemon"),
+        };
+    }
+
     mqttPlugin() {
         return get_plugin(this.config.mqtt_plugin || "mqtt") as MqttPlugin;
     }
@@ -286,8 +372,26 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
     get connectionState() { return this._connectionState }
     get statusSummary() {
         if (this._connectionState !== 'connected' || !this._synced_store) return undefined;
-        return [{ label: 'WebSocket', value: `subscribed · ${Object.keys(this.entities ?? {}).length} entities` }];
+        const rows = [{ label: 'WebSocket', value: `subscribed · ${Object.keys(this.entities ?? {}).length} entities` }];
+        const integration = integrationStatusRow(this._integration);
+        if (integration) rows.push(integration);
+        return rows;
     }
+
+    private _integration: IntegrationStatus | undefined;
+    /** HA's TypeDaemon integration, and whether it speaks a protocol this TypeDaemon understands. Checked on every (re)connect */
+    get integration() { return this._integration }
+
+    private async refreshIntegration() {
+        const status = await checkIntegration((type, params) => this.request(type, params));
+        const changed = !sameIntegrationStatus(this._integration, status);
+        this._integration = status;
+        if (!changed) return;
+        const { level, message } = describeIntegrationStatus(status);
+        this[HyperWrapper].logMessage(level, message);
+        this.connectionChanged();
+    }
+
     get connectionTarget() { return partialHaConnection(this.config).url }
 
     private _haBaseUrl: string | undefined;
@@ -364,12 +468,15 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig> {
 
         this.setConnectionState('connected');
         void this.refreshBaseUrl();
+        void this.refreshIntegration();
         this.addCleanup(() => this.setConnectionState('disconnected'));
 
         this._ha_api.addEventListener("ready", () => {
             this[HyperWrapper].logMessage("info", `HA Websocket Ready`)
             this.setConnectionState('connected');
             void this.refreshBaseUrl();
+            // HA may have restarted with another integration version
+            void this.refreshIntegration();
         })
         this._ha_api.addEventListener("disconnected", () => {
             this[HyperWrapper].logMessage("warn", `HA Websocket Disconnected`)

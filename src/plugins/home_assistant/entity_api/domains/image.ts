@@ -1,8 +1,7 @@
 
-import { RawStatePayload } from "..";
-import { EntityClass, EntityOptionsCommon, HATemplate, discoveryPassOptions } from "./base";
+import { EntityClass, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommon } from "./base";
 
-export interface ImageOptions extends EntityOptionsCommon {
+export interface ImageOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommon> {
     // /** The content type of and image data message received on image_topic.This option cannot be used with the url_topic because the content type is derived when downloading the image. */
     // content_type?: string;
 
@@ -19,22 +18,35 @@ export interface ImageOptions extends EntityOptionsCommon {
     // url_topic?: string;
 }
 
+/** Image: the state is the image's URL. Works with both entity backends (HA fetches the URL when the image is viewed). */
 export class TDImage extends EntityClass<string, {}, ImageOptions> {
     /** The HA domain */
     static domain = "image";
 
     static { this._defaultAutocleaner(); }
 
+    // #region MQTT encoding
+
     protected discovery_data() {
         const dd = super.discovery_data();
-        // @ts-ignore
+        // The URL is the state field of the JSON state payload
         dd.url_topic = dd.state_topic;
+        dd.url_template = dd.value_template;
         delete dd.state_topic;
+        delete dd.value_template;
         return dd;
     }
 
-    protected _publishState(v: RawStatePayload<string>): void {
-        // TODO Make the image accessible and publish the URL (not the image directly)
-        super._publishState(v);
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        return {
+            ...super.ha_properties(),
+            image_url: this.state ?? null,
+        };
     }
+
+    // #endregion
 }

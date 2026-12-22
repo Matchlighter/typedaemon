@@ -1,4 +1,5 @@
 import { mdiAlertOutline, mdiCheck, mdiClose, mdiExclamation, mdiLoading } from '@mdi/js';
+import type { CrossCallOutcome } from '@protocol';
 import '../styles/badge.css';
 import { Icon } from './Icon';
 
@@ -7,8 +8,10 @@ export type BadgeState =
     | { kind: 'entity'; state: 'linked' | 'unlinked'; label?: string }
     | { kind: 'resumable'; state: 'running' | 'suspended' | 'failed'; label?: string }
     | { kind: 'call'; state: 'pending' | 'started' | 'returning'; label?: string }
+    | { kind: 'outcome'; state: CrossCallOutcome; label?: string }
     | { kind: 'plugin'; state: 'connected' | 'reconnecting' | 'disconnected' | 'listening'; label?: string }
     | { kind: 'hypervisor'; state: 'running' | 'shutting_down'; label?: string }
+    | { kind: 'store'; state: 'loaded' | 'unloaded'; label?: string }
     | { kind: 'result'; state: 'ok' | 'error'; label?: string };
 
 export type BadgeTone = 'ok' | 'run' | 'off' | 'err' | 'warn' | 'outline-warn';
@@ -19,7 +22,7 @@ export interface BadgeSpec { tone: BadgeTone; icon: BadgeIcon; label: string; an
 const spec = (tone: BadgeTone, icon: BadgeIcon, label: string, extra: Partial<BadgeSpec> = {}): BadgeSpec =>
     ({ tone, icon, label, animated: icon === 'arc', ring: false, ...extra });
 
-const OVERRIDE_TITLE = 'Stopped from the dashboard — resets on next config reload';
+const OVERRIDE_TITLE = 'Stopped from the dashboard until the next config reload';
 
 /** Pure state -> visual mapping (design.md "State colors"). */
 export function badgeSpec(s: BadgeState): BadgeSpec {
@@ -51,12 +54,20 @@ function baseSpec(s: BadgeState): BadgeSpec {
             if (s.state === 'started') return spec('run', 'arc', 'started');
             if (s.state === 'returning') return spec('run', 'arc', 'returning');
             return spec('off', 'none', 'pending');
+        case 'outcome':
+            switch (s.state) {
+                case 'ok': return spec('ok', 'none', 'ok');
+                case 'timed_out': return spec('warn', 'none', 'timed out');
+                case 'cancelled': case 'dropped': return spec('off', 'none', s.state);
+                default: return spec('err', 'none', s.state);
+            }
         case 'plugin':
             if (s.state === 'connected') return spec('ok', 'none', 'connected');
             if (s.state === 'listening') return spec('ok', 'check', 'listening');
             if (s.state === 'reconnecting') return spec('run', 'arc', 'reconnecting');
             return spec('err', 'x', 'disconnected');
         case 'hypervisor': return s.state === 'running' ? spec('ok', 'check', 'running') : spec('run', 'arc', 'shutting down');
+        case 'store': return s.state === 'loaded' ? spec('ok', 'none', 'loaded') : spec('off', 'none', 'not loaded');
         case 'result': return s.state === 'ok' ? spec('ok', 'check', 'ok') : spec('err', 'x', 'error');
     }
 }

@@ -21,17 +21,14 @@
 .appd-tabs a[aria-current="page"] { color: var(--pri); border-bottom-color: var(--pri); }
 
 .appd-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.appd-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
 .appd-sum { display: grid; gap: 4px; align-content: start; /* siblings stretch to the tallest card: keep rows top-aligned, no footer => spare space at the bottom */ color: var(--text); text-decoration: none; }
 .appd-sum:hover { background: var(--sunk); }
 .appd-sum-value { font-size: 28px; line-height: 34px; font-weight: 400; }
 .appd-sum-unit { color: var(--text2); font-size: 14px; }
 .appd-sum-warn { color: var(--warnf); font-size: 12.5px; }
 .appd-sum-note, .appd-muted { color: var(--text2); font-size: 12.5px; }
-.appd-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
-.appd-split > .appd-logs { flex: 999 1 560px; min-width: 0; }
-.appd-split > .appd-details { flex: 1 1 340px; min-width: 0; }
 .appd-deps { display: flex; flex-wrap: wrap; gap: 6px; }
+.appd-calls { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .appd-logs { display: grid; gap: 8px; }
 .appd-logs-head { display: flex; align-items: center; justify-content: space-between; }
 .appd-logs a.btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -44,10 +41,10 @@
 /* Phone: tabs become scrolling pills, actions stick to the bottom (above the tab bar) */
 @media (max-width: 640px) {
     .appd-tabs { border-bottom: 0; gap: 8px; }
-    .appd-tabs a { height: 36px; border-radius: 18px; border-bottom: 0; background: var(--sunk); }
+    .appd-tabs a { height: 36px; border-radius: 6px; border-bottom: 0; background: var(--sunk); }
     .appd-tabs a[aria-current="page"] { background: var(--prib); }
     .appd-actions { position: fixed; left: 0; right: 0; bottom: 56px; z-index: 5; padding: 8px 16px; background: var(--hdr); border-top: 1px solid var(--div); }
-    .appd-actions .btn { flex: 1; justify-content: center; height: 44px; border-radius: 22px; }
+    .appd-actions .btn { flex: 1; justify-content: center; height: 44px; border-radius: 6px; }
     .appd-actions .appd-phone-hide { display: none; }
     .appd-head { grid-template-columns: 1fr; }
     /* The top bar carries the back link and the app's name */

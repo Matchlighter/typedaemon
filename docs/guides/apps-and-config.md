@@ -71,6 +71,7 @@ Each key under `apps` is an app id. The id names the app in logs and the dashboa
 | `logging` | Per-app log `level` and `file`. |
 | `watch` | Turn off restarting on `config` or `source` changes. |
 | `dependencies` | npm packages for the app (see [Dependencies](#dependencies)). |
+| `plugins` | Per-app settings of plugins, keyed by plugin id, eg `plugins: { home_assistant: { ... } }`. Each plugin documents the settings it takes. |
 | `script_wait_timeout` | Seconds the app's stop waits for `@script({ shutdown: "wait" })` runs before cancelling them. Default `daemon.script_wait_timeout` (30). |
 
 As the example above shows, the same source can run as several apps with different `config`.

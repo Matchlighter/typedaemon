@@ -1,0 +1,25 @@
+/* Storage page: store list left, the selected store's keys right (stacked on narrow screens). Key table styles: appstorage.css, storage.css */
+.storep-split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.storep-list { flex: 1 1 300px; max-width: 380px; min-width: 0; padding: 0; overflow: hidden; }
+.storep-detail { flex: 999 1 560px; min-width: 0; }
+@media (max-width: 900px) { .storep-list { max-width: none; } }
+.storep-filter { padding: 12px 14px; }
+.storep-filter .input-pill { width: 100%; }
+.storep-group { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--div); background: var(--sunk); font-weight: 500; font-size: 13px; }
+.storep-empty { padding: 10px 14px; border-top: 1px solid var(--div); }
+.storep-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 14px; border-top: 1px solid var(--div); color: var(--text); text-decoration: none; }
+.storep-row:hover { background: var(--sunk); }
+.storep-row.selected { background: var(--prib); box-shadow: inset 3px 0 0 var(--pri); }
+.storep-row-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; }
+.storep-sub { color: var(--text2); font-size: 12.5px; }
+.storep-right { text-align: right; }
+.storep-indent { padding-left: 16px; }
+.storep-ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.storep-warn { display: inline-flex; color: var(--warnf); flex: none; }
+.storep-head { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-bottom: 1px solid var(--div); }
+.storep-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.storep-title h2 { margin: 0; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+.storep-open { margin-left: auto; font-size: 13px; }
+.storep-path { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text2); }
+.storep-error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--errf); font-size: 13px; overflow-wrap: anywhere; }
+.storep-none { padding: 16px; }

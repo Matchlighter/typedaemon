@@ -1,4 +1,5 @@
 import type { TopicDelta, TopicName, TopicParams, TopicSnapshot } from '@protocol';
+import { applyCrossCallsDelta } from '../views/calls_model';
 import { applyEntitiesDelta } from '../views/entities_model';
 import { applyHttpDelta } from '../views/http_model';
 import { applyLogsDelta } from '../views/logs_model';
@@ -22,6 +23,9 @@ const replace = <S,>(_cur: S, next: S) => next;
 export const TOPIC_REDUCERS: { [T in TopicName]: TopicReducer<T> } = {
     system: (cur, d) => 'state' in d ? d : { ...cur, ...d },
     counts: replace,
+    crossCalls: applyCrossCallsDelta,
+    // Each delta is the next batch; `CallCapture` folds them
+    crossCallCapture: replace,
     apps: applyAppsDelta,
     lifecycle: applyLifecycleDelta,
     plugins: applyPluginsDelta,
@@ -32,6 +36,8 @@ export const TOPIC_REDUCERS: { [T in TopicName]: TopicReducer<T> } = {
     entity: replace,
     appConfig: replace,
     appStorage: applyStorageDelta,
+    sharedStorage: applyStorageDelta,
+    stores: applySchedulesDelta,
     appResumables: applyResumablesDelta,
     appHttp: applyHttpDelta,
     appSchedules: applySchedulesDelta,

@@ -8,6 +8,8 @@ import { ActionRegistry } from "./actions";
 import { AdminChannel } from "./channel";
 import { appEntitiesTopic } from "./app_entities_topic";
 import { countsTopic } from "./counts_topic";
+import { crossCallCaptureTopic, crossCallsTopic } from "./cross_calls_topic";
+import { hypervisorCrossCallsSource, type CrossCallsHost } from "./hypervisor_cross_calls_source";
 import { entitiesTopic } from "./entities_topic";
 import { entityTopic } from "./entity_topic";
 import { hypervisorEntitySource } from "./hypervisor_entity_source";
@@ -42,6 +44,10 @@ import { hypervisorOrphanSource, type OrphanSourceHost } from "./hypervisor_orph
 import { orphanTopic } from "./orphan_topic";
 import { hypervisorSystemSource, type SystemHost } from "./hypervisor_system_source";
 import { systemTopic } from "./system_topic";
+import { sharedStorageTopic } from "./shared_storage_topic";
+import { hypervisorSharedStorageSource, type SharedStorageHost } from "./hypervisor_shared_storage_source";
+import { storesTopic } from "./stores_topic";
+import { hypervisorStoresSource, type StoresHost } from "./hypervisor_stores_source";
 import { TopicRegistry } from "./topics";
 import type { DashboardAuthorizer } from "./auth";
 
@@ -52,7 +58,7 @@ interface Registries {
 }
 
 /** What the dashboard needs from the hypervisor (public API only) */
-export type DashboardHost = AppsHost & AppEntitiesHost & AppStorageHost & AppResumablesHost & AppSchedulesHost & SchedulesHost & ResumablesHost & AppHttpHost & AppConfigHost & LogsHost & PluginsHost & OrphanSourceHost & SystemHost & LifecycleHost & Pick<Hypervisor, 'stopApplication' | 'startApplication' | 'restartApplication' | 'reloadConfig'>;
+export type DashboardHost = AppsHost & AppEntitiesHost & AppStorageHost & AppResumablesHost & AppSchedulesHost & SchedulesHost & ResumablesHost & AppHttpHost & AppConfigHost & LogsHost & PluginsHost & OrphanSourceHost & SystemHost & SharedStorageHost & StoresHost & CrossCallsHost & LifecycleHost & Pick<Hypervisor, 'stopApplication' | 'startApplication' | 'restartApplication' | 'reloadConfig'>;
 
 /** Every topic and action, each over its own narrow source seam. Add new ones here */
 function registerAll({ topics, actions }: Registries, hypervisor: DashboardHost, lifecycle: ReturnType<typeof hypervisorLifecycleSource>) {
@@ -61,8 +67,10 @@ function registerAll({ topics, actions }: Registries, hypervisor: DashboardHost,
     const schedules = hypervisorAppSchedulesSource(hypervisor);
     const storage = hypervisorAppStorageSource(hypervisor);
     const system = hypervisorSystemSource(hypervisor);
+    const sharedStorage = hypervisorSharedStorageSource(hypervisor);
     const resumables = hypervisorAppResumablesSource(hypervisor);
     const orphan = hypervisorOrphanSource(hypervisor);
+    const calls = hypervisorCrossCallsSource(hypervisor);
     return [
         topics.register('lifecycle', lifecycleTopic(lifecycle)),
         topics.register('system', systemTopic({ version: TD_VERSION_PRECISE, nodeVersion: process.versions.node, startedAt: STARTED_AT }, system)),
@@ -72,7 +80,11 @@ function registerAll({ topics, actions }: Registries, hypervisor: DashboardHost,
         topics.register('app', appTopic(hypervisorAppDetailSource(hypervisor))),
         topics.register('appEntities', appEntitiesTopic(entities)),
         topics.register('entities', entitiesTopic(allEntities)),
-        topics.register('counts', countsTopic({ entities: { count: async () => (await allEntities.list()).length, onChange: cb => allEntities.onChange(cb) } })),
+        topics.register('counts', countsTopic({
+            entities: { count: async () => (await allEntities.list()).length, onChange: cb => allEntities.onChange(cb) },
+            waitingCalls: { count: () => calls.waiting().length, onChange: cb => calls.onWaitingChange(cb) },
+            stuckCalls: { count: () => calls.waiting().filter(c => c.stuck).length, onChange: cb => calls.onWaitingChange(cb) },
+        })),
         topics.register('entity', entityTopic(hypervisorEntitySource(hypervisor, allEntities))),
         actions.register('entity.delete', ({ app, key }) => entities.remove(app, key)),
         topics.register('appStorage', appStorageTopic(storage)),
@@ -80,12 +92,17 @@ function registerAll({ topics, actions }: Registries, hypervisor: DashboardHost,
         actions.register('storage.delete', ({ app, key }) => storage.remove(app, key)),
         topics.register('orphan', orphanTopic(orphan)),
         actions.register('orphan.cleanup', ({ id }) => orphan.cleanup(id)),
-        actions.register('sharedStorage.value', ({ store, key }) => system.value(store, key)),
+        topics.register('stores', storesTopic(hypervisorStoresSource(hypervisor))),
+        topics.register('sharedStorage', sharedStorageTopic(sharedStorage)),
+        actions.register('sharedStorage.value', ({ store, key }) => sharedStorage.value(store, key)),
+        actions.register('sharedStorage.delete', ({ store, key }) => sharedStorage.remove(store, key)),
         topics.register('appResumables', appResumablesTopic(resumables)),
         actions.register('resumable.cancel', ({ app, key }) => resumables.cancel(app, key)),
         actions.register('resumable.discard', ({ app, key }) => resumables.discard(app, key)),
         actions.register('script.cancel', ({ app, script, run }) => resumables.cancelRun(app, script, run)),
-        actions.register('crossCall.cancel', ({ uuid }) => system.cancelCall(uuid)),
+        topics.register('crossCalls', crossCallsTopic(calls)),
+        topics.register('crossCallCapture', crossCallCaptureTopic(calls)),
+        actions.register('crossCall.cancel', ({ uuid }) => calls.cancel(uuid)),
         topics.register('resumables', resumablesTopic(hypervisorResumablesSource(hypervisor, resumables))),
         topics.register('appSchedules', appSchedulesTopic(schedules)),
         topics.register('schedules', schedulesTopic(hypervisorSchedulesSource(hypervisor, schedules))),

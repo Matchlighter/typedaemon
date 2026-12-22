@@ -4,7 +4,7 @@ import { Constructor } from "type-fest";
 
 import { LifecycleHelper } from "../common/lifecycle_helper";
 import type { PluginConnectionState } from "../common/shared_types";
-import type { ApplicationInstance } from "../hypervisor/application_instance";
+import type { AppHandle } from "../hypervisor/application_instance";
 import type { BasePluginConfig } from "../hypervisor/config_plugin";
 import { current } from "../hypervisor/current";
 import { BaseInstanceClient, HyperWrapper } from "../hypervisor/managed_apps";
@@ -60,7 +60,8 @@ export async function flushPluginAnnotations(self: any) {
 
 export type { PluginConnectionState };
 
-export abstract class Plugin<C = any> extends BaseInstanceClient<PluginInstance> {
+/** A plugin. `C`: its config type; `A`: its per-app config type (an app's `plugins.<plugin id>`, see `appConfig()`) */
+export abstract class Plugin<C = any, A = unknown> extends BaseInstanceClient<PluginInstance> {
     abstract configuration_updated(new_config: C, old_config: C);
 
     /** Drop and re-establish the plugin's link. Throws when the plugin has no link or cannot reconnect (the default) */
@@ -84,6 +85,11 @@ export abstract class Plugin<C = any> extends BaseInstanceClient<PluginInstance>
 
     get config() {
         return this[HyperWrapper].options as any as BasePluginConfig & C;
+    }
+
+    /** `app`'s settings for this plugin: its `plugins.<plugin id>` config. Unchecked at runtime: treat it as user input */
+    appConfig(app: AppHandle): A | undefined {
+        return app.pluginConfig(this[HyperWrapper].id) as A | undefined;
     }
 
     getAPI<T>(): T {
@@ -110,8 +116,11 @@ export function bind_callback_env<T extends (...args: any[]) => any>(callback: T
 }
 
 class NoApplicationError extends Error { }
-export function assert_application_context() {
-    if (!current.application) throw new NoApplicationError("Method can only be called from an Application. If it was, a callback was likely called without invoke()")
+/** The app calling into the plugin (`current.application`); throws if no app is calling */
+export function assert_application_context(): AppHandle {
+    const app = current.application;
+    if (!app) throw new NoApplicationError("Method can only be called from an Application. If it was, a callback was likely called without invoke()")
+    return app;
 }
 
 export function handle_client_error(ex: any) {
@@ -161,16 +170,17 @@ export function makeApiExport<F extends ApiFactory<any>>(factory: F): DefaultApi
 
 type StoresByType<T = any> = Map<Constructor<T>, T>
 type PluginStores = WeakMap<PluginInstance, StoresByType>
-type AppPluginStores = WeakMap<ApplicationInstance, PluginStores>
+type AppPluginStores = WeakMap<AppHandle, PluginStores>
 
 const LocalDatas: AppPluginStores = new WeakMap();
 
 /** Like `getOrCreateLocalData`, but never creates */
-export function peekLocalData<T>(plugin: Plugin, app: ApplicationInstance, key: any): T | undefined {
+export function peekLocalData<T>(plugin: Plugin, app: AppHandle, key: any): T | undefined {
     return LocalDatas.get(app)?.get(plugin[HyperWrapper])?.get(key);
 }
 
-export function getOrCreateLocalData<T, P extends Plugin>(plugin: P, app: ApplicationInstance, key: any, builder: (plugin: P, app: ApplicationInstance) => T): T {
+/** `plugin`'s data for `app` under `key`, built by `builder` on first use. Dropped with the app */
+export function getOrCreateLocalData<T, P extends Plugin, A extends AppHandle>(plugin: P, app: A, key: any, builder: (plugin: P, app: A) => T): T {
     const app_data = getOrMakeMapEntry(LocalDatas, app, () => new WeakMap());
     const plugin_data = getOrMakeMapEntry(app_data, plugin[HyperWrapper], () => new Map());
     const data = getOrMakeMapEntry(plugin_data, key, () => builder(plugin, app))

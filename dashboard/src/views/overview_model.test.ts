@@ -1,4 +1,4 @@
-import type { AppRow, CrossCallRow, GlobalScheduleRow, LifecycleEvent, LifecycleSnapshot, PluginRow } from '@protocol';
+import type { AppRow, GlobalScheduleRow, LifecycleEvent, LifecycleSnapshot, PluginRow } from '@protocol';
 import { describe, expect, it } from 'vitest';
 import { applyLifecycleDelta, attentionItems, causeLabel, entitySummary, feedEntries, healthSummary, upNext } from './overview_model';
 
@@ -6,10 +6,8 @@ const app = (id: string, state: AppRow['state'] = 'started', over: Partial<AppRo
     ({ id, name: id, source: `apps/${id}.ts`, state, since: 0, ...over });
 const plugin = (id: string, over: Partial<PluginRow> = {}): PluginRow =>
     ({ id, type: 'mqtt', state: 'started', since: 0, connection: 'connected', config: {}, ...over });
-const call = (over: Partial<CrossCallRow> = {}): CrossCallRow =>
-    ({ uuid: 'c1', source: 'a', target: 'b', method: 'm', status: 'pending', ...over });
 const input = (over: Partial<Parameters<typeof attentionItems>[0]> = {}) =>
-    ({ apps: [] as AppRow[], orphans: [] as { id: string }[], plugins: [] as PluginRow[], calls: [] as CrossCallRow[], ...over });
+    ({ apps: [] as AppRow[], orphans: [] as { id: string }[], plugins: [] as PluginRow[], stuckCalls: 0, ...over });
 
 describe('healthSummary', () => {
     it('counts apps by segment, with in-flight apps as running', () => {
@@ -76,12 +74,15 @@ describe('attentionItems', () => {
     it('summarizes what an orphan left behind', () => {
         const summary = { removedAt: 5, entities: 3, storageKeys: 0, dirBytes: 48 * 1024, destroyers: ['A', 'B'] };
         const [item] = attentionItems(input({ orphans: [{ id: 'old', summary }] }));
-        expect(item).toMatchObject({ at: 5, detail: '3 entities still in HA · 2 pending destroyers · operating dir 48.0 KB' });
+        expect(item).toMatchObject({ at: 5, detail: '3 entities still in HA, 2 pending destroyers, operating dir 48.0 KB' });
+        const [bare] = attentionItems(input({ orphans: [{ id: 'old', summary: { ...summary, entities: 0, destroyers: [] } }] }));
+        expect(bare.detail).toBe('operating dir 48.0 KB');
     });
 
-    it('flags calls stuck on a dead target, linking to the System page', () => {
-        const items = attentionItems(input({ calls: [call({ targetState: 'dead' }), call({ uuid: 'c2', targetState: 'started' })] }));
-        expect(items).toEqual([expect.objectContaining({ severity: 'error', badge: { kind: 'call', state: 'pending' }, subject: 'Cross-app call stuck', text: 'target app is dead', detail: 'a → b.m()', action: 'View call', href: '#/system' })]);
+    it('flags stuck cross-app calls as one item, linking to the Cross-app calls tab', () => {
+        expect(attentionItems(input({ stuckCalls: 0 }))).toEqual([]);
+        expect(attentionItems(input({ stuckCalls: 1 }))).toEqual([expect.objectContaining({ key: 'calls:stuck', severity: 'error', badge: { kind: 'call', state: 'pending' }, subject: 'Cross-app call stuck', text: 'target app is dead or missing', action: 'View call', href: '#/calls' })]);
+        expect(attentionItems(input({ stuckCalls: 3 }))).toEqual([expect.objectContaining({ subject: '3 cross-app calls stuck', action: 'View calls' })]);
     });
 
     it('lists errors before warnings, keeping order within a severity', () => {
@@ -130,6 +131,57 @@ describe('feedEntries', () => {
     });
 });
 
+describe('feedEntries folding', () => {
+    const e = (id: number, app: string, state: LifecycleEvent['state'], over: Partial<LifecycleEvent> = {}): LifecycleEvent => ({ id, ts: id, app, name: app, state, ...over });
+
+    it('folds a start into one line, where it ended', () => {
+        const out = feedEntries([
+            e(1, 'a', 'initializing'), e(2, 'a', 'compiling', { from: 'initializing' }), e(3, 'b', 'started'),
+            e(4, 'a', 'starting', { from: 'compiling' }), e(5, 'a', 'started', { from: 'starting' }),
+        ]);
+        expect(out.map(x => [x.event.id, x.transition])).toEqual([[5, 'started'], [3, 'started']]);
+        expect(out[0].reason).toBe('Started');
+    });
+
+    it('keeps the state before the run, and the restart detail from its starting steps', () => {
+        const out = feedEntries([
+            e(1, 'a', 'stopping', { from: 'dead' }),
+            e(2, 'a', 'compiling', { from: 'stopping', cause: 'source_change', detail: 'Source changed: a.ts' }),
+            e(3, 'a', 'started', { from: 'compiling', cause: 'source_change' }),
+        ]);
+        expect(out).toHaveLength(1);
+        expect(out[0].transition).toBe('dead → started');
+        expect(out[0].reason).toBe('Source changed: a.ts');
+    });
+
+    it('a restart of a running app reads as the state, not started → started', () => {
+        const out = feedEntries([e(1, 'a', 'stopping', { from: 'started' }), e(2, 'a', 'starting', { from: 'stopping', cause: 'manual' }), e(3, 'a', 'started', { from: 'starting', cause: 'manual' })]);
+        expect(out.map(x => [x.transition, x.reason])).toEqual([['started', 'Restarted from the dashboard']]);
+    });
+
+    it('folds a restart\'s stop into the start that follows, but not a stop long before a start', () => {
+        const restart = feedEntries([
+            e(1, 'a', 'stopping', { from: 'started' }), e(2, 'a', 'stopped', { from: 'stopping' }),
+            e(3, 'a', 'compiling', { from: 'stopped', cause: 'source_change', detail: 'Source changed: a.ts' }), e(4, 'a', 'started', { from: 'compiling', cause: 'source_change' }),
+        ]);
+        expect(restart.map(x => [x.event.id, x.transition, x.reason])).toEqual([[4, 'started', 'Source changed: a.ts']]);
+        const later = feedEntries([e(1, 'a', 'stopped', { from: 'started' }), e(60_000, 'a', 'starting', { from: 'stopped', cause: 'manual' }), e(60_001, 'a', 'started', { from: 'starting', cause: 'manual' })]);
+        expect(later.map(x => x.transition)).toEqual(['stopped → started', 'started → stopped']);
+        const plain = feedEntries([e(1, 'a', 'stopped', { from: 'started' }), e(2, 'a', 'starting', { from: 'stopped' })]);
+        expect(plain).toHaveLength(2);
+    });
+
+    it('shows an unfinished run as its latest step, and a death with its error', () => {
+        const out = feedEntries([e(1, 'a', 'compiling'), e(2, 'b', 'compiling'), e(3, 'a', 'starting', { from: 'compiling' }), e(4, 'b', 'dead', { from: 'compiling', error: 'x' })]);
+        expect(out.map(x => [x.event.id, x.transition])).toEqual([[4, 'dead'], [3, 'starting']]);
+    });
+
+    it('leaves resumes and orphans as their own lines', () => {
+        const out = feedEntries([e(1, 'a', 'starting'), e(2, 'a', 'resumed', { resumed: ['r'] }), e(3, 'a', 'started', { from: 'starting' }), e(4, 'x', 'orphan', { from: 'stopped' })]);
+        expect(out.map(x => x.event.id)).toEqual([4, 3, 2]);
+    });
+});
+
 describe('feedEntries transitions', () => {
     const e = (id: number, state: LifecycleEvent['state'], over: Partial<LifecycleEvent> = {}): LifecycleEvent => ({ id, ts: id, app: 'a', name: 'a', state, ...over });
 
@@ -139,7 +191,7 @@ describe('feedEntries transitions', () => {
     });
 
     it('only transitional steps with a cause need a reason', () => {
-        const out = feedEntries([e(1, 'compiling'), e(2, 'compiling', { cause: 'manual' }), e(3, 'stopping')]).reverse();
+        const out = feedEntries([e(1, 'compiling'), e(2, 'compiling', { app: 'b', cause: 'manual' }), e(3, 'stopping', { app: 'c' })]).reverse();
         expect(out.map(x => x.reason)).toEqual([undefined, 'Restarted from the dashboard', undefined]);
     });
 });

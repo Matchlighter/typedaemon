@@ -1,5 +1,5 @@
 import type { LogRow, LogsParams } from "./protocol";
-import type { TopicProvider } from "./topics";
+import { coalesce, type TopicProvider } from "./topics";
 
 /** Data-source seam of the `logs` topic (see `hypervisorLogsSource`) */
 export interface LogsSource {
@@ -19,19 +19,18 @@ export function logsTopic(source: LogsSource, { flushMs = 100 }: LogsTopicOption
         snapshot: (params) => ({ entries: source.history(params ?? {}) }),
         subscribe: (params, emit) => {
             let pending: LogRow[] = [];
-            let timer: ReturnType<typeof setTimeout> | undefined;
+            const flush = coalesce(flushMs, () => {
+                const append = pending;
+                pending = [];
+                emit({ append });
+            });
             const off = source.onAppend(params ?? {}, row => {
                 pending.push(row);
-                timer ??= setTimeout(() => {
-                    timer = undefined;
-                    const append = pending;
-                    pending = [];
-                    emit({ append });
-                }, flushMs);
+                flush.schedule();
             });
             return () => {
                 off();
-                clearTimeout(timer);
+                flush.cancel();
                 pending = [];
             };
         },

@@ -71,7 +71,7 @@ export function ResumableCard(p: ResumableCardProps) {
             {failed ? (
                 <>
                     <div className="mono resumable-error">{failed.error}</div>
-                    <div className="resumable-wait">Retried on every start until fixed or discarded.</div>
+                    <div className="resumable-wait">Retried each time the app starts.</div>
                 </>
             ) : <WaitLine {...p} />}
             {p.action && <div className="resumable-action">{p.action}</div>}

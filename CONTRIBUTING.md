@@ -29,7 +29,7 @@ yarn --cwd dashboard test             # vitest
 
 The `docker-build` job in `ci.yml` builds the Dockerfile (amd64, no push) on every PR, so Dockerfile changes are checked there; locally that needs Docker.
 
-The fresh-install e2e (`yarn test:e2e:fresh-install`, `e2e.yml`) runs on master pushes and releases, not PRs. It needs Docker and network.
+The e2e tests in `e2e.yml` run on master pushes and releases, not PRs, and need Docker and network: fresh install (`yarn test:e2e:fresh-install`), then plugin packages (`yarn test:e2e:plugin-packages`, ESM and CJS packages in the built image) on the same image.
 
 If you touch `docs/`, check the site builds:
 

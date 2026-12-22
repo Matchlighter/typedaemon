@@ -16,7 +16,7 @@ export interface LogsViewProps {
     sources?: LogSourceRef[];
     /** Offer a filter by source kind (for views that mix sources) */
     sourceFilter?: boolean;
-    /** Open on the line the route asks for: `?focus=<log id>`, or the newest error for `?focus=error` (or an id that has left the buffer) */
+    /** Open on the line the route asks for: `?focus=<log id>`, `?focus=at:<epoch ms>` (the first line from then), or the newest error for `?focus=error` (or an id that has left the buffer) */
     routeFocus?: boolean;
     emptyHint?: string;
     /** Page heading, shown in the status row */
@@ -46,8 +46,10 @@ export class LogsView extends Component<LogsViewProps> {
                 if (!entries) { done = false; return; }
                 if (done) return;
                 const focus = app.route.query.focus!;
+                const at = /^at:(\d+)$/.exec(focus);
                 const id = /^\d+$/.test(focus) ? Number(focus) : undefined;
-                done = (id !== undefined && this.view.jumpToLog(entries, id)) || this.view.jumpToLastError(entries);
+                done = at ? this.view.jumpToTime(entries, Number(at[1]))
+                    : (id !== undefined && this.view.jumpToLog(entries, id)) || this.view.jumpToLastError(entries);
             },
             { fireImmediately: true },
         );

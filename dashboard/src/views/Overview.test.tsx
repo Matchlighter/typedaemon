@@ -32,8 +32,9 @@ async function mount() {
     act(() => sock.current.open());
 }
 
-function loadAll(over: { apps?: AppRow[]; orphans?: string[]; plugins?: PluginRow[]; events?: LifecycleEvent[]; calls?: any[]; entities?: any[]; schedules?: any[]; resumables?: any[] } = {}) {
-    snapshot('system', { version: '1.2.3', startedAt: Date.now() - 3 * 3600_000, now: Date.now(), state: 'running', configPath: '/config/td.yaml', location: { timezone: 'America/Denver' }, crossCalls: over.calls ?? [] });
+function loadAll(over: { apps?: AppRow[]; orphans?: string[]; plugins?: PluginRow[]; events?: LifecycleEvent[]; stuckCalls?: number; entities?: any[]; schedules?: any[]; resumables?: any[] } = {}) {
+    snapshot('system', { version: '1.2.3', startedAt: Date.now() - 3 * 3600_000, now: Date.now(), state: 'running', configPath: '/config/td.yaml', location: { timezone: 'America/Denver' } });
+    snapshot('counts', { entities: 0, ...(over.stuckCalls !== undefined && { stuckCalls: over.stuckCalls }) });
     snapshot('apps', { apps: over.apps ?? [row('a')], orphans: (over.orphans ?? []).map(id => ({ id })) });
     snapshot('plugins', { plugins: over.plugins ?? [plug('mqtt')], append: [] });
     snapshot('lifecycle', { events: over.events ?? [] });
@@ -64,7 +65,7 @@ describe('Overview view', () => {
     it('subscribes to every topic it needs', async () => {
         await mount();
         const topics = sock.current.sent.filter((m: any) => m.type === 'subscribe').map((m: any) => m.topic).sort();
-        expect(topics).toEqual(['apps', 'entities', 'lifecycle', 'plugins', 'resumables', 'schedules', 'system']);
+        expect(topics).toEqual(['apps', 'counts', 'entities', 'lifecycle', 'plugins', 'resumables', 'schedules', 'system']);
     });
 
     it('answers "is everything OK" with five summary cards', async () => {
@@ -75,14 +76,14 @@ describe('Overview view', () => {
             entities: [{ key: '1', app: 'a', linked: true }, { key: '2', app: 'x', linked: false, orphan: true }, { key: '3', app: 'x', linked: false, orphan: true }],
         });
         expect(card('apps').textContent).toContain('4');
-        expect(card('apps').textContent).toContain('2 started · 1 starting · 1 dead');
+        expect(card('apps').textContent).toContain('2 started, 1 starting, 1 dead');
         expect(card('apps').querySelectorAll('.pbar > span')).toHaveLength(3);
         expect(card('plugins').textContent).toContain('1/2');
         expect(card('plugins').textContent).toContain('1 not connected');
-        expect(card('orphans').textContent).toContain('x · 2 entities left in HA');
+        expect(card('orphans').textContent).toContain('x: 2 entities left in HA');
         expect(card('orphans').className).toContain('ov-warn');
-        expect(card('resumables').textContent).toContain('2 waiting · 1 failed to resume');
-        expect(card('entities').textContent).toContain('1 linked · 2 unlinked');
+        expect(card('resumables').textContent).toContain('2 waiting, 1 failed to resume');
+        expect(card('entities').textContent).toContain('1 linked, 2 unlinked');
     });
 
     it('shows the status strip', async () => {
@@ -120,11 +121,19 @@ describe('Overview view', () => {
         expect(host.querySelector('.ov-detail-error')!.textContent).toBe('boom');
     });
 
+    it('flags stuck cross-app calls from the server counts, linking to the Cross-app calls tab', async () => {
+        await mount();
+        loadAll({ stuckCalls: 2 });
+        const item = host.querySelector('[data-attention="calls:stuck"]')!;
+        expect(item.textContent).toContain('2 cross-app calls stuck');
+        expect(item.querySelector('a.btn')!.getAttribute('href')).toBe('#/calls');
+    });
+
     it('cards link to the relevant view', async () => {
         await mount();
         loadAll();
-        expect(card('plugins').closest('a')?.getAttribute('href')).toBe('#/plugins');
-        expect(card('apps').closest('a')?.getAttribute('href')).toBe('#/apps');
+        expect(card('plugins').getAttribute('href')).toBe('#/plugins');
+        expect(card('apps').getAttribute('href')).toBe('#/apps');
     });
 
     it('updates counts and attention live', async () => {
@@ -172,6 +181,27 @@ describe('Overview view', () => {
         expect(host.querySelector('[data-event="2"]')!.textContent).toContain('started → dead');
         expect(host.querySelector('[data-event="1"]')!.textContent).not.toContain('→');
         expect(host.querySelector('[data-panel="feed"] a.ov-panel-link')!.getAttribute('href')).toBe('#/logs');
+    });
+
+    it('shows the newest FEED_ROWS feed lines until "Show more"', async () => {
+        const { FEED_ROWS } = await import('./Overview');
+        await mount();
+        loadAll({ events: Array.from({ length: FEED_ROWS + 3 }, (_, i) => ev(i + 1, { app: `a${i}`, name: `a${i}` })) });
+        const rows = () => host.querySelectorAll('[data-panel="feed"] [data-event]');
+        const more = () => host.querySelector('[data-panel="feed"] .ov-panel-more') as HTMLButtonElement;
+        expect(rows()).toHaveLength(FEED_ROWS);
+        expect(rows()[0].getAttribute('data-event')).toBe(String(FEED_ROWS + 3));
+        expect(more().textContent).toBe('Show 3 more');
+        await act(async () => { more().click() });
+        expect(rows()).toHaveLength(FEED_ROWS + 3);
+        expect(more().textContent).toBe('Show fewer');
+        expect(more().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('has no "Show more" when the feed fits', async () => {
+        await mount();
+        loadAll({ events: [ev(1)] });
+        expect(host.querySelector('.ov-panel-more')).toBeNull();
     });
 
     it('lists plugins with their target', async () => {
@@ -225,7 +255,7 @@ describe('Overview view', () => {
         loadAll({ resumables: [r('preheat', 'running', { wait: { kind: 'condition', condition: 'temp > 20', since: 0 } }), r('old', 'failed')] });
         const rows = [...host.querySelectorAll('[data-panel="phone-resumables"] [data-resumable]')];
         expect(rows).toHaveLength(1);
-        expect(host.querySelector('[data-panel="phone-resumables"]')!.textContent).toContain('Running resumables · 1');
+        expect(host.querySelector('[data-panel="phone-resumables"]')!.textContent).toContain('Running resumables (1)');
         expect(rows[0].textContent).toContain('a:preheat');
         expect(rows[0].textContent).toContain('waiting for temp > 20');
         await act(async () => { (rows[0].querySelector('button') as HTMLButtonElement).click() });

@@ -8,6 +8,8 @@
     --warnf: #8a4b00; --warnb: #fff1dc; --flash: #fff3b0; --hdr: #fff; --codebg: #f6f7f8;
     --scrim: rgba(0, 0, 0, .45);
     --shadow-modal: 0 12px 40px rgba(0, 0, 0, .18);
+    /* Corner radius of every card/panel surface (cards, table wrappers, list rows) */
+    --radius-card: 4px;
     --font: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
     --mono: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color-scheme: light;

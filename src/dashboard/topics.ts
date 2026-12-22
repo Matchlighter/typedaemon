@@ -39,6 +39,8 @@ export interface DiffTopicOptions<T extends TopicName, S> {
     snapshot?(state: S): TopicSnapshot<T>;
     /** What the topic's subject is called in the "Unknown <subject>: <id>" error of an unknown one; `app` by default */
     subject?: string;
+    /** The `<id>` of that error; `params.id` by default */
+    idOf?(params: TopicParams<T>): string;
 }
 
 /**
@@ -49,7 +51,7 @@ export function diffTopic<T extends TopicName, S>(opts: DiffTopicOptions<T, S>):
     return {
         snapshot: async params => {
             const state = await opts.read(params);
-            if (state === undefined) throw new Error(`Unknown ${opts.subject ?? 'app'}: ${(params as { id: string }).id}`);
+            if (state === undefined) throw new Error(`Unknown ${opts.subject ?? 'app'}: ${opts.idOf ? opts.idOf(params) : (params as { id: string }).id}`);
             return opts.snapshot ? opts.snapshot(state) : state as unknown as TopicSnapshot<T>;
         },
         subscribe: (params, emit) => {
@@ -101,4 +103,22 @@ export function keyedRowsTopic<T extends TopicName, S, R>(opts: Omit<DiffTopicOp
 /** `diffTopic` for state sent whole on every change (the delta is the fresh snapshot) */
 export function replaceTopic<T extends TopicName>(opts: Omit<DiffTopicOptions<T, TopicSnapshot<T>>, 'diff' | 'snapshot'>): TopicProvider<T> {
     return diffTopic<T, TopicSnapshot<T>>({ ...opts, diff: (_prev, next) => next as TopicDelta<T> | undefined });
+}
+
+/** Runs `run` once, `ms` after the first `schedule()` since its last run: a burst of changes becomes one message. `cancel` drops a pending run */
+export function coalesce(ms: number, run: () => void): { schedule(): void; cancel(): void } {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return {
+        schedule: () => { timer ??= setTimeout(() => { timer = undefined; run() }, ms) },
+        cancel: () => { clearTimeout(timer); timer = undefined },
+    };
+}
+
+/** `onChange` (of a `DiffTopicOptions`) whose bursts of changes become one `cb`, `ms` after the first: for sources that are costly to re-read */
+export function coalesceChanges<P>(onChange: (params: P, cb: () => void) => () => void, ms: number): (params: P, cb: () => void) => () => void {
+    return (params, cb) => {
+        const burst = coalesce(ms, cb);
+        const off = onChange(params, burst.schedule);
+        return () => { off(); burst.cancel() };
+    };
 }

@@ -78,7 +78,7 @@ describe('App entities tab', () => {
         expect([...host.querySelectorAll('thead th')].map(t => t.textContent)).toEqual(['Entity', 'Domain', 'State', 'Flags', 'Link', '']);
         expect(rowEls()[0].querySelectorAll('td')[1].textContent).toBe('sensor');
         expect(rowEls()[0].querySelector('a[aria-label^="Open sensor.a in Home"]')!.getAttribute('href')).toContain('http://ha.local:8123');
-        expect(host.querySelector('.ents-foot')!.textContent).toBe('Showing 2 of 2 · state updates live');
+        expect(host.querySelector('.ents-foot')!.textContent).toBe('Showing 2 of 2');
     });
 
     it('filters by text and reports the shown count', async () => {
@@ -90,14 +90,14 @@ describe('App entities tab', () => {
             input.dispatchEvent(new Event('input', { bubbles: true }));
         });
         expect(rowEls()).toHaveLength(1);
-        expect(host.querySelector('.ents-foot')!.textContent).toBe('Showing 1 of 3 · state updates live');
+        expect(host.querySelector('.ents-foot')!.textContent).toBe('Showing 1 of 3');
     });
 
     it('explains unlinked entities in the footer of the Unlinked segment', async () => {
         await mount();
         await snapshot([row('a'), unlinked('c')]);
         click(button(/Unlinked/, host.querySelector('.seg')!));
-        expect(host.querySelector('.ents-foot')!.textContent).toMatch(/no running app registers it/);
+        expect(host.querySelector('.ents-foot')!.textContent).toMatch(/no running app registers them/);
     });
 
     it('updates entity states live', async () => {

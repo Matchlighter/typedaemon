@@ -1,20 +1,26 @@
 
 import { Constructor } from "type-fest";
 
-/** Called as a function (usually to make a decorator) or with `new` (to construct an entity of class `N`) */
-export interface FuncOrNew<F extends (...params: any) => any, N extends Constructor<any>> {
+/**
+ * Called as a function (usually to make a decorator) or with `new` (to construct an entity of class `N`). `N`'s
+ * static members are available on it too
+ */
+export type FuncOrNew<F extends (...params: any) => any, N extends Constructor<any>> = {
     new(...params: ConstructorParameters<N>): InstanceType<N>
     (...params: Parameters<F>): ReturnType<F>
-}
+} & Omit<N, "prototype">;
 
 export function funcOrNew<F extends (...params: any) => any, N extends Constructor<any>>(func: F, construct: N): FuncOrNew<F, N> {
-    return function (...params) {
+    const fn = function (...params) {
         if (new.target) {
             return new construct(...params);
         } else {
             return func(...params);
         }
-    } as any
+    };
+    // Statics are inherited from `construct`, as by a subclass
+    Object.setPrototypeOf(fn, construct);
+    return fn as any;
 }
 
 export function decOrFunc<D extends (target, context: DecoratorContext) => void, F extends (...params: any[]) => any>(decorator: D, func: F): D & F {

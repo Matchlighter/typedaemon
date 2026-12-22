@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TypeDaemon Cross-app calls tab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;family=Roboto+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.td{--bg:#fafafa;--card:#fff;--sunk:#f2f3f4;--text:#1f1f1f;--text2:#5c6166;--div:#e1e3e5;--pri:#0277bd;--prib:#e3f2fd;--okf:#1b5e20;--okb:#e6f4e7;--offf:#424242;--offb:#ececec;--errf:#b3261e;--errb:#fdecea;--warnf:#8a4b00;--warnb:#fff1dc;--codebg:#f6f7f8;--specf:#5b2a9e;--specb:#f5effc;font-family:Roboto,system-ui,sans-serif;font-size:14px;line-height:20px;background:var(--bg);color:var(--text);min-height:100%}
+.td.dark{--bg:#111213;--card:#1c1d1f;--sunk:#252628;--text:#e3e3e3;--text2:#a0a4a8;--div:#313335;--pri:#5bc4f5;--prib:#0f2a3a;--okf:#86d08a;--okb:#16291a;--offf:#bdbdbd;--offb:#2a2b2d;--errf:#f2a39d;--errb:#381b19;--warnf:#ffbf66;--warnb:#33240e;--codebg:#161718;--specf:#d6b8ff;--specb:#2a1f3a}
+.mono{font-family:"Roboto Mono",ui-monospace,monospace;font-size:12.5px}.muted{color:var(--text2)}
+.card{background:var(--card);border:1px solid var(--div);border-radius:4px}
+.b{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:4px;font-size:12px;font-weight:500;white-space:nowrap}
+.b-ok{background:var(--okb);color:var(--okf)}.b-off{background:var(--offb);color:var(--offf)}.b-err{background:var(--errb);color:var(--errf)}.b-warn{background:var(--warnb);color:var(--warnf)}
+.cnt{display:inline-flex;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;background:var(--sunk);font-size:11px;align-items:center;justify-content:center;color:var(--text2)}.cnt-e{background:var(--errf);color:var(--card)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--div);background:var(--card);color:var(--pri);font:500 13px Roboto,system-ui,sans-serif;cursor:pointer}
+.btn:hover{background:var(--prib)}.btn-d{color:var(--errf);border-color:var(--errf)}.btn-p{background:var(--errf);color:var(--card);border-color:var(--errf)}
+.nav a{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;color:var(--text2);text-decoration:none;font-weight:500;border-bottom:2px solid transparent;box-sizing:border-box;white-space:nowrap}.nav a.on{color:var(--pri);border-bottom-color:var(--pri)}
+.inp{height:32px;padding:0 10px;border:1px solid var(--div);border-radius:6px;background:var(--card);color:var(--text);font:13px Roboto,system-ui,sans-serif;box-sizing:border-box}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;padding:9px 14px;border:0;border-top:1px solid var(--div);background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.srow:hover{background:var(--sunk)}.srow.sel{background:var(--prib);box-shadow:inset 3px 0 0 var(--pri)}
+.krow{display:grid;grid-template-columns:minmax(0,1fr) 40px;border-top:1px solid var(--div)}.kbtn{display:grid;grid-template-columns:200px minmax(0,1fr) 70px 90px;gap:12px;align-items:center;padding:8px 12px;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}.kbtn:hover{background:var(--sunk)}
+.icon-btn{border:0;background:transparent;color:var(--text2);cursor:pointer;border-radius:6px;width:32px;height:32px;margin:auto}.icon-btn:hover{background:var(--errb);color:var(--errf)}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code{background:var(--codebg);border-radius:4px;padding:10px 12px;margin:0 12px 10px;white-space:pre;overflow-x:auto;font-family:"Roboto Mono",monospace;font-size:12px;line-height:18px}
+.spec{border:1.5px dashed var(--specf);background:var(--specb);color:var(--specf);border-radius:4px;padding:6px 9px;font-size:12px;line-height:16px}
+.b-run{background:var(--runb);color:var(--runf)}.td{--runf:#01579b;--runb:#e1f2fc}.td.dark{--runf:#6ccaf7;--runb:#0e2533}
+.tbl{width:100%;border-collapse:collapse}.tbl th{text-align:left;font-size:12.5px;font-weight:500;color:var(--text2);padding:7px 12px;background:var(--sunk);border-top:1px solid var(--div)}.tbl td{padding:8px 12px;border-top:1px solid var(--div);vertical-align:middle}.tbl tr.stuck td{background:var(--errb)}
+.fchip{height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--div);background:var(--card);color:var(--text2);font:500 12.5px Roboto,system-ui,sans-serif;cursor:pointer}.fchip.on{background:var(--prib);color:var(--pri);border-color:var(--pri)}
+.icon-btn2{width:32px;height:32px;border-radius:6px;border:1px solid var(--div);background:var(--card);color:var(--text2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.lhead,.lrow{display:grid;grid-template-columns:96px minmax(0,1fr) 90px 200px 90px;gap:12px;align-items:center;padding:7px 16px}.lhead{background:var(--sunk);border-top:1px solid var(--div);font-size:12.5px;font-weight:500;color:var(--text2)}
+.lrow{width:100%;border:0;border-top:1px solid var(--div);background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}.lrow:hover{background:var(--sunk)}.lrow.sel{background:var(--prib);box-shadow:inset 3px 0 0 var(--pri)}
+.xbtn{border:0;background:transparent;color:inherit;cursor:pointer;width:20px;height:20px;border-radius:4px;display:inline-flex;align-items:center;justify-content:center}.xbtn:hover{background:var(--div)}
+.newpill{height:24px;padding:0 10px;border-radius:4px;border:0;background:var(--pri);color:var(--card);font:500 12px Roboto,system-ui,sans-serif;cursor:pointer}
+.code2{background:var(--codebg);border-radius:4px;padding:10px 12px;margin:0;white-space:pre-wrap;word-break:break-word;font-family:"Roboto Mono",monospace;font-size:12px;line-height:18px}
+a{color:var(--pri)}a:hover{color:var(--text)}:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+</style>
+</helmet>
+<div class="td {{theme}}">
+<header style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--div)">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="6" fill="#5bb5ea"></rect><path d="M8 9h8M12 9v10M17.5 13.5l3 2.75-3 2.75" stroke="#06263a" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    <span style="font-weight: 500; font-size: 16px">TypeDaemon</span>
+    <span class="mono muted">dev-0.0.0-mr101c</span>
+  </div>
+  <div style="flex: 1"></div>
+  <label style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 6px; background: var(--sunk); color: var(--text2); flex: 0 1 380px; min-width: 200px; box-sizing: border-box; font-size: 13px"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg><input type="search" placeholder="Jump to app, entity, storage key…" aria-label="Search" style="border: 0; background: transparent; outline: none; flex: 1; min-width: 0; font: inherit; color: var(--text)"><span class="mono" style="font-size: 11px; border: 1px solid var(--div); border-radius: 4px; padding: 0 5px">Ctrl K</span></label>
+  <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--okf)"><span style="width: 8px; height: 8px; border-radius: 4px; background: currentColor"></span>Live</span>
+</header>
+<nav class="nav" aria-label="Sections" style="display: flex; gap: 2px; padding: 0 12px; background: var(--card); border-bottom: 1px solid var(--div); overflow-x: auto">
+  <a href="#">Overview</a>
+  <a href="#">Apps <span class="cnt">5</span><span class="cnt cnt-e" aria-label="3 dead">3</span></a>
+  <a href="#">Entities <span class="cnt">8</span></a>
+  <a href="#">Plugins <span class="cnt">3</span></a>
+  <a href="Main.dc.html">Storage</a>
+  <a href="Calls.dc.html" class="on" aria-current="page">Cross-app calls <span class="cnt cnt-e" aria-label="1 stuck">1</span></a>
+  <a href="#">Logs</a>
+  <a href="#">System</a>
+</nav>
+
+<main style="max-width: 1320px; margin: 0 auto; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+  <h1 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 400">Cross-app calls</h1>
+
+  <div class="card" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px" role="group" aria-label="Filters">
+    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2)">Source
+      <select class="inp" value="{{src}}" onChange="{{setSrc}}"><sc-for list="{{appOptions}}" as="o" hint-placeholder-count="6"><option value="{{o.value}}">{{o.label}}</option></sc-for></select>
+    </label>
+    <button type="button" class="icon-btn2" aria-label="Swap source and target" title="Swap" onClick="{{swap}}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2)">Target
+      <select class="inp" value="{{dst}}" onChange="{{setDst}}"><sc-for list="{{appOptions}}" as="o" hint-placeholder-count="6"><option value="{{o.value}}">{{o.label}}</option></sc-for></select>
+    </label>
+    <input type="search" class="inp" placeholder="Method" aria-label="Filter by method" value="{{method}}" onChange="{{setMethod}}" style="width: 160px">
+    <div style="display: inline-flex; gap: 4px" role="group" aria-label="Outcome">
+      <sc-for list="{{outcomeChips}}" as="c" hint-placeholder-count="3"><button type="button" class="fchip {{c.cls}}" aria-pressed="{{c.on}}" onClick="{{c.pick}}">{{c.label}}</button></sc-for>
+    </div>
+    <div style="flex: 1"></div>
+    <button type="button" class="btn" onClick="{{toggleCapture}}" aria-pressed="{{capturing}}"><sc-if value="{{capturing}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"></rect></svg>Stop capture</sc-if><sc-if value="{{notCapturing}}" hint-placeholder-val="{{true}}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="var(--errf)"></circle></svg>Capture</sc-if></button>
+    <button type="button" class="btn" onClick="{{clear}}">Clear</button>
+  </div>
+  <sc-if value="{{hasMuted}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: -8px; font-size: 13px">
+      <span class="muted">Muted:</span>
+      <sc-for list="{{muted}}" as="m" hint-placeholder-count="1"><span class="b b-off mono" style="height: 24px; padding-right: 2px">{{m.label}}<button type="button" class="xbtn" aria-label="Unmute {{m.label}}" onClick="{{m.remove}}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button></span></sc-for>
+    </div>
+  </sc-if>
+  <sc-if value="{{notes}}" hint-placeholder-val="{{true}}">
+    <div class="spec">Muted items and the Source/Target/Method filters go up as params of the capture stream, so the server never sends those calls. Mutes are saved in this browser. Config excludes (dashboard.cross_call_history.exclude) keep calls out of the server history entirely.</div>
+  </sc-if>
+  <sc-if value="{{notes}}" hint-placeholder-val="{{true}}">
+    <div class="spec">Filters live in the URL (#/calls?src=lights&amp;dst=notifier) so App detail can link to "calls from this app" or "calls to this app". They apply to both lists. Outcome chips only affect Recent.</div>
+  </sc-if>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+    <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+      <section class="card" style="overflow: hidden" aria-labelledby="w-h">
+        <div style="padding: 12px 16px; display: flex; gap: 10px; align-items: center"><h2 id="w-h" style="margin: 0; font-size: 15px; font-weight: 500">Waiting</h2><span class="cnt">{{waitingCount}}</span></div>
+        <sc-if value="{{hasWaiting}}" hint-placeholder-val="{{true}}">
+          <div style="overflow-x: auto">
+          <table class="tbl" style="min-width: 720px">
+            <thead><tr><th>Call</th><th>Status</th><th>Age</th><th>Timeout</th><th>Note</th><th aria-label="Actions"></th></tr></thead>
+            <tbody>
+              <sc-for list="{{waiting}}" as="w" hint-placeholder-count="2">
+                <tr class="{{w.cls}}">
+                  <td class="mono"><a href="#">{{w.source}}</a> → <a href="#">{{w.target}}</a>.{{w.call}}</td>
+                  <td><span class="b {{w.badgeCls}}">{{w.status}}</span></td>
+                  <td>{{w.age}}</td>
+                  <td>{{w.timeout}}</td>
+                  <td style="font-size: 13px; color: {{w.noteColor}}">{{w.note}}</td>
+                  <td style="text-align: right"><sc-if value="{{w.cancellable}}" hint-placeholder-val="{{false}}"><button type="button" class="btn btn-d" style="height: 28px; font-size: 12.5px">Cancel…</button></sc-if></td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+          </div>
+        </sc-if>
+        <sc-if value="{{noWaiting}}" hint-placeholder-val="{{false}}"><p class="muted" style="margin: 0; padding: 0 16px 14px; font-size: 13px">Nothing waiting.</p></sc-if>
+      </section>
+
+      <section class="card" style="overflow: hidden" aria-labelledby="r-h">
+        <div style="padding: 12px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+          <h2 id="r-h" style="margin: 0; font-size: 15px; font-weight: 500">Recent</h2><span class="cnt">{{recentCountLabel}}</span>
+          <sc-if value="{{capturing}}" hint-placeholder-val="{{false}}"><span class="b b-err"><span style="width: 7px; height: 7px; border-radius: 4px; background: currentColor"></span>Capturing in this browser, {{capturedCount}} calls</span></sc-if>
+          <div style="flex: 1"></div>
+          <span class="muted" style="font-size: 12.5px">Last 250 calls kept by the server, plus anything captured here</span>
+        </div>
+        <div class="lhead"><span>Time</span><span>Call</span><span>Outcome</span><span>Duration</span><span></span></div>
+        <sc-for list="{{recent}}" as="r" hint-placeholder-count="10">
+          <button type="button" class="lrow {{r.cls}}" onClick="{{r.pick}}" aria-pressed="{{r.selected}}">
+            <span class="mono muted">{{r.time}}</span>
+            <span class="mono ell">{{r.source}} → {{r.target}}.{{r.call}}</span>
+            <span><span class="b {{r.badgeCls}}">{{r.outcome}}</span></span>
+            <span style="display: flex; align-items: center; gap: 8px; min-width: 0"><span class="mono" style="width: 52px; text-align: right; flex: none">{{r.dur}}</span><span style="flex: 1; display: flex; height: 6px; min-width: 0"><span style="background: var(--offf); opacity: .35; border-radius: 2px 0 0 2px; {{r.pendW}}"></span><span style="background: var(--pri); border-radius: 0 2px 2px 0; {{r.runW}}"></span></span></span>
+            <span style="display: flex; gap: 4px; justify-content: flex-end"><sc-for list="{{r.flags}}" as="f" hint-placeholder-count="0"><span class="b b-off" style="height: 18px; font-size: 11px">{{f}}</span></sc-for></span>
+          </button>
+        </sc-for>
+        <sc-if value="{{noRecent}}" hint-placeholder-val="{{false}}">
+          <div style="padding: 24px 16px; text-align: center; border-top: 1px solid var(--div)"><div style="font-weight: 500">{{recentEmptyTitle}}</div><div class="muted" style="font-size: 13px">{{recentEmptyHint}}</div><sc-if value="{{cleared}}" hint-placeholder-val="{{false}}"><button type="button" class="btn" style="margin-top: 10px" onClick="{{unclear}}">Show cleared calls</button></sc-if></div>
+        </sc-if>
+        <sc-if value="{{notes}}" hint-placeholder-val="{{true}}">
+          <div class="spec" style="margin: 12px 16px 16px">On open: the server history (last N finished calls in memory, N from config, default 250, 0 = off; lost on restart). Capture streams every call event to this browser only, past N, and the server stores nothing extra; captured rows go away on Stop + Clear or when the tab closes. Bar: grey = waited pending, blue = ran in the target.</div>
+        </sc-if>
+      </section>
+    </div>
+
+    <aside class="card" style="flex: 1 1 340px; min-width: 0; max-width: 460px; padding: 16px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="d-h">
+      <sc-if value="{{hasDetail}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"><h2 id="d-h" class="mono" style="margin: 0; font-size: 14px; font-weight: 500; word-break: break-all">{{d.source}} → {{d.target}}.{{d.method}}()</h2><span class="b {{d.badgeCls}}">{{d.outcome}}</span></div>
+          <dl style="display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 6px 12px; margin: 0; font-size: 13px">
+            <sc-for list="{{d.times}}" as="t" hint-placeholder-count="4"><dt class="muted">{{t.label}}</dt><dd class="mono" style="margin: 0">{{t.value}}</dd></sc-for>
+            <dt class="muted">Call id</dt><dd class="mono ell" style="margin: 0">{{d.uuid}}</dd>
+          </dl>
+          <div><div style="font-size: 13px; font-weight: 500; margin-bottom: 6px">Arguments</div><pre class="code2">{{d.args}}</pre></div>
+          <div><div style="font-size: 13px; font-weight: 500; margin-bottom: 6px">{{d.resultLabel}}</div><pre class="code2" style="color: {{d.resultColor}}">{{d.result}}</pre></div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" class="btn" style="height: 28px; font-size: 12.5px" onClick="{{d.muteMethod}}">Mute {{d.target}}.{{d.method}}()</button><button type="button" class="btn" style="height: 28px; font-size: 12.5px" onClick="{{d.muteSource}}">Mute {{d.source}}</button><button type="button" class="btn" style="height: 28px; font-size: 12.5px" onClick="{{d.muteTarget}}">Mute {{d.target}}</button></div>
+          <div style="display: flex; gap: 14px; font-size: 13px; flex-wrap: wrap"><a href="#">{{d.source}} logs at {{d.minute}}</a><a href="#">{{d.target}} logs at {{d.minute}}</a></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{noDetail}}" hint-placeholder-val="{{false}}"><p id="d-h" class="muted" style="margin: 0; font-size: 13px">Select a call to see its arguments and result.</p></sc-if>
+      <sc-if value="{{notes}}" hint-placeholder-val="{{true}}">
+        <div class="spec">Started, finished and returned times are new fields on the call (today only created_at exists). Result and error are cut at 2 KB in the log.</div>
+      </sc-if>
+    </aside>
+  </div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"notes":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { src: '', dst: '', method: '', outcome: 'all', capturing: false, cleared: false, selId: 'c6', muted: ['hvac.tick', 'sensors'] };
+  }
+  addMute(k) { if (!this.state.muted.includes(k)) this.setState({ muted: this.state.muted.concat([k]), selId: null }); }
+  renderVals() {
+    const st = this.state;
+    const apps = ['lights', 'hvac', 'notifier', 'garage_door', 'failing'];
+    const waitingAll = [
+      { source: 'lights', target: 'notifier', call: 'send("Scene: evening")', status: 'pending', age: '2m 10s', timeout: 'in 57m', note: 'Target notifier is dead', stuck: true },
+      { source: 'hvac', target: 'lights', call: 'slowRamp(300)', status: 'started', age: '12s', timeout: '', note: '', stuck: false }
+    ];
+    const recentAll = [
+      { id: 'c1', time: '23:06:04.112', source: 'hvac', target: 'lights', method: 'setScene', args: '"night"', outcome: 'ok', ms: 14, pend: 0, flags: [], result: 'true' },
+      { id: 'c2', time: '23:06:01.530', source: 'lights', target: 'hvac', method: 'currentMode', args: '', outcome: 'ok', ms: 3, pend: 0, flags: [], result: '"heat"' },
+      { id: 'c3', time: '23:05:40.880', source: 'garage_door', target: 'notifier', method: 'send', args: '"Garage open 10 min"', outcome: 'timed out', ms: 60000, pend: 60000, flags: [], result: 'Error: Timedout while pending' },
+      { id: 'c4', time: '23:05:31.207', source: 'hvac', target: 'lights', method: 'setScene', args: '"evening"', outcome: 'ok', ms: 22, pend: 0, flags: [], result: 'true' },
+      { id: 'c5', time: '23:05:19.660', source: 'lights', target: 'hvac', method: 'isAway', args: '', outcome: 'ok', ms: 2, pend: 0, flags: [], result: 'false' },
+      { id: 'c6', time: '23:05:12.481', source: 'lights', target: 'hvac', method: 'setAway', args: 'true, {"zone":"upstairs"}', outcome: 'threw', ms: 5, pend: 0, flags: [], result: "TypeError: Cannot read properties of undefined (reading 'zone')\n    at HvacApp.setAway (apps/hvac/index.ts:88:31)" },
+      { id: 'c7', time: '23:04:59.003', source: 'hvac', target: 'lights', method: 'isAnyoneHome', args: '', outcome: 'ok', ms: 2, pend: 0, flags: [], result: 'true' },
+      { id: 'c8', time: '23:04:41.920', source: 'lights', target: 'notifier', method: 'send', args: '"Lights off downstairs"', outcome: 'cancelled', ms: 241000, pend: 241000, flags: [], result: 'Error: Cancelled from the dashboard' },
+      { id: 'c9', time: '23:03:20.310', source: 'hvac', target: 'lights', method: 'setScene', args: '"day"', outcome: 'ok', ms: 18, pend: 0, flags: ['no wait'], result: '(not awaited)' },
+      { id: 'c10', time: '22:58:03.774', source: 'hvac', target: 'lights', method: 'setScene', args: '"evening"', outcome: 'ok', ms: 41200, pend: 41150, flags: ['resumed'], result: 'true' },
+      { id: 'c11', time: '22:51:44.051', source: 'garage_door', target: 'lights', method: 'flash', args: '3', outcome: 'rejected', ms: 8, pend: 0, flags: [], result: '"busy"' },
+      { id: 'c12', time: '22:50:12.418', source: 'lights', target: 'hvac', method: 'currentMode', args: '', outcome: 'ok', ms: 4, pend: 0, flags: [], result: '"heat"' }
+    ];
+    const failed = ['threw', 'rejected', 'timed out', 'cancelled'];
+    const mf = st.method.trim().toLowerCase();
+    const match = (x, m) => (!st.src || x.source === st.src) && (!st.dst || x.target === st.dst) && (!mf || m.toLowerCase().includes(mf));
+    const fmt = (ms) => ms < 1000 ? ms + ' ms' : ms < 60000 ? (ms / 1000).toFixed(1) + ' s' : Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
+    const scale = (ms) => Math.min(100, 8 + 19 * Math.log10(Math.max(1, ms)));
+    const badge = (o) => o === 'ok' ? 'b-ok' : o === 'cancelled' ? 'b-off' : o === 'timed out' ? 'b-warn' : 'b-err';
+    const waiting = waitingAll.filter(w => match(w, w.call)).map(w => ({
+      ...w, cls: w.stuck ? 'stuck' : '', badgeCls: w.status === 'pending' ? 'b-off' : 'b-run',
+      noteColor: w.stuck ? 'var(--errf)' : 'var(--text2)', note: w.note || '', timeout: w.timeout || '', cancellable: w.status === 'pending'
+    }));
+    const captured = st.capturing ? [
+      { id: 'k3', time: '23:07:15.902', source: 'lights', target: 'hvac', method: 'currentMode', args: '', outcome: 'ok', ms: 3, pend: 0, flags: ['captured'], result: '"heat"' },
+      { id: 'k2', time: '23:07:15.640', source: 'hvac', target: 'lights', method: 'setScene', args: '"night"', outcome: 'ok', ms: 16, pend: 0, flags: ['captured'], result: 'true' },
+      { id: 'k1', time: '23:07:09.118', source: 'garage_door', target: 'lights', method: 'flash', args: '2', outcome: 'ok', ms: 9, pend: 0, flags: ['captured'], result: 'true' }
+    ] : [];
+    const base = captured.concat(st.cleared ? [] : recentAll);
+    const isMuted = (r) => st.muted.some(m => m === r.source || m === r.target || m === r.target + '.' + r.method);
+    const filtered = base.filter(r => !isMuted(r) && match(r, r.method) && (st.outcome === 'all' || (st.outcome === 'ok' ? r.outcome === 'ok' : failed.includes(r.outcome))));
+    const recent = filtered.map(r => {
+      const w = scale(r.ms);
+      const pw = r.ms ? w * (r.pend / r.ms) : 0;
+      return {
+        ...r, call: r.method + '(' + r.args + ')', dur: fmt(r.ms), badgeCls: badge(r.outcome),
+        pendW: 'width: ' + pw.toFixed(1) + '%', runW: 'width: ' + Math.max(1.5, w - pw).toFixed(1) + '%',
+        selected: st.selId === r.id, cls: (st.selId === r.id ? 'sel ' : '') + (failed.includes(r.outcome) ? 'bad' : ''),
+        pick: () => this.setState({ selId: r.id })
+      };
+    });
+    const det = base.find(r => r.id === st.selId);
+    let d = null;
+    if (det) {
+      const t0 = det.time;
+      const after = (ms) => ms < 1000 ? '+' + ms + ' ms' : '+' + fmt(ms);
+      const run = det.ms - det.pend;
+      const times = [{ label: 'Made', value: t0 }];
+      if (det.outcome === 'timed out' || det.outcome === 'cancelled') {
+        times.push({ label: 'Started', value: 'never' }, { label: det.outcome === 'cancelled' ? 'Cancelled' : 'Gave up', value: after(det.ms) });
+      } else {
+        times.push({ label: 'Started', value: det.pend ? after(det.pend) + ' (target was restarting)' : '+0 ms' }, { label: 'Finished', value: after(det.ms - 1 > 0 ? det.ms - 1 : det.ms) }, { label: 'Returned', value: det.flags.includes('no wait') ? 'not awaited' : after(det.ms) });
+      }
+      d = {
+        source: det.source, target: det.target, method: det.method, outcome: det.outcome, badgeCls: badge(det.outcome), times,
+        uuid: '3f9c1e2a-7b4d-4c8e-9a21-' + det.id.padStart(12, '0'),
+        args: det.args ? '[' + det.args + ']' : '[]',
+        resultLabel: det.outcome === 'ok' ? 'Result' : 'Error',
+        result: det.result, resultColor: det.outcome === 'ok' ? 'var(--text)' : 'var(--errf)',
+        minute: det.time.slice(0, 5),
+        muteMethod: () => this.addMute(det.target + '.' + det.method),
+        muteSource: () => this.addMute(det.source),
+        muteTarget: () => this.addMute(det.target)
+      };
+    }
+    const chip = (key, label) => ({ label, on: st.outcome === key, cls: st.outcome === key ? 'on' : '', pick: () => this.setState({ outcome: key }) });
+    const anyFilter = !!(st.src || st.dst || mf || st.outcome !== 'all');
+    return {
+      theme: (this.props.dark ?? false) ? 'dark' : '',
+      notes: this.props.notes ?? true,
+      appOptions: [{ value: '', label: 'Any app' }].concat(apps.map(a => ({ value: a, label: a }))),
+      src: st.src, dst: st.dst, method: st.method,
+      setSrc: (e) => this.setState({ src: e.target.value }),
+      setDst: (e) => this.setState({ dst: e.target.value }),
+      setMethod: (e) => this.setState({ method: e.target.value }),
+      swap: () => this.setState({ src: st.dst, dst: st.src }),
+      outcomeChips: [chip('all', 'All'), chip('ok', 'OK'), chip('failed', 'Failed')],
+      capturing: st.capturing, notCapturing: !st.capturing, capturedCount: captured.length,
+      toggleCapture: () => this.setState({ capturing: !st.capturing }),
+      clear: () => this.setState({ cleared: true }),
+      unclear: () => this.setState({ cleared: false }),
+      cleared: st.cleared,
+      waiting, hasWaiting: waiting.length > 0, noWaiting: waiting.length === 0,
+      waitingCount: anyFilter && waiting.length !== waitingAll.length ? waiting.length + '/' + waitingAll.length : String(waitingAll.length),
+      recent, noRecent: recent.length === 0,
+      recentCountLabel: anyFilter ? filtered.length + '/' + base.length : String(base.length),
+      recentEmptyTitle: st.cleared ? 'Cleared' : 'No matching calls',
+      recentEmptyHint: st.cleared ? 'New calls show up here as they finish. Press Capture to keep every call in this browser.' : 'No recent call matches these filters.',
+      d, hasDetail: !!d, noDetail: !d,
+      hasMuted: st.muted.length > 0,
+      muted: st.muted.map(m => ({ label: m.includes('.') ? m + '()' : m, remove: () => this.setState({ muted: st.muted.filter(x => x !== m) }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

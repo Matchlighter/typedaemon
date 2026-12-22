@@ -3,7 +3,7 @@ import { Chip } from '../components/Chip';
 import { RelativeTime } from '../components/RelativeTime';
 import { SummaryCard } from '../components/SummaryCard';
 import { dash, formatBytes } from '../format';
-import { appHref } from '../hrefs';
+import { appHref, callsHref } from '../hrefs';
 import { isSettling } from './app_detail_model';
 import { RecentLogs } from './RecentLogs';
 
@@ -21,6 +21,8 @@ function Details({ detail }: { detail: AppDetail }) {
                 <dd className="appd-deps">{deps.length ? deps.map(id => <Chip key={id} tone="ok">{id}</Chip>) : '—'}</dd>
                 <dt>Packages</dt>
                 <dd>{packages.length ? packages.map(([name, version]) => <span key={name} className="mono appd-pkg">{name} {version}</span>) : '—'}</dd>
+                <dt>Cross-app calls</dt>
+                <dd className="appd-calls"><a href={callsHref({ src: detail.row.id })}>Calls from this app</a><a href={callsHref({ dst: detail.row.id })}>Calls to this app</a></dd>
             </dl>
         </section>
     );
@@ -36,7 +38,7 @@ export function AppOverviewTab({ detail }: { detail: AppDetail }) {
     const { nextSchedule, storage, scripts } = detail.summary ?? {};
     return (
         <>
-            <div className="appd-sums">
+            <div className="cols-4 appd-sums">
                 <SummaryCard id="entities" label="Entities" href={appHref(id, 'entities')} value={val(counts.entities)}
                     warn={unlinked ? `${unlinked} unlinked` : undefined} />
                 <SummaryCard id="schedules" label="Schedules" href={appHref(id, 'schedules')} value={val(counts.schedules)}
@@ -47,7 +49,7 @@ export function AppOverviewTab({ detail }: { detail: AppDetail }) {
                 <SummaryCard id="scripts" label="Scripts" href={appHref(id, 'resumables')} value={val(counts.scripts)} unit="running"
                     note={scripts && `${scripts.running.join(', ') || 'none running'} · ${scripts.queued} queued`} />
             </div>
-            <div className="appd-split">
+            <div className="cols-main-side appd-split">
                 <section className="card appd-logs" data-card="logs">
                     <div className="appd-logs-head">
                         <h2>Recent logs</h2>

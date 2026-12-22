@@ -3,6 +3,7 @@ import * as path from "path";
 import type { ApplicationInstance } from "../hypervisor/application_instance";
 import type { Hypervisor } from "../hypervisor/hypervisor";
 import { isInternalStorageKey, PersistentStorage } from "../hypervisor/persistent_storage";
+import { fileMtime, storeSummary } from "./store_summary";
 import { followAppEmitter } from "./follow_app";
 import type { AppStorageSource } from "./app_storage_topic";
 import type { AppStorageSnapshot, StorageRow } from "./protocol";
@@ -17,7 +18,7 @@ export const LAZY_BYTES = 32 * 1024;
 const NO_STORE_STATES = ['stopping', 'stopped', 'dead'];
 
 /** The app's store while its instance has it open (a stopped instance's store is closed; its file is the truth) */
-function liveStore(app: Pick<ApplicationInstance, 'state' | 'persistedStorage'> | undefined): PersistentStorage | undefined {
+export function liveStore(app: Pick<ApplicationInstance, 'state' | 'persistedStorage'> | undefined): PersistentStorage | undefined {
     return app?.persistedStorage && !NO_STORE_STATES.includes(app.state) ? app.persistedStorage : undefined;
 }
 
@@ -31,16 +32,8 @@ export function appStorageCounts(app: Pick<ApplicationInstance, 'state' | 'persi
 export function appStorageSummary(app: Pick<ApplicationInstance, 'state' | 'persistedStorage'> | undefined) {
     const store = liveStore(app);
     if (!store) return undefined;
-    let bytes = 0, internal = 0, lastWriteAt: number | undefined;
-    for (const k of store.keys) {
-        const value = store.getValue(k);
-        if (value == null) continue;
-        if (isInternalStorageKey(k)) { internal++; continue }
-        bytes += store.keyBytes(k);
-        const at = store.keyInfo(k)?.at;
-        if (at !== undefined && (lastWriteAt === undefined || at > lastWriteAt)) lastWriteAt = at;
-    }
-    return { bytes, internal, ...(lastWriteAt !== undefined && { lastWriteAt }) };
+    const { bytes, internalKeys, lastWriteAt } = storeSummary(store);
+    return { bytes, internal: internalKeys, ...(lastWriteAt !== undefined && { lastWriteAt }) };
 }
 
 function toRow(key: string, value: unknown, writtenAt: number): StorageRow {
@@ -61,11 +54,9 @@ const isOrphanDir = (host: Pick<AppStorageHost, 'defaultAppOperatingDirectory'>,
     try { return fs.lstatSync(host.defaultAppOperatingDirectory(id)).isDirectory() } catch { return false }
 };
 
-const mtime = (file: string) => { try { return fs.statSync(file).mtimeMs } catch { return Date.now() } };
-
 /** Every key of `store` as a row; `file` (the store's file) dates keys not written during this run */
 export function storageRows(store: PersistentStorage, file: string): StorageRow[] {
-    const fallback = mtime(file);
+    const fallback = fileMtime(file);
     return store.keys
         .filter(k => store.getValue(k) != null)
         .map(k => toRow(k, store.getValue(k), store.keyInfo(k)?.at ?? fallback));

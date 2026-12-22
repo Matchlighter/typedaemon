@@ -84,7 +84,7 @@ describe('Entities view', () => {
         await snapshot(sample());
         expect([...host.querySelectorAll('th')].map(h => h.textContent)).toEqual(['Entity', 'Owner', 'State', 'Link', '']);
         expect(rowEls()[1].querySelector('.entity-owner')!.classList.contains('entity-owner-orphan')).toBe(true);
-        expect(host.querySelector('.ents-foot')!.textContent).toBe('Showing 4 of 4 · 1 unlinked belong to orphan gone — cleaning up the orphan removes them all at once.');
+        expect(host.querySelector('.ents-foot')!.textContent).toBe('Showing 4 of 4 · 1 unlinked belong to orphan gone. Cleaning up the orphan removes them all at once.');
         search('soil');
         expect(host.querySelector('.ents-foot')!.textContent).toMatch(/^Showing 1 of 4/);
     });

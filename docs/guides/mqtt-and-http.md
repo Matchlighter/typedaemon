@@ -110,3 +110,5 @@ The plugin listens on port **9000** by default (`port` in the plugin config chan
 Routes are removed when the app stops, and open connections to it are closed. Its websockets are closed cleanly with code 1001 ("going away"); a client that does not answer the close within about 2 seconds is disconnected. A port change or shutdown closes every open websocket the same way.
 
 `http.fetch` is the standard `fetch`, for making requests of your own.
+
+To add a plugin type of your own, see [Writing plugins](./plugins).

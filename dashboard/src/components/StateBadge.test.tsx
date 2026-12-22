@@ -34,7 +34,7 @@ describe('StateBadge', () => {
         const out = html({ kind: 'app', state: 'stopped', override: true });
         expect(out).toContain('stopped · override');
         expect(out).toContain('badge-ring');
-        expect(out).toContain('Stopped from the dashboard — resets on next config reload');
+        expect(out).toContain('Stopped from the dashboard until the next config reload');
     });
 
     it('linked is text-only ok; unlinked is amber outline', () => {
@@ -56,6 +56,17 @@ describe('StateBadge', () => {
         expect(badgeSpec({ kind: 'plugin', state: 'reconnecting' })).toMatchObject({ tone: 'run', animated: true });
         expect(badgeSpec({ kind: 'plugin', state: 'disconnected' }).tone).toBe('err');
         expect(badgeSpec({ kind: 'plugin', state: 'listening' }).tone).toBe('ok');
+        expect(badgeSpec({ kind: 'store', state: 'loaded' })).toMatchObject({ tone: 'ok', label: 'loaded' });
+        expect(badgeSpec({ kind: 'store', state: 'unloaded' })).toMatchObject({ tone: 'off', label: 'not loaded' });
+    });
+
+    it('cross-app call outcomes: ok green, failures red, timed out amber, cancelled and dropped grey', () => {
+        expect(badgeSpec({ kind: 'outcome', state: 'ok' })).toMatchObject({ tone: 'ok', label: 'ok' });
+        expect(badgeSpec({ kind: 'outcome', state: 'threw' }).tone).toBe('err');
+        expect(badgeSpec({ kind: 'outcome', state: 'rejected' }).tone).toBe('err');
+        expect(badgeSpec({ kind: 'outcome', state: 'timed_out' })).toMatchObject({ tone: 'warn', label: 'timed out' });
+        expect(badgeSpec({ kind: 'outcome', state: 'cancelled' }).tone).toBe('off');
+        expect(badgeSpec({ kind: 'outcome', state: 'dropped' }).tone).toBe('off');
     });
 
     it('mock icon set: text-only for resumable/call/connected; square, bang, outline warn', () => {
@@ -82,6 +93,7 @@ const ALL: BadgeState[] = [
     { kind: 'entity', state: 'linked' }, { kind: 'entity', state: 'unlinked' },
     ...(['running', 'suspended', 'failed'] as const).map(state => ({ kind: 'resumable', state }) as const),
     { kind: 'call', state: 'pending' },
+    ...(['ok', 'threw', 'rejected', 'timed_out', 'cancelled', 'dropped'] as const).map(state => ({ kind: 'outcome', state }) as const),
     ...(['connected', 'reconnecting', 'disconnected', 'listening'] as const).map(state => ({ kind: 'plugin', state }) as const),
     { kind: 'result', state: 'ok' }, { kind: 'result', state: 'error' },
 ];

@@ -1,7 +1,91 @@
-import { BASE, discovered, lastState } from "../../../../../test/helpers/entity_api";
-import { TDHumidifier } from "./humidifier";
+import { BASE, ENTITY_ENCODINGS, EncodedCommand, discovered, flush, lastState, recordHandlers, wsRegistered } from "../../../../../test/helpers/entity_api";
+import { HumidifierOptions, TDHumidifier } from "./humidifier";
 
-describe("TDHumidifier", () => {
+const SERVICES = ["turn_on", "turn_off", "set_target_humidity", "set_mode"] as const;
+const ALL: HumidifierOptions = { min_humidity: 30, max_humidity: 80, modes: ["auto", "sleep"] };
+
+interface CommandCase {
+    title: string;
+    options?: HumidifierOptions;
+    cmd: EncodedCommand;
+    invokes: [string, any[]][];
+    optimistic: Partial<TDHumidifier>;
+    error?: RegExp;
+}
+
+const CASES: CommandCase[] = [
+    { title: "turn on", cmd: { mqtt: [["command", "ON"]], ws: ["turn_on"] }, invokes: [["turn_on", []]], optimistic: { state: true } },
+    { title: "turn off", cmd: { mqtt: [["command", "OFF"]], ws: ["turn_off"] }, invokes: [["turn_off", []]], optimistic: { state: false } },
+    {
+        title: "set target humidity", cmd: { mqtt: [["target_humidity_command", "55"]], ws: ["set_target_humidity", { humidity: 55 }] },
+        invokes: [["set_target_humidity", [55]]], optimistic: { target_humidity: 55 },
+    },
+    {
+        title: "refuses a humidity outside min/max", cmd: { mqtt: [["target_humidity_command", "90"]], ws: ["set_target_humidity", { humidity: 90 }] },
+        invokes: [], optimistic: { target_humidity: undefined }, error: /humidity must be in 30\.\.80/,
+    },
+    {
+        title: "default humidity range is 0..100", options: {},
+        cmd: { mqtt: [["target_humidity_command", "100"]], ws: ["set_target_humidity", { humidity: 100 }] },
+        invokes: [["set_target_humidity", [100]]], optimistic: { target_humidity: 100 },
+    },
+    { title: "set mode", cmd: { mqtt: [["mode_command", "sleep"]], ws: ["set_mode", { mode: "sleep" }] }, invokes: [["set_mode", ["sleep"]]], optimistic: { mode: "sleep" } },
+    {
+        title: "refuses an unknown mode", cmd: { mqtt: [["mode_command", "nope"]], ws: ["set_mode", { mode: "nope" }] },
+        invokes: [], optimistic: { mode: undefined }, error: /'nope' is not one of the modes/,
+    },
+];
+
+describe.each(Object.entries(ENTITY_ENCODINGS))("TDHumidifier commands over %s", (_name, connect) => {
+    it.each(CASES)("$title", async ({ options, cmd, invokes, optimistic, error }) => {
+        const handled = new TDHumidifier("uuid:ent1", options ?? ALL);
+        const calls = recordHandlers(handled, SERVICES);
+        const errors = await (await connect(handled))(cmd);
+        expect(calls).toEqual(invokes);
+        expect(errors).toEqual(error ? [expect.stringMatching(error)] : []);
+
+        const optimisticEntity = new TDHumidifier("uuid:ent1", options ?? ALL);
+        await (await connect(optimisticEntity))(cmd);
+        expect(optimisticEntity).toMatchObject(optimistic);
+    });
+});
+
+describe("TDHumidifier service validation", () => {
+    it("refuses set_mode without modes", async () => {
+        const e = new TDHumidifier("uuid:ent1");
+        e.on_set_mode = vi.fn();
+        await expect(e.invoke("set_mode", ["auto"])).rejects.toThrow(/not one of the modes/);
+        expect(e.on_set_mode).not.toHaveBeenCalled();
+    });
+});
+
+describe("TDHumidifier websocket encoding", () => {
+    it("sends a minimal humidifier", async () => {
+        const { subs } = await wsRegistered(new TDHumidifier("ent1"));
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {}, is_on: null, target_humidity: null, supported_features: [],
+        });
+    });
+
+    it("sends options and state", async () => {
+        const e = new TDHumidifier("ent1", { ...ALL, device_class: "dehumidifier", current_humidity: true, action: true });
+        e.state = true;
+        e.target_humidity = 50;
+        e.mode = "auto";
+        const { subs, requests } = await wsRegistered(e);
+        expect(subs[0].msg.ha_properties).toEqual({
+            name: "ent1", extra_state_attributes: {}, device_class: "dehumidifier", min_humidity: 30, max_humidity: 80,
+            is_on: true, target_humidity: 50, available_modes: ["auto", "sleep"], mode: "auto", current_humidity: null, action: null,
+            supported_features: ["modes"],
+        });
+        e.state = false;
+        e.action = "idle";
+        await flush();
+        expect(requests.pop().ha_properties).toMatchObject({ is_on: false, action: "idle" });
+    });
+});
+
+describe("TDHumidifier MQTT encoding", () => {
     it("discovers on/off + target humidity topics", async () => {
         const { dd, subscriptions } = await discovered(new TDHumidifier("uuid:ent1"));
         expect(dd).toMatchObject({

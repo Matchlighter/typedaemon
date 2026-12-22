@@ -1,6 +1,6 @@
-import { action, observable } from "mobx";
+import { observable } from "mobx";
 import { useStateValueTemplate } from "../general";
-import { CommandHandlers, BooleanEntityClass, EntityOptionsCommon, EntityOptionsCommonW, discoveryPassOptions, parseNumberPayload, parseOnOff } from "./base";
+import { CommandHandlers, EntityOptionsCommon, MqttEntityOptions, MqttOptionsCommonW, OnOffEntityClass, OptimisticUpdates, ServiceValidators, WsServiceDecoders, definedProperties, discoveryPassOptions, parseNumberPayload, requireInRange, requireOneOf } from "./base";
 
 /** Kind of `humidifier` */
 export type HumidifierDeviceClass = "humidifier" | "dehumidifier";
@@ -11,7 +11,7 @@ export type HumidifierAction = "off" | "humidifying" | "drying" | "idle";
 const DEFAULT_MIN_HUMIDITY = 0;
 const DEFAULT_MAX_HUMIDITY = 100;
 
-export interface HumidifierOptions extends EntityOptionsCommon, EntityOptionsCommonW {
+export interface HumidifierOptions extends EntityOptionsCommon, MqttEntityOptions<MqttOptionsCommonW> {
     /** `humidifier` (default) or `dehumidifier` */
     device_class?: HumidifierDeviceClass;
     /** Lowest settable target humidity. HA default: 0 */
@@ -34,11 +34,11 @@ type HumidifierServices = {
 }
 
 /**
- * MQTT Humidifier. State is boolean (on/off). Commands from HA call the matching `on_*` handler; when a handler isn't
+ * Humidifier. Works with both entity backends. State is boolean (on/off). Commands from HA call the matching `on_*` handler; when a handler isn't
  * set the command is applied optimistically.
- * `target_humidity`, `mode`, `current_humidity` and `action` are published as fields of the JSON state payload.
+ * Over MQTT `target_humidity`, `mode`, `current_humidity` and `action` are published as fields of the JSON state payload.
  */
-export class TDHumidifier extends BooleanEntityClass<HumidifierServices, HumidifierOptions> {
+export class TDHumidifier extends OnOffEntityClass<HumidifierServices, HumidifierOptions> {
     /** The HA domain */
     static domain = "humidifier";
 
@@ -50,6 +50,25 @@ export class TDHumidifier extends BooleanEntityClass<HumidifierServices, Humidif
     @observable accessor action: HumidifierAction | undefined;
 
     private get has_modes() { return !!this.options?.modes?.length }
+
+    protected optimistic_updates(): OptimisticUpdates<HumidifierServices> {
+        return {
+            ...super.optimistic_updates(),
+            set_target_humidity: (h) => { this.target_humidity = h },
+            set_mode: (m) => { this.mode = m },
+        };
+    }
+
+    protected service_validators(): ServiceValidators<HumidifierServices> {
+        return {
+            ...super.service_validators(),
+            set_target_humidity: (h) => requireInRange(h, "humidity",
+                this.options?.min_humidity ?? DEFAULT_MIN_HUMIDITY, this.options?.max_humidity ?? DEFAULT_MAX_HUMIDITY),
+            set_mode: (m) => requireOneOf(m, this.options?.modes, "modes"),
+        };
+    }
+
+    // #region MQTT encoding
 
     protected command_keys(): string[] {
         const keys = [...super.command_keys(), "target_humidity_command"];
@@ -83,22 +102,46 @@ export class TDHumidifier extends BooleanEntityClass<HumidifierServices, Humidif
         return dd;
     }
 
-    @action
     handle_command(payload: any, key?: string) {
         if (key == "command") {
-            const on = parseOnOff(payload);
-            if (on == null) return;
-            this.dispatch(on ? this.on_turn_on : this.on_turn_off, [], () => { this.state = on });
+            return this.invokeOnOff(payload);
         } else if (key == "target_humidity_command") {
-            const h = parseNumberPayload(payload,
-                this.options?.min_humidity ?? DEFAULT_MIN_HUMIDITY, this.options?.max_humidity ?? DEFAULT_MAX_HUMIDITY);
+            const h = parseNumberPayload(payload);
             if (h == null) return;
-            this.dispatch(this.on_set_target_humidity, [h], () => { this.target_humidity = h });
+            return this.invoke("set_target_humidity", [h]);
         } else if (key == "mode_command") {
-            if (!this.options?.modes?.includes(payload)) return;
-            this.dispatch(this.on_set_mode, [payload], () => { this.mode = payload });
+            return this.invoke("set_mode", [payload]);
         }
     }
+
+    // #endregion
+
+    // #region Websocket (integration) encoding
+
+    protected ha_properties() {
+        const o = this.options;
+        const props: Record<string, any> = {
+            ...super.ha_properties(),
+            ...definedProperties({ device_class: o?.device_class, min_humidity: o?.min_humidity, max_humidity: o?.max_humidity }),
+            is_on: this.state ?? null,
+            target_humidity: this.target_humidity ?? null,
+            supported_features: this.has_modes ? ["modes"] : [],
+        };
+        if (this.has_modes) Object.assign(props, { available_modes: o!.modes, mode: this.mode ?? null });
+        if (o?.current_humidity) props.current_humidity = this.current_humidity ?? null;
+        if (o?.action) props.action = this.action ?? null;
+        return props;
+    }
+
+    protected ws_services(): WsServiceDecoders<HumidifierServices> {
+        return {
+            ...super.ws_services(),
+            set_target_humidity: ({ humidity }) => [humidity],
+            set_mode: ({ mode }) => [mode],
+        };
+    }
+
+    // #endregion
 }
 
 /** `on_<service>` handlers, called for commands from HA */

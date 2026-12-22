@@ -16,7 +16,7 @@ const minimalHost = (): any => ({
     working_directory: '/wd', operations_directory: '/nonexistent/.typedaemon', currentConfig: { apps: {} },
     listApplications: () => [], listPlugins: () => [], getApplication: () => undefined, withApplicationExclusive: async (_id: string, fn: any) => fn(undefined), isApplicationStopped: () => false, watchConfigEntry: () => () => { }, on() { }, off() { },
     restartApplication: async () => { }, stopApplication: async () => { }, startApplication: async () => { },
-    state: 'running', sharedStorages: { list: () => [], on() { }, off() { } }, crossCallStore: { listCalls: () => [], onChange: () => () => { } },
+    state: 'running', sharedStorages: { list: () => [], on() { }, off() { } }, crossCallStore: { listCalls: () => [], onChange: () => () => { }, onEvent: () => () => { }, history: { list: () => [], length: 250, on: () => () => { } } },
 });
 
 /** Parsed server messages after the connection greeting (asserted once in 'greets each connection') */
@@ -145,7 +145,16 @@ describe('mountDashboard (real http + ws)', () => {
             ws.on('error', reject);
         });
         ws.close();
-        expect(msg).toMatchObject({ type: 'snapshot', id: 1, data: { version: expect.any(String), startedAt: expect.any(Number), now: expect.any(Number), state: 'running', crossCalls: [] } });
+        expect(msg).toMatchObject({ type: 'snapshot', id: 1, data: { version: expect.any(String), startedAt: expect.any(Number), now: expect.any(Number), state: 'running' } });
+        expect(msg.data).not.toHaveProperty('crossCalls');
+    });
+
+    it('counts waiting and stuck cross-app calls for the nav badge', async () => {
+        expect(await firstMessage(`ws://127.0.0.1:${port}/ws`, 'counts')).toMatchObject({ type: 'snapshot', data: { waitingCalls: 0, stuckCalls: 0 } });
+    });
+
+    it('serves the crossCalls topic: waiting calls and the history', async () => {
+        expect(await firstMessage(`ws://127.0.0.1:${port}/ws`, 'crossCalls')).toMatchObject({ type: 'snapshot', data: { waiting: [], recent: [], historyLength: 250 } });
     });
 
     it('serves the apps topic when mounted with a hypervisor', async () => {

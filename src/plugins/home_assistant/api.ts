@@ -9,10 +9,12 @@ import { assert_application_context, bind_callback_env, makeApiExport, notePlugi
 import { callback_or_decorator2, COD2Executor } from "../util";
 import { _entitySubApi } from "./api_entities";
 import { TDDevice } from "./entity_api";
+import { applicationDevice } from "./entity_api/device";
 import { EventDataFilter, matchEventData } from "./event_filter";
 import { domain_entities } from "./entity_api/domains";
-import type { HassEntityIdLike, HassEntityRecord } from "./entity_ids";
+import type { HassEntityIdLike, HassEntityRecord, HassServiceName, ServiceCallArgs, StringLike } from "./entity_ids";
 import { EntityClassOptions } from "./entity_api/domains/base";
+import { toStoreSearch, type HassEntitySearch } from "./entity_search";
 import { HomeAssistantPlugin } from "./plugin";
 
 /** An entity state with its attributes */
@@ -94,8 +96,8 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
      * Call a Home Assistant action (service): `ha.callService("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })`.
      * Resolves once HA has handled the call.
      */
-    function callService(...params: Parameters<HomeAssistantPlugin['callService']>) {
-        return _plugin().callService(...params);
+    function callService<S extends StringLike<HassServiceName>>(...params: ServiceCallArgs<S>) {
+        return _plugin().callService<S>(...params);
     }
 
     /** Turn a `switch`, `light`, `fan` (or other `homeassistant.*` domain) entity off if it is on, else on */
@@ -115,7 +117,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             service = 'turn_off';
         }
 
-        return await callService(`${domain}.${service}`, { entity_id: ent.entity_id })
+        return await _plugin().callService(`${domain}.${service}`, { entity_id: ent.entity_id })
     }
 
     // async function findRelatedDevices(entity: HassEntity) {
@@ -341,10 +343,12 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
          * Current state of every entity, by entity id. MobX-observable: reading it in a derivation (`@computed`, `when()`,
          * `wait()`, ...) re-runs it when the state changes
          */
-        get states(): HassEntityRecord<HomeAssistantPlugin["state"][string]> { return _plugin().state },
+        // states/entities: keyed by entity ID. Asserted, as the store's `Record<string, V>` lacks the generated IDs as
+        // required keys, so isn't assignable to HassEntityRecord (TS can't know they're present)
+        get states() { return _plugin().state as HassEntityRecord<HomeAssistantPlugin["state"][string]> },
 
         /** Entity registry entries, by entity id. Observable */
-        get entities(): HassEntityRecord<HomeAssistantPlugin["entities"][string]> { return _plugin().entities },
+        get entities() { return _plugin().entities as HassEntityRecord<HomeAssistantPlugin["entities"][string]> },
         /** Device registry entries, by device id. Observable */
         get devices() { return _plugin().devices },
         /** Floor registry entries, by floor id. Observable */
@@ -355,9 +359,10 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         get labels() { return _plugin().labels },
 
         /** Find entity registry entries by criteria (area, device, label, domain, ...) */
-        searchEntities: ((...args) => {
-            return _plugin()._synced_store.searchEntities(...args);
-        }) as HomeAssistantPlugin['_synced_store']['searchEntities'],
+        searchEntities: (criteria: HassEntitySearch) => {
+            const plugin = _plugin();
+            return plugin._synced_store.searchEntities(toStoreSearch(plugin, criteria));
+        },
 
         /** Start a websocket subscription with Home Assistant (a passthrough of `subscribeMessage` from `home-assistant-js-websocket`). Ends when the app stops */
         subscribe_message,
@@ -381,20 +386,13 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             },
         },
 
-        /** The HA device that represents the calling app. Entities can be attached to it with `device` */
-        get application_device(): Readonly<TDDevice> {
-            const app = current.application;
-            return {
-                name: app.options?.human_name || `TypeDaemon - ${app.id}`,
-                manufacturer: "TypeDaemon",
-                connections: [
-                    ["td_app", app.uuid],
-                ],
-                identifiers: [
-                    `td-${app.uuid}`,
-                ],
-            }
+        /** The calling app's service device (HA lists it under Services): the default `device` of entities, also given as `"service"` */
+        get application_device(): TDDevice {
+            return applicationDevice(current.application);
         },
+
+        /** A device entities can belong to: `new ha.device("pump", { name: "Pump" })`. See the Devices section of the entities guide */
+        device: TDDevice,
 
         /** Register an entity created with `new` (eg `new ha.entity.switch(...)`) in HA. Decorators register theirs themselves */
         registerEntity,
@@ -427,7 +425,10 @@ export type { HassBoolean } from "./entity_api/input";
 export type { EventDataFilter } from "./event_filter";
 
 export type { EntityClass, EntityClassConstructor, EntityClassOptions } from "./entity_api/domains/base";
-/** A domain of `ha.entity` */
+/**
+ * A key of `ha.entity`. Usually HA's domain, but not always: `infrared_emitter` and `infrared_receiver` are both HA's
+ * `infrared`, `radio_frequency_transmitter` is `radio_frequency` (the class's static `domain` is HA's)
+ */
 export type EntityDomain = keyof typeof domain_entities;
 /** The entity class of a domain of `ha.entity` */
 export type EntityClassForDomain<D extends EntityDomain> = D extends keyof typeof domain_entities ? InstanceType<typeof domain_entities[D]> : never;
