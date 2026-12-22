@@ -216,6 +216,26 @@ TypeDaemon installs `dependencies` before it starts plugins. A `type` that looks
 
 Because the package's types register under the package name, `get_plugin("counter", "typedaemon-plugin-counter")` is the typed form (or just `get_plugin("counter")` for a configured id). Types from the package reach your config only if its augmentation is in your TypeScript program, which means importing the package's types once, for example `import type {} from "typedaemon-plugin-counter";` in a config-side file.
 
+## Error reporting (Sentry)
+
+A plugin type can send its errors to a Sentry project of its own. Declare the DSN in the definition's manifest:
+
+```ts
+export default definePlugin<CounterConfig>({
+    load: () => CounterPlugin,
+    manifest: { sentry_dsn: "https://<key>@o0.ingest.sentry.io/<project>" },
+});
+```
+
+Don't call Sentry yourself. TypeDaemon reports errors from the plugin's code (construction, `initialize`, `shutdown`, config changes, and unhandled errors while it runs) to that DSN, tagged with the plugin id.
+
+Users decide whether it applies:
+
+- `sentry.enable_remote: false` in the config drops every DSN the user didn't set, yours included.
+- `plugins.<id>.sentry_dsn` replaces yours with the user's own DSN, or with `null` turns reporting off for that plugin.
+
+A plugin without a DSN (from its author or its user) reports nothing. Its errors never go to TypeDaemon's own DSN, which is for built-in plugins and the daemon itself.
+
 ## Restart semantics
 
 - **Config entry changes.** With `watch.config` on (the default, from `daemon.watch.app_configs`), the plugin's `configuration_updated(new, old)` runs. Handle what you can in place. Throw `RequireRestart` for a change you can't apply that way, and the plugin restarts.

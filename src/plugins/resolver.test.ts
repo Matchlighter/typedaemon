@@ -55,6 +55,12 @@ describe("PluginResolver", () => {
         expect((await r.resolve({ type: "mine", source: "./mine.ts" })).definition).not.toBe(fake);
     });
 
+    it("marks built-in resolutions (sources' are not)", async () => {
+        const r = new PluginResolver([pluginSourceFromMap({ other: fake })], { builtins: { fake } });
+        expect((await r.resolve({ type: "fake" })).builtin).toBe(true);
+        expect((await r.resolve({ type: "other" })).builtin).toBeUndefined();
+    });
+
     it("does not resolve inherited object keys as types", async () => {
         const r = new PluginResolver([pluginSourceFromMap({ fake })]);
         await expect(r.resolve({ type: "toString" })).rejects.toThrow(UnknownPluginTypeError);

@@ -26,6 +26,13 @@ export interface BasePluginConfig {
         source?: boolean;
     }
 
+    /**
+     * Sentry DSN for this plugin's errors, overriding its author's (see `sentry.enable_remote`). `null` or `''`: don't
+     * report this plugin's errors. Unset: the author's DSN; for a built-in plugin, `sentry.system_dsn`. An external
+     * plugin with neither reports nothing.
+     */
+    sentry_dsn?: string | null;
+
     logging?: {
         /** Log file, relative to the config directory */
         file?: string;

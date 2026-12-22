@@ -8,6 +8,12 @@ import type { Plugin } from "./base";
 export interface PluginManifest {
     /** Prefixes of persisted keys that are TypeDaemon bookkeeping rather than user data */
     internalKeyPrefixes?: string[];
+    /**
+     * Sentry DSN for this plugin type's errors (external plugins only; built-in ones report to TypeDaemon's). TypeDaemon
+     * routes the plugin's errors there. Not used when the user turns `sentry.enable_remote` off, or sets the plugin's
+     * own `sentry_dsn` (which may turn reporting off).
+     */
+    sentry_dsn?: string;
 }
 
 /** A plugin class, as TypeDaemon constructs it */
