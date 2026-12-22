@@ -441,6 +441,60 @@ describe("SharedStorages", () => {
         await shared.dispose();
         fs.rmSync(dir, { recursive: true, force: true });
     });
+
+    it("lists every store file on disk, loaded or not", async () => {
+        tmp.write("other.jkv", `SET {"a":1}\n`);
+        tmp.write("notes.txt", "x");
+        fs.mkdirSync(tmp.path("dir.jkv"));
+        const shared = new SharedStorages(tmp.dir);
+        expect(await shared.listOnDisk()).toEqual(["other"]);
+        expect(shared.list()).toEqual([]);
+        await shared.dispose();
+    });
+
+    it("concurrent loads share one complete load", async () => {
+        tmp.write("other.jkv", `SET {"a":1}\n`);
+        const shared = new SharedStorages(tmp.dir);
+        const [x, y] = await Promise.all([shared.load("other"), shared.load("other")]);
+        expect(x).toBe(y);
+        expect(x.getValue("a")).toBe(1);
+        await shared.dispose();
+    });
+
+    it("a failed load rejects, lists nothing and is retried on the next call", async () => {
+        tmp.write("bad.jkv", `MRG {oops\nMRG {"a":1}\n`);
+        const shared = new SharedStorages(tmp.dir);
+        await expect(shared.load("bad")).rejects.toThrow();
+        expect(shared.list()).toEqual([]);
+        expect(shared.get("bad")).toBeUndefined();
+        tmp.write("bad.jkv", `SET {"a":2}\n`);
+        expect((await shared.load("bad")).getValue("a")).toBe(2);
+        await shared.dispose();
+    });
+
+    it("knows no store named like an Object property", async () => {
+        const shared = new SharedStorages(tmp.dir);
+        expect(shared.get("constructor")).toBeUndefined();
+        expect(shared.get("__proto__")).toBeUndefined();
+        expect(shared.usedBy("toString")).toEqual([]);
+    });
+
+    it("lists nothing on disk when the folder does not exist", async () => {
+        expect(await new SharedStorages(tmp.path("missing")).listOnDisk()).toEqual([]);
+    });
+
+    it("emits 'usage' when a store is loaded or gains a user", async () => {
+        const shared = new SharedStorages(tmp.dir);
+        const seen: string[] = [];
+        shared.on("usage", name => seen.push(name));
+        await shared.load("other");
+        await shared.load("other");
+        shared.noteUse("other", "lights");
+        shared.noteUse("other", "lights");
+        shared.noteUse("other", undefined);
+        expect(seen).toEqual(["other", "other"]);
+        await shared.dispose();
+    });
 });
 
 describe("PersistentStorage change events", () => {

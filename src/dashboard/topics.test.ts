@@ -1,4 +1,4 @@
-import { diffTopic, keyedRowsTopic, replaceTopic } from "./topics";
+import { coalesceChanges, diffTopic, keyedRowsTopic, replaceTopic } from "./topics";
 
 const flush = () => new Promise(r => setImmediate(r));
 
@@ -98,5 +98,27 @@ describe('diffTopic', () => {
         cb(); await flush();
         fail = false; cb(); await flush();
         expect(out).toEqual([{ n: 1 }]);
+    });
+});
+
+describe('coalesceChanges', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('turns a burst of changes into one, ms after the first; unsubscribing cancels a pending one', () => {
+        let fire = () => { };
+        const off = vi.fn();
+        const onChange = coalesceChanges((_p: void, cb: () => void) => { fire = cb; return off }, 100);
+        const cb = vi.fn();
+        const unsub = onChange(undefined, cb);
+        fire(); vi.advanceTimersByTime(50); fire();
+        expect(cb).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(50);
+        expect(cb).toHaveBeenCalledTimes(1);
+        fire();
+        unsub();
+        vi.advanceTimersByTime(500);
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(off).toHaveBeenCalled();
     });
 });

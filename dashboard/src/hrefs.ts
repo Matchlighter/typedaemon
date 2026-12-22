@@ -5,11 +5,14 @@ export const appPath = (id: string, tab?: string) => `/apps/${encodeURIComponent
 /** `id`: `GlobalEntityRow.key` */
 export const entityPath = (id: string) => `/entities/${encodeURIComponent(id)}`;
 export const pluginPath = (id: string) => `/plugins/${encodeURIComponent(id)}`;
+/** A store on the Storage page (`StoreSummaryRow.kind`/`id`); none: the page with its default store */
+export const storagePath = (kind?: 'app' | 'shared', id?: string) => kind && id !== undefined ? `/storage/${kind}/${encodeURIComponent(id)}` : '/storage';
 
 /** Links: `tab` is an app detail tab key (`overview` and none: the bare app page); for an orphan id: `leftovers` / `cleanup` open its modal / clean-up confirmation */
 export const appHref = (id: string, tab?: string, query?: Record<string, string>) => RouteStore.href(appPath(id, tab), query);
 export const entityHref = (id: string) => RouteStore.href(entityPath(id));
 export const pluginHref = (id: string) => RouteStore.href(pluginPath(id));
+export const storageHref = (kind?: 'app' | 'shared', id?: string) => RouteStore.href(storagePath(kind, id));
 
 /**
  * HA's entity settings filtered to one entity, or undefined when the dashboard can't tell where HA is.

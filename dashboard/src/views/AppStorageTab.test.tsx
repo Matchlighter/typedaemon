@@ -54,7 +54,8 @@ describe('App storage tab', () => {
         await mount();
         await snapshot([row('zeta', { value: 'z' }), row('alpha', { value: { a: 1 } })]);
         expect(host.querySelector('.stor-path')!.textContent).toBe(PATH);
-        expect(host.querySelector('.stor-meta')!.textContent).toBe(`Store: ${PATH}`);
+        expect(host.querySelector('.stor-meta')!.textContent).toBe(`Store: ${PATH}Open in Storage`);
+        expect(host.querySelector('.stor-open')!.getAttribute('href')).toBe('#/storage/app/lights');
         expect([...host.querySelectorAll('.skey-head span')].map(e => e.textContent)).toEqual(['Key', 'Value', 'Size', 'Last write', '']);
         expect(keys()).toEqual(['alpha', 'zeta']);
         expect(rowEls()[0].querySelector('.skey-preview')!.textContent).toBe('{"a":1}');
@@ -233,11 +234,11 @@ describe('App storage tab', () => {
             expect(keys()).toEqual(['counter']);
         });
 
-        it('internal rows can be deleted too', async () => {
+        it('internal rows cannot be deleted (the server refuses)', async () => {
             await mount();
             await snapshot([internal('_destroyers')]);
             click(internalBox()!);
-            expect(button(/Delete _destroyers/, rowEls()[0])).toBeTruthy();
+            expect(button(/Delete _destroyers/, rowEls()[0])).toBeUndefined();
         });
     });
 

@@ -56,6 +56,8 @@ describe('StateBadge', () => {
         expect(badgeSpec({ kind: 'plugin', state: 'reconnecting' })).toMatchObject({ tone: 'run', animated: true });
         expect(badgeSpec({ kind: 'plugin', state: 'disconnected' }).tone).toBe('err');
         expect(badgeSpec({ kind: 'plugin', state: 'listening' }).tone).toBe('ok');
+        expect(badgeSpec({ kind: 'store', state: 'loaded' })).toMatchObject({ tone: 'ok', label: 'loaded' });
+        expect(badgeSpec({ kind: 'store', state: 'unloaded' })).toMatchObject({ tone: 'off', label: 'not loaded' });
     });
 
     it('mock icon set: text-only for resumable/call/connected; square, bang, outline warn', () => {

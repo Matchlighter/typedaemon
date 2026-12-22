@@ -9,6 +9,7 @@ export type BadgeState =
     | { kind: 'call'; state: 'pending' | 'started' | 'returning'; label?: string }
     | { kind: 'plugin'; state: 'connected' | 'reconnecting' | 'disconnected' | 'listening'; label?: string }
     | { kind: 'hypervisor'; state: 'running' | 'shutting_down'; label?: string }
+    | { kind: 'store'; state: 'loaded' | 'unloaded'; label?: string }
     | { kind: 'result'; state: 'ok' | 'error'; label?: string };
 
 export type BadgeTone = 'ok' | 'run' | 'off' | 'err' | 'warn' | 'outline-warn';
@@ -57,6 +58,7 @@ function baseSpec(s: BadgeState): BadgeSpec {
             if (s.state === 'reconnecting') return spec('run', 'arc', 'reconnecting');
             return spec('err', 'x', 'disconnected');
         case 'hypervisor': return s.state === 'running' ? spec('ok', 'check', 'running') : spec('run', 'arc', 'shutting down');
+        case 'store': return s.state === 'loaded' ? spec('ok', 'none', 'loaded') : spec('off', 'none', 'not loaded');
         case 'result': return s.state === 'ok' ? spec('ok', 'check', 'ok') : spec('err', 'x', 'error');
     }
 }

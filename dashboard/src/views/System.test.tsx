@@ -21,13 +21,8 @@ const call = (uuid: string, over: Partial<CrossCallRow> = {}): CrossCallRow =>
 let host: HTMLElement, root: Root;
 const serverSend = (m: ServerMessage) => act(() => { sock.current.onmessage({ data: JSON.stringify(m) }) });
 const text = () => host.textContent!;
-const openStore = async () => { await act(async () => { (host.querySelector('[data-store] button') as HTMLElement).click() }) };
-const subId = (stores: boolean) => sock.current.sent.find((m: any) => m.topic === 'system' && !!m.params?.stores === stores).id;
-/** The app-wide light subscription and the System page's stores part each get the same snapshot (as the server would send) */
-const snapshotInfo = async (s: SystemSnapshot) => {
-    await serverSend({ type: 'snapshot', id: subId(false), data: { ...s, stores: undefined } });
-    await serverSend({ type: 'snapshot', id: subId(true), data: { ...s, stores: s.stores ?? [] } });
-};
+const subId = () => sock.current.sent.find((m: any) => m.topic === 'system').id;
+const snapshotInfo = (s: SystemSnapshot) => serverSend({ type: 'snapshot', id: subId(), data: s });
 
 beforeEach(async () => {
     const { ConnectionStore } = await import('../stores/connection_store');
@@ -46,8 +41,8 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); host.remove(); copyText.mockClear() });
 
 describe('System view', () => {
-    it('shares the app-wide system subscription and adds the stores part, syncing first', () => {
-        expect(sock.current.sent.map((m: any) => [m.topic, m.params])).toEqual([['system', undefined], ['system', { stores: true }]]);
+    it('uses the app-wide system subscription only (shared stores moved to Storage), syncing first', () => {
+        expect(sock.current.sent.map((m: any) => [m.topic, m.params])).toEqual([['system', undefined]]);
         expect(text()).toContain('Syncing');
     });
 
@@ -78,51 +73,10 @@ describe('System view', () => {
         expect(btn.textContent).toBe('Copied');
     });
 
-    it('browses shared stores: name, path and values', async () => {
-        await snapshotInfo(info({ stores: [{ name: 'default', path: '.typedaemon/shared_storage/default.jkv', usedBy: ['lights', 'hvac'], rows: [{ key: 'greeting', value: 'hello there', size: 13, writtenAt: 1, internal: false }] }] }));
-        const t0 = text();
-        expect(t0).toContain('lights');
-        expect(t0).toContain('13 B');
-        expect(t0).not.toContain('hello there');
-        await openStore();
-        const t = text();
-        expect(t).toContain('default');
-        expect(t).toContain('.typedaemon/shared_storage/default.jkv');
-        expect(t).toContain('greeting');
-        expect(t).toContain('hello there');
-    });
-
-    it('fetches a lazy shared value through the sharedStorage.value action', async () => {
-        await snapshotInfo(info({ stores: [{ name: 'default', path: 'p', usedBy: [], rows: [{ key: 'big', lazy: { kind: 'object', count: 2, size: 99999 }, size: 99999, writtenAt: 1, internal: false }] }] }));
-        await openStore();
-        const row = host.querySelector('.skey-row')!;
-        const toggle = row.querySelector('.json-toggle')!;
-        await act(async () => { (toggle as HTMLElement).click() });
-        const req = sock.current.sent.find((m: any) => m.type === 'call');
-        expect(req).toMatchObject({ action: 'sharedStorage.value', params: { store: 'default', key: 'big' } });
-    });
-
-    it('lists stores as shared:<name>, hiding empty stores with at most one user', async () => {
-        const row = { key: 'k', value: 1, size: 1, writtenAt: 1, internal: false };
-        await snapshotInfo(info({ stores: [
-            { name: 'multi', path: 'p', usedBy: ['a', 'b'], rows: [] },
-            { name: 'solo_data', path: 'p', usedBy: ['a'], rows: [row] },
-            { name: 'solo_empty', path: 'p', usedBy: ['a'], rows: [] },
-            { name: 'unused', path: 'p', usedBy: [], rows: [] },
-        ] }));
-        const t = text();
-        expect(t).toContain('shared:multi');
-        expect(t).toContain('shared:solo_data');
-        expect(t).not.toContain('solo_empty');
-        expect(t).not.toContain('shared:unused');
-        expect(t).toContain('Stores used by more than one app');
-    });
-
-    it('says when there are no shared stores keys or calls', async () => {
-        await snapshotInfo(info({ stores: [{ name: 'default', path: 'p', usedBy: ['a', 'b'], rows: [] }] }));
-        await openStore();
-        expect(text()).toContain('No stored keys');
+    it('says when there are no calls, and shows no shared storage', async () => {
+        await snapshotInfo(info());
         expect(text()).toContain('No pending cross-app calls');
+        expect(text()).not.toContain('Shared storage');
     });
 
     it('lists calls source → target, method, status, age, timeout', async () => {
@@ -164,7 +118,7 @@ describe('System view', () => {
 
     it('updates live with the next snapshot', async () => {
         await snapshotInfo(info({ crossCalls: [call('u1')] }));
-        await serverSend({ type: 'delta', id: subId(false), data: info({ state: 'shutting_down', crossCalls: [] }) });
+        await serverSend({ type: 'delta', id: subId(), data: info({ state: 'shutting_down', crossCalls: [] }) });
         expect(host.querySelector('[data-call="u1"]')).toBeNull();
         expect(text()).toContain('shutting down');
     });

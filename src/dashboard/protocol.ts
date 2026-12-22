@@ -29,9 +29,9 @@ export interface RowsTopic<R, P = void> {
 
 /** Topic name -> its shapes. Extend this for every new topic. */
 export interface TopicMap {
-    /** Daemon facts, version/uptime and pending cross-app calls; with `params.stores` also the shared stores (System page) */
+    /** Daemon facts, version/uptime and pending cross-app calls (System page) */
     system: {
-        params: SystemParams | undefined;
+        params: void;
         snapshot: SystemSnapshot;
         delta: SystemDelta;
     };
@@ -92,6 +92,14 @@ export interface TopicMap {
         snapshot: AppStorageSnapshot;
         delta: AppStorageDelta;
     };
+    /** Every store at a glance (Storage page): one row per app (configured, running or orphan) and per shared store, keyed by `StoreSummaryRow.key`. No values */
+    stores: RowsTopic<StoreSummaryRow>;
+    /** One shared store's keys, like `appStorage`. `name`: a store that is loaded or has a file */
+    sharedStorage: {
+        params: { name: string };
+        snapshot: StorageSnapshot;
+        delta: StorageDelta;
+    };
     /** One app's resumables and scripts. Resumables are keyed by `ResumableRow.key`, scripts by `ScriptRow.key` (their name) */
     appResumables: {
         params: { id: string };
@@ -142,6 +150,8 @@ export interface ActionMap {
     'storage.delete': { app: string; key: string };
     /** Full value of a key of a shared store whose row was sent as `lazy` */
     'sharedStorage.value': { store: string; key: string };
+    /** Remove a key from a shared store (refuses internal keys). Apps that have it loaded keep their in-memory value until they write the key again or restart */
+    'sharedStorage.delete': { store: string; key: string };
     /** Full value of a key whose row was sent as `lazy` */
     'storage.value': { app: string; key: string };
     /** Stop a running resumable. `key` is `ResumableRow.key` */
@@ -169,11 +179,6 @@ export type TopicParams<T extends TopicName> = TopicMap[T]['params'];
 export type TopicSnapshot<T extends TopicName> = TopicMap[T]['snapshot'];
 export type TopicDelta<T extends TopicName> = TopicMap[T]['delta'];
 
-export interface SystemParams {
-    /** Include `SystemSnapshot.stores`. Off by default: values are inlined (up to 32KB each) and resent on any store write */
-    stores?: boolean;
-}
-
 /** Total per name; a name whose count could not be read is absent */
 export type CountsSnapshot = Record<string, number>;
 
@@ -194,21 +199,9 @@ export interface SystemSnapshot {
     /** The loaded config, read-only: secrets hidden, `plugins`/`apps` reduced to their ids */
     resolvedConfig?: Record<string, unknown>;
     crossCalls: CrossCallRow[];
-    /** Only with `SystemParams.stores` */
-    stores?: SharedStoreRow[];
 }
 /** The periodic `{ now }` tick merges into the snapshot; any other delta is a full, fresh snapshot (replace, so cleared fields clear) */
 export type SystemDelta = { now: number } | SystemSnapshot;
-
-/** A store shared by all apps */
-export interface SharedStoreRow {
-    name: string;
-    /** Store file, relative to the working directory */
-    path: string;
-    /** Ids of apps that accessed the store since the hypervisor started */
-    usedBy: string[];
-    rows: StorageRow[];
-}
 
 /** A persisted cross-app call that has not completed. `source`/`target` are app ids */
 export interface CrossCallRow {
@@ -430,12 +423,44 @@ export interface StorageRow {
     internal: boolean;
 }
 
-export interface AppStorageSnapshot {
+/** One store's keys (`appStorage`, `sharedStorage`) */
+export interface StorageSnapshot {
     /** Store file, relative to the working directory */
     path: string;
     rows: StorageRow[];
 }
-export type AppStorageDelta = KeyedDelta<StorageRow>;
+export type StorageDelta = KeyedDelta<StorageRow>;
+export type AppStorageSnapshot = StorageSnapshot;
+export type AppStorageDelta = StorageDelta;
+
+/** One store in the `stores` list. Counts leave out internal keys (only `internalKeys` counts them) */
+export interface StoreSummaryRow {
+    /** `app:<id>` or `shared:<name>` */
+    key: string;
+    kind: 'app' | 'shared';
+    /** App id, or shared store name */
+    id: string;
+    /** What to call it: the app's name, or the shared store's name */
+    name: string;
+    /** Store file, relative to the working directory */
+    path: string;
+    keys: number;
+    internalKeys: number;
+    /** Serialized bytes of the user keys */
+    bytes: number;
+    /** epoch ms of the newest write to a user key (the file's mtime for keys not written this run) */
+    lastWriteAt?: number;
+    /** Why the store file could not be read (counts are then 0) */
+    error?: string;
+    /** App stores: the app's state (`stopped` when it has no instance) */
+    state?: AppState;
+    /** App stores: the app left the config but its store file remains */
+    orphan?: boolean;
+    /** Shared stores: open in this run (else only its file is known) */
+    loaded?: boolean;
+    /** Shared stores: ids of the apps that used it this run, sorted */
+    usedBy?: string[];
+}
 
 export type ResumableWaitRow =
     | { kind: 'sleep'; until: number }

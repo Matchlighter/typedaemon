@@ -32,6 +32,8 @@ export const TOPIC_REDUCERS: { [T in TopicName]: TopicReducer<T> } = {
     entity: replace,
     appConfig: replace,
     appStorage: applyStorageDelta,
+    sharedStorage: applyStorageDelta,
+    stores: applySchedulesDelta,
     appResumables: applyResumablesDelta,
     appHttp: applyHttpDelta,
     appSchedules: applySchedulesDelta,
