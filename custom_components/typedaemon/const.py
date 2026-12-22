@@ -2,6 +2,12 @@
 
 DOMAIN = "typedaemon"
 
+# The websocket protocol this integration speaks (`typedaemon/info`), independent of its release version. Bump it with
+# TypeDaemon's INTEGRATION_PROTOCOL (src/plugins/home_assistant/integration_compat.ts) when TypeDaemon starts relying on
+# a command or field added here. Raise MIN_PROTOCOL_VERSION when a change stops serving an older TypeDaemon.
+PROTOCOL_VERSION = 1
+MIN_PROTOCOL_VERSION = 1
+
 CONF_CALL_ID = "call_id"
 CONF_ERROR = "error"
 CONF_FIELDS = "fields"

@@ -69,7 +69,7 @@ interface Registration {
  */
 export function explainIntegrationError(err: any): any {
     const hint = {
-        unknown_command: "Home Assistant doesn't know the TypeDaemon integration's entity commands: install the integration (custom_components/typedaemon) on TypeDaemon's release and restart Home Assistant",
+        unknown_command: "Home Assistant doesn't know the TypeDaemon integration's entity commands: install the integration (custom_components/typedaemon), or update it if TypeDaemon logged that it's too old, and restart Home Assistant",
         not_loaded: "The TypeDaemon integration isn't set up: add it under Settings > Devices & Services in Home Assistant",
     }[err?.code as string];
     if (!hint) return err;
