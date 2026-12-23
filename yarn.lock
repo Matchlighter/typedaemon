@@ -2889,10 +2889,10 @@ graceful-fs@^4.1.11, graceful-fs@^4.1.6, graceful-fs@^4.2.0:
   resolved "https://registry.yarnpkg.com/graceful-fs/-/graceful-fs-4.2.11.tgz#4183e4e8bf08bb6e05bbb2f7d2e0c8f712ca40e3"
   integrity sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==
 
-ha-mobx-store@^0.5.8:
-  version "0.5.8"
-  resolved "https://registry.yarnpkg.com/ha-mobx-store/-/ha-mobx-store-0.5.8.tgz#496cc465ce56b370e1a66cedc65e7dd55b8cfd41"
-  integrity sha512-VVIkwkD8I1k33SDIXmuH1v3yqCUcFMCjzRYUYjNCIuKhM4ReP93j2nKwHP7JR3XwmUAm2je5MEJama/Y8rM7Rw==
+ha-mobx-store@^0.5.9:
+  version "0.5.9"
+  resolved "https://registry.yarnpkg.com/ha-mobx-store/-/ha-mobx-store-0.5.9.tgz#b4a845d013f1bf06140dcd97f77e8e1f071464f4"
+  integrity sha512-8a8XIKkJXL3KV/ko9pQCvuixStXCduQy/PoiSsmShF5oDXNlJtaE/JzlobsF/qSlfVKAMjrLHqb3Vnr9FI+XTg==
   dependencies:
     "@matchlighter/common_library" "^1.6.14"
     home-assistant-types "^2025.1.11"
