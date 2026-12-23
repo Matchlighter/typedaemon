@@ -58,6 +58,8 @@ export const ACTION_INFO: Record<AppAction, { verb: string; needsConfirm: boolea
     restart: { verb: 'Restart', needsConfirm: false },
     stop: { verb: 'Stop', needsConfirm: true },
     start: { verb: 'Start', needsConfirm: false },
+    hold: { verb: 'Hold restarts of', needsConfirm: false },
+    resume: { verb: 'Resume restarts of', needsConfirm: false },
 };
 
 /** "Restart <app>" etc. `request` decides about confirmation and execution. */

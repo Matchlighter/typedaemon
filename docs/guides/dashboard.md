@@ -20,11 +20,11 @@ The start page answers "is everything OK?". It shows counts of apps, entities, p
 
 ![Apps list](./dashboard/apps.png)
 
-Every configured app with its state, source, and counts of entities, resumables and schedules. You can filter by id, source or state, and restart an app from its row. Below the list, **Orphaned apps** shows apps that were removed from the config but left things behind; see [Cleaning up removed apps](#cleaning-up-removed-apps).
+Every configured app with its state, source, and counts of entities, resumables and schedules. You can filter by id, source or state, and restart an app from its row. **Hold all** keeps source and config changes from restarting apps until you resume (see [Hot reload](./apps-and-config#hot-reload)); it is hidden when no app restarts on changes. Below the list, **Orphaned apps** shows apps that were removed from the config but left things behind; see [Cleaning up removed apps](#cleaning-up-removed-apps).
 
 ## App detail
 
-Click an app to open its page. The header shows its state and has **Restart** and **Stop**/**Start** buttons. Stopping only lasts until you start or restart the app, or its config entry changes. Below the header are tabs:
+Click an app to open its page. The header shows its state and has **Restart** and **Stop**/**Start** buttons. Stopping only lasts until you start or restart the app, or its config entry changes. **Hold restarts** does what **Hold all** does, for this app. Below the header are tabs:
 
 - **Overview**: details (source, uuid, export, log level, packages), what the app depends on, and recent logs. If the app is dead, the startup error and its source-mapped stack trace are shown at the top.
 - **Logs**: the app's log, live.

@@ -15,6 +15,8 @@ cd /config/typedaemon
 | `./td exec <cmd...>` | Run any command inside the container. |
 | `./td repl` | Open a Node REPL inside the running TypeDaemon process. `hypervisor` is available as a global. |
 | `./td dev_env` | Regenerate the editor setup: `tsconfig.json`, type definitions and the app registry. TypeDaemon also does this at startup when its version changed. |
+| `./td hold [app]` | Keep source and config changes from restarting an app, or all apps (see [Hot reload](./apps-and-config#hot-reload)). |
+| `./td resume [app]` | End a hold. Apps that changed meanwhile restart once. |
 | `./td delete <app>` | Remove everything a removed app left behind: auto-cleaned entities, persisted data, logs. |
 | `./td clean` | Like `delete`, for every app that is no longer in the config. |
 | `./td yarn ...` | Run `yarn` in the current directory, for example in an app with its own `package.json`. |

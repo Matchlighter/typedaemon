@@ -13,6 +13,8 @@ class FakeInstance extends EventEmitter {
         FakeInstance.created.push(this);
     }
     id: string;
+    heldRestart?: any;
+    logMessage() { }
     async _start() { this.state = 'started'; }
     beginShutdown() { this.state = 'stopping'; }
     async _shutdown() { this.state = 'stopped'; }
@@ -228,7 +230,7 @@ describe('AppNamespace shutdown', () => {
     it('marks a still-starting instance stopping right away instead of after its start finishes', async () => {
         const { ns } = setup();
         let finishStart!: () => void;
-        FakeInstance.prototype._start = function () { return new Promise<void>(r => { finishStart = () => { this.state = 'started'; r() } }) };
+        vi.spyOn(FakeInstance.prototype, '_start').mockImplementation(function (this: FakeInstance) { return new Promise<void>(r => { finishStart = () => { this.state = 'started'; r() } }) });
         const starting = ns.sync({ a: {} });
         await new Promise(r => setImmediate(r));
         const inst = ns.getInstance('a');
@@ -238,5 +240,80 @@ describe('AppNamespace shutdown', () => {
         finishStart();
         await Promise.all([...starting, stopping]);
         expect(inst.state).toBe('stopped');
+    });
+});
+
+describe('AppNamespace restart hold', () => {
+    const settle = () => new Promise(r => setTimeout(r, 250)); // restarts are debounced
+    async function started() {
+        const t = setup();
+        await Promise.all(t.ns.sync(t.config.apps));
+        const change = async (id: string, cause: any = 'source_change') => { void t.ns.reinitializeInstance(t.ns.getInstance(id), cause); await settle(); };
+        return { ...t, change };
+    }
+
+    it('holds back change restarts of the held app only, then restarts it once on resume', async () => {
+        const { ns, change } = await started();
+        const [a, b] = [ns.getInstance('a'), ns.getInstance('b')];
+        ns.holdRestarts('a');
+        await change('a'); await change('a', 'config_change'); await change('b');
+        expect(ns.getInstance('a')).toBe(a);
+        expect(ns.getInstance('b')).not.toBe(b);
+
+        expect(ns.resumeRestarts('a')).toEqual(['a']);
+        await settle();
+        expect(ns.getInstance('a')).not.toBe(a);
+        expect(ns.getInstance('a').startCause).toBe('config_change');
+        expect(FakeInstance.created.filter(i => i.id === 'a')).toHaveLength(2);
+    });
+
+    it('resume without changes restarts nothing', async () => {
+        const { ns } = await started();
+        ns.holdRestarts();
+        expect(ns.resumeRestarts()).toEqual([]);
+    });
+
+    it('the hold on all apps and the one on an app are independent', async () => {
+        const { ns, change } = await started();
+        ns.holdRestarts(); ns.holdRestarts('a');
+        await change('a'); await change('b');
+        expect(ns.restartHold('a')).toBe('all');
+        expect(ns.resumeRestarts()).toEqual(['b']);
+        expect(ns.restartHold('a')).toBe('app');
+        expect(ns.resumeRestarts('a')).toEqual(['a']);
+    });
+
+    it('lets needed and manual restarts through; those pick up the change but keep the hold', async () => {
+        const { ns, change } = await started();
+        ns.holdRestarts('a');
+        const first = ns.getInstance('a');
+        await change('a');
+        await change('a', 'plugin_started');
+        const second = ns.getInstance('a');
+        expect(second).not.toBe(first);
+        await change('a');
+        await ns.restartInstance('a');
+        expect(ns.getInstance('a')).not.toBe(second);
+        expect(ns.restartHold('a')).toBe('app');
+        expect(ns.resumeRestarts('a')).toEqual([]);
+    });
+
+    it('a held change does not swallow a needed restart right before it', async () => {
+        const { ns } = await started();
+        const a = ns.getInstance('a');
+        ns.holdRestarts('a');
+        void ns.reinitializeInstance(a, 'plugin_started');
+        void ns.reinitializeInstance(a, 'source_change');
+        await settle();
+        expect(ns.getInstance('a')).not.toBe(a);
+    });
+
+    it('rejects unknown ids and forgets the hold of a removed app', async () => {
+        const { ns, config } = await started();
+        expect(() => ns.holdRestarts('nope')).toThrow(/not configured/);
+        ns.holdRestarts('a');
+        const { b } = config.apps;
+        await Promise.all(ns.sync({ b })!);
+        expect(ns.restartHold('a')).toBeUndefined();
     });
 });

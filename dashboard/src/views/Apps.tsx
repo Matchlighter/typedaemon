@@ -8,6 +8,7 @@ import { app } from '../app';
 import { ActionError } from '../components/ActionError';
 import { Chip } from '../components/Chip';
 import { Icon } from '../components/Icon';
+import { HoldBadge } from '../components/HoldBadge';
 import { ListStates } from '../components/ListStates';
 import { RowMenu, type RowMenuItem } from '../components/RowMenu';
 import { RelativeTime } from '../components/RelativeTime';
@@ -19,11 +20,10 @@ import { ConfirmedAction } from '../stores/confirmed_action';
 import { Flash } from '../stores/flash';
 import { TopicStore } from '../stores/topic_store';
 import '../styles/apps.css';
-import { actionsFor, appBadge, isSettling, type AppAction } from './app_detail_model';
+import { ACTION_LABEL, actionsFor, appBadge, isSettling, type AppAction } from './app_detail_model';
 import { APP_SEGMENTS, filterApps, segmentCounts, type AppSegment } from './apps_model';
 
 const SEGMENT_LABEL: Record<AppSegment, string> = { all: 'All', running: 'Running', dead: 'Dead', stopped: 'Stopped' };
-const ACTION_LABEL: Record<AppAction, string> = { restart: 'Restart', stop: 'Stop', start: 'Start' };
 const count = (n: number | undefined, settling: boolean) => settling ? '…' : n ?? '—';
 
 function Uptime({ row }: { row: AppRow }) {
@@ -69,7 +69,9 @@ class AppTableRow extends Component<{ row: AppRow }> {
         const settling = isSettling(row.state);
         return (
             <tr className={this.flash.active ? (row.state === 'started' ? 'flash-ok' : 'flash') : undefined} data-app={row.id}>
-                <td data-label="State"><StateBadge {...appBadge(row, this.action.running)} /></td>
+                <td data-label="State">
+                    <div className="apps-state"><StateBadge {...appBadge(row, this.action.running)} /><HoldBadge row={row} /></div>
+                </td>
                 <td className="apps-name">
                     <a href={appHref(row.id)}>{row.name}</a>
                     <span className="mono apps-id">{row.id}</span>
@@ -154,6 +156,20 @@ function Orphans({ orphans }: { orphans: OrphanRow[] }) {
 export class Apps extends Component<{ children?: ReactNode }> {
     @store apps = new TopicStore(app.connection, 'apps');
 
+    private holding = new ConfirmedAction<'hold' | 'resume'>({ call: a => app.connection.call(`apps.${a}`, {}) });
+
+    /** Hold/resume restarts of all apps; hidden when no app restarts on changes */
+    private holdAll(apps: AppRow[]) {
+        if (!apps.some(a => a.restartsOnChange)) return null;
+        const held = apps.some(a => a.held === 'all');
+        return (
+            <button type="button" className="btn" disabled={this.holding.busy} onClick={() => void this.holding.run(held ? 'resume' : 'hold')}
+                title={held ? 'Restart the apps that changed, and restart on changes again' : "Don't restart apps on source or config changes until resumed"}>
+                {held ? 'Resume all' : 'Hold all'}
+            </button>
+        );
+    }
+
     private ui = observable({ segment: 'all' as AppSegment, text: '' });
 
     render() {
@@ -175,8 +191,10 @@ export class Apps extends Component<{ children?: ReactNode }> {
                             <input type="search" placeholder="Filter by id, source…" aria-label="Filter apps"
                                 value={this.ui.text} onChange={e => { this.ui.text = e.target.value }} />
                         </label>
+                        {this.holdAll(all)}
                     </div>
                 </div>
+                <ActionError error={this.holding.error} />
                 <ListStates
                     status={this.apps.listStatus}
                     isEmpty={rows.length === 0}

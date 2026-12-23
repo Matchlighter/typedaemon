@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 
 export type BadgeState =
     | { kind: 'app'; state: 'initializing' | 'compiling' | 'starting' | 'started' | 'stopping' | 'stopped' | 'dead' | 'orphan'; override?: boolean; label?: string }
+    | { kind: 'hold'; state: 'held' | 'changed'; label?: string }
     | { kind: 'entity'; state: 'linked' | 'unlinked'; label?: string }
     | { kind: 'resumable'; state: 'running' | 'suspended' | 'failed'; label?: string }
     | { kind: 'call'; state: 'pending' | 'started' | 'returning'; label?: string }
@@ -44,6 +45,8 @@ function baseSpec(s: BadgeState): BadgeSpec {
                 case 'dead': return spec('err', 'x', 'dead');
                 case 'orphan': return spec('warn', 'warn', 'orphan');
             }
+        case 'hold':
+            return s.state === 'held' ? spec('off', 'none', 'held') : spec('outline-warn', 'none', 'held · changes pending');
         case 'entity':
             return s.state === 'linked' ? spec('ok', 'none', 'linked') : spec('outline-warn', 'none', 'unlinked');
         case 'resumable':

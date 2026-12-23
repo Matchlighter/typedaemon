@@ -91,6 +91,24 @@ describe('Apps view', () => {
         expect(items).toEqual(['Stop', 'Open logs']);
     });
 
+    it('holds and resumes all apps, and badges held rows', async () => {
+        const watched = { restartsOnChange: true } as const;
+        const button = (label: string) => [...host.querySelectorAll('button')].find(b => b.textContent === label);
+        await mount();
+        await snapshot([row('lights', 'started', watched)]);
+        await act(async () => { button('Hold all')!.click() });
+        expect(sock.current.sent.at(-1)).toMatchObject({ type: 'call', action: 'apps.hold' });
+        await snapshot([row('lights', 'started', { ...watched, held: 'all', heldRestart: true })]);
+        expect(rowFor('lights').textContent).toContain('held · changes pending');
+        expect(button('Resume all')).toBeTruthy();
+    });
+
+    it('hides the hold controls when no app restarts on changes', async () => {
+        await mount();
+        await snapshot([row('lights')]);
+        expect(text()).not.toMatch(/Hold|Resume all/);
+    });
+
     it('shows an error snippet for dead apps with the failed phase', async () => {
         await mount();
         await snapshot([row('broken', 'dead', { error: { message: 'Unexpected token }', phase: 'compiling' } })]);

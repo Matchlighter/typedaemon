@@ -2,7 +2,7 @@
 import deepEqual from "deep-eql";
 
 import { changedPaths } from "../common/changed_paths";
-import { BaseInstance, BaseInstanceClient } from "./managed_apps";
+import { BaseInstance, BaseInstanceClient, BaseInstanceConfig } from "./managed_apps";
 
 export interface CCHBaseInstanceClient<C> extends BaseInstanceClient<BaseInstance<C>> {
     configuration_updated(ncfg: C, ocfg: C);
@@ -19,11 +19,19 @@ export interface CCHPrehandlerContext<C> {
 export class RequireRestart extends Error { }
 export class FallbackRequireRestart extends RequireRestart { }
 
-export function configChangeHandler<C>(instance: BaseInstance<C, CCHBaseInstanceClient<C>>, prehandle: (context: CCHPrehandlerContext<C>) => void, transform_for_client?: (any) => any) {
+/**
+ * Handler for changes to an instance's config entry. `watch` itself always applies at once, without a restart; other
+ * changes are only acted on while `watch.config` is on. Register it whatever `watch.config` is, so it can be turned on.
+ */
+export function configChangeHandler<C extends BaseInstanceConfig>(instance: BaseInstance<C, CCHBaseInstanceClient<C>>, prehandle: (context: CCHPrehandlerContext<C>) => void, transform_for_client?: (any) => any) {
     return async (ncfg: C, ocfg: C) => {
         if (instance.state == 'stopping' || instance.state == 'stopped') return;
         // Entry removed: the namespace's sync stops the instance (config watchers run in no set order)
         if (ncfg === undefined) return;
+
+        instance.applyWatchConfig(ncfg.watch);
+        if (!ncfg.watch?.config) return;
+        if (deepEqual({ ...ocfg, watch: undefined }, { ...ncfg, watch: undefined })) return;
 
         // A dead or still-starting instance has not applied (and cannot be told about) this config; only a fresh start can.
         // Watchers only fire on an actual change, so an unchanged config does not restart it.

@@ -6,6 +6,7 @@ const groups: [string, BadgeState[]][] = [
         ...(['initializing', 'compiling', 'starting', 'started', 'stopping', 'stopped', 'dead', 'orphan'] as const).map(state => ({ kind: 'app', state }) as BadgeState),
         { kind: 'app', state: 'stopped', override: true },
     ]],
+    ['Restart hold', [{ kind: 'hold', state: 'held' }, { kind: 'hold', state: 'changed' }]],
     ['Entity link', [{ kind: 'entity', state: 'linked' }, { kind: 'entity', state: 'unlinked' }]],
     ['Resumable / call', [{ kind: 'resumable', state: 'running' }, { kind: 'resumable', state: 'suspended' }, { kind: 'resumable', state: 'failed' }, { kind: 'call', state: 'pending' }]],
     ['Cross-app call outcome', (['ok', 'threw', 'rejected', 'timed_out', 'cancelled', 'dropped'] as const).map(state => ({ kind: 'outcome', state }) as BadgeState)],

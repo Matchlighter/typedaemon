@@ -26,6 +26,7 @@ class FakeInstance extends EventEmitter {
     get id() { return this.context.id }
     get namespace() { return this.context.namespace }
     logMessage() { }
+    applyWatchConfig(watch: any) { this.options.watch = watch; }
     invoke(fn: () => any) { return fn() }
     async _start() {
         if (this.options.fail) {
@@ -40,7 +41,7 @@ class FakeInstance extends EventEmitter {
 
 function setup(cfg: any) {
     FakeInstance.created = [];
-    config.apps = { a: cfg };
+    config.apps = { a: { watch: { config: true }, ...cfg } };
     const ns = new AppNamespace<any, any, any>({ state: 'running', logMessage() { } } as any, 'Application', {
         Host: FakeInstance as any,
         getInstanceConfig: id => config.apps[id],
@@ -51,8 +52,8 @@ function setup(cfg: any) {
 /** Change the config entry and fire the instance's watcher, as a config reload does */
 async function reload(instance: FakeInstance, cfg: any) {
     const old = config.apps.a;
-    config.apps.a = cfg;
-    await instance.onConfig(cfg, old);
+    config.apps.a = { watch: { config: true }, ...cfg };
+    await instance.onConfig(config.apps.a, old);
     await new Promise(r => setTimeout(r, 250)); // reinitializeInstance is debounced
 }
 
@@ -96,6 +97,32 @@ describe('configChangeHandler', () => {
 
         expect(ns.getInstance('a')).toBe(live);
         expect(live.instance.configuration_updated).toHaveBeenCalledWith({ x: 2 }, { x: 1 });
+    });
+
+    it('applies a `watch` change to a live or dead app without restarting it or telling it', async () => {
+        for (const fail of [false, true]) {
+            const ns = setup({ fail });
+            await Promise.all(ns.sync(config.apps));
+            const instance = ns.getInstance('a') as FakeInstance;
+
+            await reload(instance, { fail, watch: { config: true, source: true } });
+
+            expect(ns.getInstance('a')).toBe(instance);
+            expect(instance.options.watch).toEqual({ config: true, source: true });
+            expect(instance.instance.configuration_updated).not.toHaveBeenCalled();
+        }
+    });
+
+    it('acts on other changes only while `watch.config` is on, which can be turned on live', async () => {
+        const ns = setup({ watch: { config: false } });
+        await Promise.all(ns.sync(config.apps));
+        const first = ns.getInstance('a') as FakeInstance;
+
+        await reload(first, { fail: true, watch: { config: false } });
+        expect(ns.getInstance('a')).toBe(first);
+
+        await reload(first, { fail: false, watch: { config: true } });
+        expect(ns.getInstance('a')).not.toBe(first);
     });
 
     it('ignores changes for an instance that is shutting down', async () => {

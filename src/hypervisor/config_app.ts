@@ -42,7 +42,7 @@ export interface AppConfiguration {
      */
     script_wait_timeout?: number;
 
-    /** Defaults come from `daemon.watch` in the TypeDaemon config */
+    /** Defaults come from `daemon.watch` in the TypeDaemon config. Changes to `watch` apply without a restart */
     watch?: {
         /** Restart the app when its config entry changes (unless it handles the change in `configuration_updated`) */
         config?: boolean;

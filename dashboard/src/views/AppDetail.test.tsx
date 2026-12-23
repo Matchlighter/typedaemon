@@ -413,6 +413,15 @@ describe('App detail: dead', () => {
         root = createRoot(host);
     });
 
+    it('shows the hold and offers to resume it, without promising a restart on save', async () => {
+        await mount();
+        await snapshot({ ...dead(), row: { ...dead().row, restartsOnChange: true, held: 'app' } });
+        expect(host.querySelector('header')!.textContent).toContain('held');
+        expect(host.querySelector('header')!.textContent).not.toContain('Restarts on next save');
+        await act(async () => { button(/Resume restarts/).click() });
+        expect(sent().at(-1)).toMatchObject({ type: 'call', action: 'app.resume', params: { id: 'lights' } });
+    });
+
     it('does not promise a restart when not watching', async () => {
         await mount();
         await snapshot({ ...dead(), watching: false });

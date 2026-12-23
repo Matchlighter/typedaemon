@@ -14,3 +14,4 @@
 @media (prefers-reduced-motion: reduce) {
     .badge-spin .badge-arc { animation: none; }
 }
+.hold-badge { display: inline-flex; }

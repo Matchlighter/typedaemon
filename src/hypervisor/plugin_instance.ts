@@ -72,6 +72,7 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
     }
 
     private async _startUnguarded() {
+        this.setSourceWatching(!!this.options.watch?.source);
 
         let resolution: PluginResolution;
         try {
@@ -80,11 +81,11 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
             // Watch what a failed load got to, so fixing the file restarts the plugin
             if (ex instanceof PluginLoadError) {
                 this._failedPackage = ex.package;
-                this.watchSourceFiles(ex.files);
+                this.noteSourceFiles(ex.files);
             }
             throw ex;
         }
-        this.watchSourceFiles(resolution.files);
+        this.noteSourceFiles(resolution.files);
         this._hostedPackage = resolution.hostedPackage;
         // Until started, a failure may be in the package's own code
         this._failedPackage = resolution.hostedPackage;
@@ -102,22 +103,20 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
         this._instance = this.invoke(() => new PluginClass(this));
 
         // Self-watch for config changes
-        if (this.options.watch?.config) {
-            const handler = configChangeHandler(this, async ({ handle, invoke_client_handler, ncfg, ocfg }) => {
-                await handle("logging", () => {
-                    this.options.logging = ncfg.logging;
-                    this._updateLogConfig();
-                });
-                await handle("sentry_dsn", () => {
-                    this.options.sentry_dsn = ncfg.sentry_dsn;
-                    sentry.update(sentrySource(ncfg));
-                });
-
-                await invoke_client_handler(ncfg, ocfg);
+        const handler = configChangeHandler(this, async ({ handle, invoke_client_handler, ncfg, ocfg }) => {
+            await handle("logging", () => {
+                this.options.logging = ncfg.logging;
+                this._updateLogConfig();
             });
-            const disposer = this.hypervisor.watchConfigEntry<PluginConfiguration>(`plugins.${this.id}`, handler);
-            this.cleanups.append(disposer, { tags: ["watcher"] });
-        }
+            await handle("sentry_dsn", () => {
+                this.options.sentry_dsn = ncfg.sentry_dsn;
+                sentry.update(sentrySource(ncfg));
+            });
+
+            await invoke_client_handler(ncfg, ocfg);
+        });
+        const disposer = this.hypervisor.watchConfigEntry<PluginConfiguration>(`plugins.${this.id}`, handler);
+        this.cleanups.append(disposer, { tags: ["watcher"] });
 
         this.cleanups.append(() => this.invoke(() => this.instance.shutdown?.()));
         await this.invoke(() => this.instance.initialize());
@@ -126,11 +125,10 @@ export class PluginInstance extends BaseInstance<PluginConfiguration, Plugin> im
         this.transitionState('started');
     }
 
-    /** Restart on changes to the files the plugin type was loaded from */
-    private watchSourceFiles(files: string[] | undefined) {
-        if (!this.options.watch?.source) return;
+    /** Restart on changes to the files the plugin type was loaded from (while `watch.source` is on) */
+    private noteSourceFiles(files: string[] | undefined) {
         for (const file of files ?? []) {
-            if (this.watchSourceFile(file)) this.logMessage("debug", `Watching plugin source ${chalk.green(file)} for changes`);
+            if (this.noteSourceFile(file)) this.logMessage("debug", `Watching plugin source ${chalk.green(file)} for changes`);
         }
     }
 }

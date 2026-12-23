@@ -144,7 +144,15 @@ When an app's entry changes, TypeDaemon restarts the app. The exception is a cha
 
 ### Hot reload
 
-TypeDaemon watches the app's entry file and every local file it imports, and restarts the app when one of them changes. Set `watch: { source: false }` on the app entry to turn that off, or `daemon.watch` in the config to change it globally.
+TypeDaemon watches the app's entry file and every local file it imports, and restarts the app when one of them changes. Set `watch: { source: false }` on the app entry to turn that off, or `daemon.watch` in the config to change it globally. Changes to `watch` apply to running apps without a restart.
+
+To make a larger edit without a restart on every save, hold restarts first. Hold one app from its dashboard page or with `./td hold <app>`, or all apps with **Hold all** in the Apps list or `./td hold`. While held:
+
+- Source and config changes don't restart the app. The dashboard marks it *held · changes pending*. A `configuration_updated` handler still runs right away; only the restart waits.
+- You can still restart, stop and start the app yourself. The hold stays on.
+- When you resume (`./td resume [app]`), an app that changed restarts once.
+
+A hold doesn't keep a copy of the old source: if the app restarts for another reason, it loads the files as they are on disk. Holds end when TypeDaemon restarts.
 
 ## Dependencies
 

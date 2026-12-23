@@ -153,7 +153,6 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
     }
 
     markFileDependency(file: string, calling_module?: string) {
-        if (!this.options.watch?.source) return;
         if (determineModuleContext(file) != "sandbox") return;
         if (file.includes("/node_modules/")) return;
         if (file.includes(TYPEDAEMON_PATH) && !file.includes(this.hypervisor.working_directory)) return;
@@ -161,7 +160,7 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
         // Don't watch the new file if it was somehow hopped to
         // if (calling_module && !this.watchedDependencies.has(calling_module)) return;
 
-        if (!this.watchSourceFile(file)) return;
+        if (!this.noteSourceFile(file)) return;
         if (file == this.entrypoint) {
             this.logMessage("debug", `Watching entrypoint file (${chalk.green(file)}) for changes`);
         } else {
@@ -204,28 +203,28 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
             await fs.promises.mkdir(this.shared_operating_directory, { recursive: true });
             await fs.promises.mkdir(path.dirname(this.loggerFile()), { recursive: true });
 
+            this.setSourceWatching(!!this.options.watch?.source);
+
             // Self-watch for config changes
-            if (this.options.watch?.config) {
-                const handler = configChangeHandler(this, async ({ handle, invoke_client_handler, ncfg, ocfg }) => {
-                    if (!deepEqual(immutableConfigBits(ocfg), immutableConfigBits(ncfg))) {
-                        this.logMessage("debug", `Configuration changed significantly, restarting`);
-                        throw new RequireRestart()
-                    }
+            const handler = configChangeHandler(this, async ({ handle, invoke_client_handler, ncfg, ocfg }) => {
+                if (!deepEqual(immutableConfigBits(ocfg), immutableConfigBits(ncfg))) {
+                    this.logMessage("debug", `Configuration changed significantly, restarting`);
+                    throw new RequireRestart()
+                }
 
-                    await handle("logging", async () => {
-                        this.options.logging = ncfg.logging;
-                        this._updateLogConfig();
-                    })
+                await handle("logging", async () => {
+                    this.options.logging = ncfg.logging;
+                    this._updateLogConfig();
+                })
 
-                    await handle("config", async (nappcfg, oappcfg) => {
-                        if (this.state != 'started') throw new RequireRestart();
-                        await invoke_client_handler(nappcfg, oappcfg);
-                        this.options["config"] = nappcfg;
-                    })
-                });
-                const disposer = this.hypervisor.watchConfigEntry<AppConfiguration>(`apps.${this.id}`, handler);
-                this.cleanups.append(disposer, { tags: ["watcher"] });
-            }
+                await handle("config", async (nappcfg, oappcfg) => {
+                    if (this.state != 'started') throw new RequireRestart();
+                    await invoke_client_handler(nappcfg, oappcfg);
+                    this.options["config"] = nappcfg;
+                })
+            });
+            const disposer = this.hypervisor.watchConfigEntry<AppConfiguration>(`apps.${this.id}`, handler);
+            this.cleanups.append(disposer, { tags: ["watcher"] });
 
             // Watch the main entrypoint
             this.markFileDependency(this.entrypoint);
