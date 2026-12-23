@@ -3,7 +3,7 @@
 .storep-list { flex: 1 1 300px; max-width: 380px; min-width: 0; padding: 0; overflow: hidden; }
 .storep-detail { flex: 999 1 560px; min-width: 0; }
 @media (max-width: 900px) { .storep-list { max-width: none; } }
-.storep-filter { padding: 12px 14px; }
+.storep-filter { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
 .storep-filter .input-pill { width: 100%; }
 .storep-group { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--div); background: var(--sunk); font-weight: 500; font-size: 13px; }
 .storep-empty { padding: 10px 14px; border-top: 1px solid var(--div); }

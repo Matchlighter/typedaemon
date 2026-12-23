@@ -14,7 +14,7 @@ vi.mock('../app', async () => {
     const { PageChrome } = await import('../stores/page_chrome');
     const { RouteStore } = await import('../stores/route_store');
     let hash = '#/apps/old_presence';
-    const route = new RouteStore({ get hash() { return hash }, set hash(v: string) { hash = v }, onChange: () => () => { } });
+    const route = new RouteStore({ get hash() { return hash }, set hash(v: string) { hash = v }, replace: v => { hash = v }, onChange: () => () => { } });
     return { app: { chrome: new PageChrome(), route, get connection() { return sock.connection }, get system() { return { data: undefined } } } };
 });
 

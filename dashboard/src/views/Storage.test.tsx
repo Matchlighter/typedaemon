@@ -52,17 +52,16 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 describe('Storage view', () => {
     it('lists app stores then shared stores, each by name, with counts, size and who uses them', async () => {
         await mount();
-        expect(listed()).toEqual(['app:bad', 'app:hvac', 'app:lights', 'app:old', 'shared:house_mode', 'shared:presence']);
+        expect(listed()).toEqual(['app:bad', 'app:hvac', 'app:old', 'shared:house_mode', 'shared:presence']);
         const r = (key: string) => listRows().find(e => e.getAttribute('data-store') === key)!.textContent;
         expect(r('app:hvac')).toContain('HVAC');
         expect(r('app:hvac')).toContain('2 keys');
         expect(r('app:hvac')).toContain('2.0 KB');
-        expect(r('app:lights')).toContain('empty');
         expect(r('app:old')).toContain('orphan');
         expect(r('shared:presence')).toContain('shared:presence');
         expect(r('shared:presence')).toContain('3 keys, used by hvac, lights');
         expect(r('shared:house_mode')).toContain('1 key, not loaded');
-        expect([...host.querySelectorAll('.storep-group')].map(g => g.textContent)).toEqual(['App stores4', 'Shared stores2']);
+        expect([...host.querySelectorAll('.storep-group')].map(g => g.textContent)).toEqual(['App stores3', 'Shared stores2']);
     });
 
     it('flags a store whose file is unreadable, and shows the read error when selected', async () => {
@@ -92,13 +91,31 @@ describe('Storage view', () => {
         expect(listed()).toEqual(['shared:house_mode']);
     });
 
+    it('the internal keys toggle lists stores with only internal keys, and the internal keys of the open one', async () => {
+        await mount('app', 'hvac', [...STORES, store({ kind: 'app', id: 'sys', internalKeys: 2 })]);
+        await serverSend({ type: 'snapshot', id: subOf('appStorage').id, data: { path: 'p', rows: [row('mode'), row('_x', { internal: true })] } });
+        const keys = () => [...detail().querySelectorAll('.skey-key')].map(k => k.textContent);
+        expect(listed()).not.toContain('app:sys');
+        expect(keys()).toEqual(['mode']);
+        const toggles = host.querySelectorAll('input[type="checkbox"]');
+        expect(toggles).toHaveLength(1);
+        expect(toggles[0].parentElement!.textContent).toBe('Show internal keys (2)');
+        click(toggles[0]);
+        expect(listed()).toContain('app:sys');
+        expect(listRows().find(r => r.dataset.store === 'app:sys')!.textContent).toContain('2 internal keys');
+        expect(keys().sort()).toEqual(['_x', 'mode']);
+    });
+
     it('says when there are no shared stores', async () => {
         await mount(undefined, undefined, [STORES[0]]);
+        expect(listed()).toEqual([]);
+        expect(host.textContent).toContain('No app has stored anything yet.');
         expect(host.textContent).toContain('No shared stores yet. Apps create one with persistence.shared or load_namespace().');
     });
 
     it('says when a selected app store has no keys', async () => {
         await mount('app', 'lights');
+        expect(listed()).toContain('app:lights');
         await serverSend({ type: 'snapshot', id: subOf('appStorage').id, data: { path: 'p', rows: [] } });
         expect(detail().textContent).toContain('No stored keys.');
     });

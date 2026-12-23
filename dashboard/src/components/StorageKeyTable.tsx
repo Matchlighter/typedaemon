@@ -25,6 +25,8 @@ export interface StorageKeyTableProps {
     scope: string;
     /** Full value of a key sent as `lazy` */
     loadValue(key: string): Promise<unknown>;
+    /** Whether internal keys are listed, when the page decides; without it the table has its own toggle */
+    showInternal?: boolean;
     /** Delete a key (`call`), after a confirmation saying what it `will` and `wont` do; without it the table has no delete. Internal keys are never deletable */
     remove?: { call(key: string): Promise<unknown>; will: ReactNode; wont: ReactNode };
     /** Empty state hint (no keys at all) */
@@ -68,7 +70,7 @@ export class StorageKeyTable extends Component<StorageKeyTableProps> {
 
     render() {
         const { source, remove, emptyHint, barEnd } = this.props;
-        const { rows, internal } = visibleStorageRows(source.data?.rows ?? [], this.ui.showInternal, this.ui.filter);
+        const { rows, internal } = visibleStorageRows(source.data?.rows ?? [], this.props.showInternal ?? this.ui.showInternal, this.ui.filter);
         const filtered = this.ui.filter.trim() !== '';
         const target = this.deletion.confirming;
         return (
@@ -76,7 +78,9 @@ export class StorageKeyTable extends Component<StorageKeyTableProps> {
                 <div className="stor-bar">
                     <input type="search" className="input-pill" placeholder="Filter keys" aria-label="Filter keys"
                         value={this.ui.filter} onChange={e => { this.ui.filter = e.target.value }} />
-                    <InternalKeysToggle checkbox count={internal} shown={this.ui.showInternal} onToggle={() => { this.ui.showInternal = !this.ui.showInternal }} />
+                    {this.props.showInternal === undefined && (
+                        <InternalKeysToggle checkbox count={internal} shown={this.ui.showInternal} onToggle={() => { this.ui.showInternal = !this.ui.showInternal }} />
+                    )}
                     {barEnd}
                 </div>
                 <ActionError error={this.deletion.error} />

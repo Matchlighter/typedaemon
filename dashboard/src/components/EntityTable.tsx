@@ -3,13 +3,16 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useRef, type ReactNode } from 'react';
 import '../styles/entity.css';
 import { Chip } from './Chip';
-import { domainIcon } from './EntityRow';
+import { domainIcon, InputTag, MoreInfoButton } from './EntityRow';
 import { Icon } from './Icon';
 import { StateBadge } from './StateBadge';
 
 export interface EntityTableRow {
     key: string;
+    /** Shown id: HA's entity_id, or a stand-in until HA knows the entity */
     entityId: string;
+    /** HA's entity_id once known: offers HA's popup for it (inside HA) */
+    haEntityId?: string;
     name?: string;
     domain: string;
     /** Current HA state; unlinked entities have none and show "unavailable". */
@@ -59,6 +62,7 @@ function EntityTableRowView({ r, cols, index, measure }: { r: EntityTableRow; co
                             : <span className="mono entity-eid" title={r.entityId}>{r.entityId}</span>}
                         {r.name && <span className="entity-sub">{r.name}</span>}
                     </span>
+                    <InputTag domain={r.domain} />
                 </span>
             </td>
             {cols.owner && <td>{r.owner && <OwnerName owner={r.owner} />}</td>}
@@ -77,6 +81,7 @@ function EntityTableRowView({ r, cols, index, measure }: { r: EntityTableRow; co
             <td><StateBadge kind="entity" state={r.linked ? 'linked' : 'unlinked'} /></td>
             <td className="enttbl-actions">
                 {r.action}
+                <MoreInfoButton entityId={r.haEntityId} />
                 {r.ha && (
                     <a className="icon-btn entity-ha-link" {...r.ha} rel="noopener noreferrer" aria-label={`Open ${r.entityId} in Home Assistant`} title="Open in Home Assistant">
                         <Icon path={mdiOpenInNew} size={16} />

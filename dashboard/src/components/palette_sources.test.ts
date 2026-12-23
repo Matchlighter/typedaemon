@@ -12,7 +12,7 @@ function make() {
         createSocket: () => (sock = new FakeSocket()),
     });
     let hash = '';
-    const route = new RouteStore({ get hash() { return hash; }, set hash(v: string) { hash = v; }, onChange: () => () => { } });
+    const route = new RouteStore({ get hash() { return hash; }, set hash(v: string) { hash = v; }, replace: v => { hash = v; }, onChange: () => () => { } });
     const src = new PaletteSources(conn, route);
     const send = (m: ServerMessage) => sock.onmessage({ data: JSON.stringify(m) });
     const subId = (topic: string, id?: string) => sock.sent.find((m: any) => m.type === 'subscribe' && m.topic === topic && (!id || m.params?.id === id)).id;

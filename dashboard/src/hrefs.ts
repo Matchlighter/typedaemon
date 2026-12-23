@@ -1,3 +1,4 @@
+import { inIngress } from './ha_frame';
 import { RouteStore } from './stores/route_store';
 import { callFilterQuery, type CallFilter } from './views/calls_model';
 
@@ -22,7 +23,7 @@ export const storageHref = (kind?: 'app' | 'shared', id?: string) => RouteStore.
  */
 export function haEntityHref(entityId: string, haBaseUrl: string | undefined, pathname = location.pathname): { href: string; target: '_top' | '_blank' } | undefined {
     const path = `/config/entities?search=${encodeURIComponent(entityId)}`;
-    if (pathname.startsWith('/api/hassio_ingress/')) return { href: path, target: '_top' };
+    if (inIngress(pathname)) return { href: path, target: '_top' };
     return haBaseUrl ? { href: `${haBaseUrl.replace(/\/+$/, '')}${path}`, target: '_blank' } : undefined;
 }
 /** The Cross-app calls tab, filtered (`?src=&dst=&method=`) */

@@ -29,10 +29,17 @@ export function storeBadge(r: StoreSummaryRow): BadgeState {
 
 const byName = (a: StoreSummaryRow, b: StoreSummaryRow) => a.name.localeCompare(b.name);
 
-/** The Storage list's groups, each sorted by name; `filter`: case-insensitive substring of the store's name or id */
-export function storeGroups(rows: StoreSummaryRow[], filter = '') {
+/** App stores with nothing to show are left out of the list: most apps persist nothing. An unreadable one stays, its counts mean nothing */
+const isListed = (r: StoreSummaryRow, showInternal: boolean) =>
+    r.kind === 'shared' || r.keys > 0 || r.error !== undefined || (showInternal && r.internalKeys > 0);
+
+/**
+ * The Storage list's groups, each sorted by name, without empty app stores (but keeping `selected`, a store's key).
+ * `filter`: case-insensitive substring of the store's name or id; `showInternal`: internal keys count as content
+ */
+export function storeGroups(rows: StoreSummaryRow[], { filter = '', selected, showInternal = false }: { filter?: string; selected?: string; showInternal?: boolean } = {}) {
     const needle = filter.trim().toLowerCase();
-    const shown = rows.filter(r => !needle || r.name.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)).sort(byName);
+    const shown = rows.filter(r => isListed(r, showInternal) || r.key === selected).filter(r => !needle || r.name.toLowerCase().includes(needle) || r.id.toLowerCase().includes(needle)).sort(byName);
     return { apps: shown.filter(r => r.kind === 'app'), shared: shown.filter(r => r.kind === 'shared') };
 }
 
@@ -43,9 +50,15 @@ export function defaultStore(rows: StoreSummaryRow[]): StoreSummaryRow | undefin
     return all.find(r => r.keys > 0) ?? all[0];
 }
 
+/** "2 keys", "2 keys, 1 internal key" with `showInternal`; undefined when there is nothing to count */
+export function keyCounts(r: StoreSummaryRow, showInternal: boolean): string | undefined {
+    const internal = showInternal && r.internalKeys > 0 && plural(r.internalKeys, 'internal key');
+    return [r.keys > 0 && plural(r.keys, 'key'), internal].filter(Boolean).join(', ') || undefined;
+}
+
 /** List row's second line: key count (app stores: `empty` without keys), and for shared stores who used it this run */
-export function storeLine(r: StoreSummaryRow): string {
-    const keys = r.kind === 'app' && r.keys === 0 ? 'empty' : plural(r.keys, 'key');
+export function storeLine(r: StoreSummaryRow, showInternal = false): string {
+    const keys = keyCounts(r, showInternal) ?? (r.kind === 'app' ? 'empty' : plural(0, 'key'));
     if (r.kind === 'app') return keys;
     if (r.usedBy?.length) return `${keys}, used by ${r.usedBy.join(', ')}`;
     return r.loaded ? keys : `${keys}, not loaded`;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plugin packages, ESM and CJS, loaded by the built image: each must load, share the daemon's TypeDaemon SDK
-# instance (its probe sees the daemon's HyperWrapper/current) and start. No Home Assistant or MQTT needed.
+# instance (its probe sees itself through the daemon's `current`) and start. No Home Assistant or MQTT needed.
 #   TD_E2E_SKIP_BUILD=1  reuse the existing $TD_IMAGE (default typedaemon:e2e-plugins) instead of rebuilding
 set -euo pipefail
 
@@ -43,7 +43,7 @@ for probe in esm-type-module esm-mjs cjs-control; do
         [ -n "$result" ] && break
         sleep 1
     done
-    want='{"wrapped":true,"hasHypervisor":true,"started_with":'
+    want='{"isCurrentPlugin":true,"hasHypervisor":true,"started_with":'
     if [[ "$result" == "$want"* ]]; then
         echo "ok   $probe: $result"
     else

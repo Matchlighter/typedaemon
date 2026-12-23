@@ -1,8 +1,9 @@
 import {
-    mdiBell, mdiCalendar, mdiCog, mdiFan, mdiFormatListBulleted, mdiGauge, mdiGestureTap, mdiLightbulb, mdiLock,
+    mdiBell, mdiCalendar, mdiCog, mdiFan, mdiFormatListBulleted, mdiGauge, mdiGestureTap, mdiInformationOutline, mdiLightbulb, mdiLock,
     mdiNumeric, mdiOpenInNew, mdiPlayCircleOutline, mdiRadioboxMarked, mdiShapeOutline, mdiThermostat, mdiToggleSwitch,
 } from '@mdi/js';
 import type { ReactNode } from 'react';
+import { haMoreInfo } from '../ha_frame';
 import '../styles/entity.css';
 import { Chip } from './Chip';
 import { Icon } from './Icon';
@@ -27,6 +28,21 @@ const DOMAIN_ICONS: Record<string, string> = {
 
 export const entityDomain = (entityId: string) => entityId.split('.', 1)[0];
 export const domainIcon = (entityId: string) => DOMAIN_ICONS[entityDomain(entityId)] ?? mdiShapeOutline;
+
+/** Marks HA helpers (`input_number`, ..., made with `ha.input.*`): HA holds their value, unlike the app's own entities */
+export function InputTag({ domain }: { domain: string }) {
+    return domain.startsWith('input_') ? <Chip title="Home Assistant input helper">input</Chip> : null;
+}
+
+/** Opens HA's popup for the entity. Nothing when the dashboard isn't shown inside HA, or HA doesn't know the entity (no `entityId`) */
+export function MoreInfoButton({ entityId }: { entityId?: string }) {
+    const open = entityId !== undefined ? haMoreInfo(entityId) : undefined;
+    return open ? (
+        <button type="button" className="icon-btn entity-more-info" onClick={open} aria-label={`Show ${entityId} in Home Assistant`} title="More info">
+            <Icon path={mdiInformationOutline} size={16} />
+        </button>
+    ) : null;
+}
 
 export interface EntityRowProps {
     entityId: string;
@@ -81,6 +97,7 @@ export function EntityRow(p: EntityRowProps) {
                 {unavailable ? 'unavailable' : p.state}
             </span>
             <span className="entity-flags">
+                <InputTag domain={entityDomain(p.entityId)} />
                 {p.autoClean && <Chip mono>auto_clean</Chip>}
                 {p.persistState && <Chip mono>persist_state</Chip>}
             </span>
