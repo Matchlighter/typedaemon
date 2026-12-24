@@ -3,6 +3,10 @@
 
 The installation of this add-on is pretty straightforward and not different in comparison to installing any other Home Assistant add-on.
 
+[![Open the TypeDaemon add-on in your Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=3c8781c6_typedaemon&repository_url=https%3A%2F%2Fgithub.com%2FMatchlighter%2Ftypedaemon%23hassio)
+
+The button offers to add the TypeDaemon repository, then opens the add-on so you can install it. To do it by hand instead:
+
 1. Add the https://github.com/Matchlighter/typedaemon#hassio repository by:
     1. Navigating to Home Assistant Settings > Addons > Add-on Store
     2. Access the kebab menu in the upper right, and select "Repositories"
@@ -42,8 +46,18 @@ The admin dashboard listens on port `8099` and is only reachable through Home As
 
 ## MQTT
 
-An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration; this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it.
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the [Mosquitto broker add-on](https://my.home-assistant.io/redirect/supervisor_app/?app=core_mosquitto) and set up Home Assistant's [MQTT integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt); this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it.
 
 ## Companion integration
 
-Custom actions and camera streams, and entities if you set `entities: integration`, need the TypeDaemon integration in Home Assistant (Home Assistant 2024.6 or newer). Install it with the Marketplace: add `https://github.com/Matchlighter/typedaemon` as a custom repository of type *Integration*, download *TypeDaemon*, restart Home Assistant, then add it under Settings > Devices & Services.
+Custom actions and camera streams, and entities if you set `entities: integration`, need the TypeDaemon integration in Home Assistant (Home Assistant 2025.4 or newer).
+
+1. Download *TypeDaemon* from the Marketplace:
+
+   [![Open TypeDaemon in your Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Matchlighter&repository=typedaemon&category=integration)
+
+   Or add it there by hand: open the menu, choose **Custom repositories**, and add `https://github.com/Matchlighter/typedaemon` as type *Integration*.
+2. Restart Home Assistant.
+3. Add the integration (also under **Settings > Devices & Services > Add Integration**):
+
+   [![Add the TypeDaemon integration to your Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=typedaemon)
