@@ -24,6 +24,15 @@
 .enttbl-virtual { max-height: clamp(320px, 70vh, 800px); overflow: auto; }
 .enttbl-virtual:focus-visible { outline: 2px solid var(--pri); outline-offset: -2px; }
 .enttbl-virtual thead th { position: sticky; top: 0; z-index: 1; background: var(--card); box-shadow: 0 1px 0 var(--div); }
+/* Only the rows in view are mounted, so columns can't be sized by content: they would change while scrolling. Entity takes the rest */
+.enttbl-virtual .enttbl { table-layout: fixed; min-width: 860px; }
+.enttbl-virtual .entity-id { max-width: none; }
+.enttbl-virtual .enttbl-col-owner, .enttbl-virtual .enttbl-col-state { width: 16%; }
+.enttbl-virtual .enttbl-col-domain { width: 130px; }
+.enttbl-virtual .enttbl-col-flags { width: 220px; }
+.enttbl-virtual .enttbl-col-link { width: 100px; }
+.enttbl-virtual .enttbl-actions { width: 230px; }
+.enttbl-virtual .entity-owner { overflow-wrap: anywhere; }
 .enttbl .entity-selected, .enttbl .entity-selected:hover { background: var(--prib); }
 .enttbl .entity-owner { font-size: 13px; text-decoration: none; }
 .enttbl a.entity-owner:hover { text-decoration: underline; }

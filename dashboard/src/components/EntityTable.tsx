@@ -115,7 +115,7 @@ export function EntityTable({ rows, label = 'Entities', columns, virtual }: { ro
             <table className={`tbl enttbl${cols.domain ? '' : ' enttbl-narrow'}`} aria-label={label}>
                 <thead>
                     <tr>
-                        <th>Entity</th>{cols.owner && <th>Owner</th>}{cols.domain && <th>Domain</th>}<th>State</th>{cols.flags && <th>Flags</th>}<th>Link</th><th className="enttbl-actions" />
+                        <th>Entity</th>{cols.owner && <th className="enttbl-col-owner">Owner</th>}{cols.domain && <th className="enttbl-col-domain">Domain</th>}<th className="enttbl-col-state">State</th>{cols.flags && <th className="enttbl-col-flags">Flags</th>}<th className="enttbl-col-link">Link</th><th className="enttbl-actions" />
                     </tr>
                 </thead>
                 <tbody>
