@@ -2,6 +2,7 @@ import { APP_DEVICE_WS, fakeWsStore, flush, wsRegistered } from "../../../../../
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { ERR_CONNECTION_LOST } from "home-assistant-js-websocket";
 
 import { HA_WS_MAX_MESSAGE_BYTES, pluginOwnerKey, reregisterDelay } from "./websocket";
 import { Autocleaner, SymbolAutocleaner } from "../auto_cleaning";
@@ -227,12 +228,66 @@ describe("websocket entity backend", () => {
     it.each([
         ["unknown_command", /install the integration.*restart Home Assistant/],
         ["not_loaded", /isn't set up: add it under Settings > Devices & Services/],
-    ])("explains HA's %s error: the integration is missing or not set up", async (code, hint) => {
+    ])("explains HA's %s error (the integration is missing or not set up) once, and retries until it's there", async (code, hint) => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            const sw = new TDSwitch("ent1", { name: "Pump" });
+            const ctx = fakeWsStore();
+            const { backend } = ctx.store;
+            (sw as any)._bound_store = ctx.store;
+            const created = vi.fn();
+
+            ctx.conn.failNext = { code, message: "Unknown command." };
+            await (sw as any)._register_in_ha();
+            void backend.whenCreated(sw)!.then(created);
+            expect(ctx.logs).toEqual([{ level: "error", message: expect.stringMatching(hint) }]);
+            expect(ctx.logs[0].message).toMatch(/`entities` option to "mqtt"/);
+
+            ctx.conn.failNext = { code, message: "Unknown command." };
+            await vi.advanceTimersByTimeAsync(reregisterDelay(1));
+            expect(ctx.logs.map(l => l.level)).toEqual(["error", "debug"]);
+            expect(created).not.toHaveBeenCalled();
+
+            sw.state = true; // Goes with the registration
+            await sw.reconfigure();
+            await flush();
+            expect(ctx.requests).toEqual([]);
+
+            await vi.advanceTimersByTimeAsync(reregisterDelay(2));
+            expect(ctx.subs).toHaveLength(1);
+            expect(ctx.subs[0].msg.ha_properties.is_on).toBe(true);
+            expect(created).toHaveBeenCalled();
+            expect(backend.whenCreated(sw)).toBeUndefined();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("registers after a reconnect when the connection dropped during the first registration", async () => {
         const sw = new TDSwitch("ent1");
         const ctx = fakeWsStore();
-        ctx.conn.failNext = { code, message: "Unknown command." };
         (sw as any)._bound_store = ctx.store;
-        await expect((sw as any)._register_in_ha()).rejects.toMatchObject({ code, message: expect.stringMatching(hint) });
+        ctx.conn.failNext = ERR_CONNECTION_LOST as any;
+        await (sw as any)._register_in_ha();
+        await reconnect(ctx.conn);
+        expect(ctx.subs).toHaveLength(1);
+        await sw.unlink();
+    });
+
+    it("stops retrying the first registration once unlinked", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+            const sw = new TDSwitch("ent1");
+            const ctx = fakeWsStore();
+            (sw as any)._bound_store = ctx.store;
+            ctx.conn.failNext = { code: "not_loaded", message: "" };
+            await (sw as any)._register_in_ha();
+            await sw.unlink();
+            await vi.advanceTimersByTimeAsync(10 * 60_000);
+            expect(ctx.subs).toHaveLength(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     describe("messages over HA's websocket limit (HA closes the connection on one)", () => {

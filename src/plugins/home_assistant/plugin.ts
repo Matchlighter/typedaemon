@@ -1,4 +1,5 @@
-import { isThenable } from "../../common/util";
+import * as path from "path";
+import { SimpleStore, isThenable } from "../../common/util";
 import { ENTITY_STATE_KEY_PREFIX } from "./storage_keys";
 
 import {
@@ -44,7 +45,7 @@ import { checkIntegration, describeIntegrationStatus, integrationStatusRow, same
 import { partialHaConnection, resolveHaConnection } from './connection';
 import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore, systemEntitiesMode, type SystemEntitiesMode } from './entity_api/store';
-import type { EntitiesOption, EntityBackendAvailability } from './entity_api/backends';
+import { type EntitiesOption, type EntityBackendKind, backendKindForOption } from './entity_api/backends';
 
 // @ts-ignore
 global.WebSocket ||= ws.WebSocket
@@ -148,13 +149,12 @@ export interface HomeAssistantPluginConfig {
      *   are unavailable while TypeDaemon is disconnected. MQTT-only entity options (`qos`, `retain`, `optimistic`,
      *   `encoding`, `expire_after`, `off_delay`, `*_template`, `*_topic`) are ignored, with a warning.
      *
-     * Left out, it's picked from what is set up, as each app starts registering entities: `mqtt` if TypeDaemon has the
-     * MQTT plugin and HA the MQTT integration, else `integration` if the TypeDaemon integration is set up in HA, else
-     * registering fails. The integration is opt-in for now; in a future release it will be picked first when set up.
+     * Left out: `integration` once the TypeDaemon integration has been seen set up in HA (in a version this TypeDaemon can
+     * use), and from then on, even while HA hasn't loaded it. Until then `mqtt`, if that is set up. Picked once per
+     * TypeDaemon start.
      *
-     * Switching keeps each entity's `entity_id` and customizations (not device-level ones, nor entities registered
-     * without auto-clean). The integration doesn't need updating with every TypeDaemon release: TypeDaemon checks its
-     * protocol version on connect and warns when either side needs updating.
+     * Switching keeps each entity's `entity_id` and customizations. The integration doesn't need updating with every
+     * TypeDaemon release: TypeDaemon checks its protocol version on connect and warns when either side needs updating.
      *
      * MQTT is only required when an app uses an MQTT entity.
      * See https://matchlighter.github.io/typedaemon/guides/entities#entity-backends
@@ -183,9 +183,6 @@ export interface HomeAssistantAppConfig {
      */
     system_entities?: SystemEntitiesMode;
 }
-
-/** Max time `entityBackendAvailability()` waits for HA's config */
-const BACKEND_AVAILABILITY_TIMEOUT = 30_000;
 
 export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeAssistantAppConfig> {
     readonly api: HomeAssistantApi = homeAssistantApi(this);
@@ -322,18 +319,79 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeA
         await destroyUnlinkedEntity(EntityStore.forApplication(this, app), cuid);
     }
 
-    /** Which entity backends are set up, for when the `entities` option is left out. Waits for HA's config */
-    async entityBackendAvailability(): Promise<EntityBackendAvailability> {
-        try {
-            await when(() => !!this._synced_store?.ha_config?.components, { timeout: BACKEND_AVAILABILITY_TIMEOUT });
-        } catch {
-            throw new Error(`Home Assistant's config didn't load within ${BACKEND_AVAILABILITY_TIMEOUT / 1000}s, so TypeDaemon can't tell which entity backend is set up. Set the Home Assistant plugin's \`entities\` option to skip this`);
+    /**
+     * The backend of entities whose class doesn't need a specific one: the `entities` option, else the default. The
+     * default is picked once, so all apps get the same.
+     */
+    async entityBackendKind(): Promise<EntityBackendKind> {
+        const option = this.config.entities;
+        if (option !== undefined) {
+            const kind = backendKindForOption(option);
+            if (kind === "mqtt") await this.saveIntegrationUsed(false);
+            return kind;
         }
-        const components = this.ha_config.components;
-        return {
-            mqtt: components.includes("mqtt") && !!this.mqttPlugin(),
-            integration: components.includes("typedaemon"),
-        };
+        return await (this._default_backend_kind ??= this.pickDefaultBackend());
+    }
+    private _default_backend_kind?: Promise<EntityBackendKind>;
+
+    /**
+     * The integration if it was ever used (see `rememberIntegration`) or works now, else MQTT if it's set up. HA not
+     * having loaded the integration (yet) thus never moves entities back to MQTT, which only the `entities` option does;
+     * their registration waits for it instead. With neither, entities wait for the integration too.
+     */
+    private async pickDefaultBackend(): Promise<EntityBackendKind> {
+        const store = await this.backendChoice();
+        if (store.data.integration_used) return "websocket";
+
+        const [config, status] = await Promise.all([
+            getConfig(this._ha_api).catch(() => undefined), // Fetched: the store's copy doesn't follow HA's `state`
+            checkIntegration((type, params) => this.request(type, params)),
+        ]);
+        if (status.state === "compatible") {
+            await this.saveIntegrationUsed(true);
+            return "websocket";
+        }
+
+        // While HA is starting, `components` doesn't tell what is set up
+        const running = config?.state === "RUNNING";
+        if (this.mqttPlugin() && (!running || config.components.includes("mqtt"))) {
+            if (running && config.components.includes("typedaemon")) {
+                const problem = status.state === "not_loaded" ? "isn't set up (add it under Settings > Devices & Services)"
+                    : status.state === "unknown" ? "couldn't be checked"
+                        : "is too old for entities, or too new for this TypeDaemon (update both)";
+                this[HyperWrapper].logMessage("warn", `The TypeDaemon integration in Home Assistant ${problem}, so entities use MQTT until TypeDaemon next starts`);
+            }
+            return "mqtt";
+        }
+        this[HyperWrapper].logMessage("warn", "No entity backend is set up, so entities wait for the TypeDaemon integration: set it up in Home Assistant. Or use MQTT: add the MQTT plugin to TypeDaemon and the MQTT integration to Home Assistant, and restart TypeDaemon");
+        return "websocket";
+    }
+
+    /** An entity was registered through the integration: from now on it's the default backend */
+    rememberIntegration() {
+        if (this.config.entities !== "mqtt") void this.saveIntegrationUsed(true);
+    }
+
+    private _backend_choice?: Promise<SimpleStore<{ integration_used?: boolean }>>;
+    /** Whether entities have used the integration, kept across starts (per plugin id) */
+    private backendChoice() {
+        return this._backend_choice ??= (async () => {
+            const wrapper = this[HyperWrapper];
+            const store = new SimpleStore<{ integration_used?: boolean }>(path.join(wrapper.hypervisor.operations_directory, `${encodeURIComponent(wrapper.id)}.entity_backend.json`));
+            await store.load();
+            return store;
+        })();
+    }
+
+    private async saveIntegrationUsed(used: boolean) {
+        const store = await this.backendChoice();
+        if (!!store.data.integration_used === used) return;
+        store.data.integration_used = used;
+        try {
+            await store.save();
+        } catch (ex) {
+            this[HyperWrapper].logMessage("warn", "Couldn't save which entity backend is in use; it's picked again when TypeDaemon next starts:", ex);
+        }
     }
 
     mqttPlugin() {

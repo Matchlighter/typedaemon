@@ -8,6 +8,7 @@ import { logMessage, logPluginClientMessage } from "../../../hypervisor/logging"
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { get_plugin } from "../../base";
 import { entityCuid } from "./inspect";
+import { LEGACY_ENTITY_BACKEND } from "./backends";
 import { EntityStore } from "./store";
 
 export interface AutoCleanEntry {
@@ -116,6 +117,17 @@ const forgetEntityBackend = (store: EntityStore, cuid: string) => {
  */
 export const lastEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
     return entryIn(store, entityBackendsKey(store.plugin), cleanerUUID(entity)) ?? autocleanEntryOf(store, entity);
+}
+
+/**
+ * Entry (and cleaner) of an entity nothing is recorded about, as if created on `LEGACY_ENTITY_BACKEND`: releases before
+ * the backend registry only recorded auto-cleaned entities. Undefined if its class was never on that backend.
+ */
+export const legacyEntryOf = (store: EntityStore, entity: TDEntity<any>) => {
+    const cleaner: Autocleaner = entity.constructor[SymbolAutocleaner];
+    if (!cleaner?.backend_of || (entity.constructor as any).backend) return undefined;
+    const entry = makeEntry(entity, cleaner);
+    return { entry: { ...entry, cleaner_opts: { ...entry.cleaner_opts, backend: LEGACY_ENTITY_BACKEND } }, cleaner };
 }
 
 /**

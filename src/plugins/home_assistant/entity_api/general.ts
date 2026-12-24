@@ -41,7 +41,7 @@ export interface TDAbstractEntityOptions {
 
 /**
  * Base of the `ha.entity.*` entities. The app's entity store's backend (`EntityBackend`, picked by the HA plugin's
- * `entities` option) creates them in HA: MQTT discovery (default; needs an MQTT plugin) or the TypeDaemon integration
+ * `entities` option) creates them in HA: MQTT discovery (needs an MQTT plugin) or the TypeDaemon integration
  * over HA's websocket (`ha_properties()`/`ws_handle_service()` encoding). The entity's unique id is `td-<app uuid>-<domain>-<id>`; an `id` starting with `/` or `uuid:` is used as is.
  */
 abstract class TDAbstractEntity<T> extends TDEntity<T> {
