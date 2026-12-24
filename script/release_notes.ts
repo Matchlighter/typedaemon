@@ -7,8 +7,9 @@
  * under `## Changes`, except items starting with a prefix such as `(breaking)`, `(feat)` or `(fix)`, which go under their
  * own sections above it, and `(internal)` ones, which are left out (see CATEGORIES). Merges without notes are listed by
  * MR/PR title, and commits made directly on the mainline by subject, under `## Other Commits`. Commits inside a merge
- * are not read, except for a long-lived branch: a merge without notes whose branch had MRs/PRs merged into it is
- * replaced by the changes made on that branch (its MRs/PRs and direct commits, not merges of master into it).
+ * are not read, except when it has no notes and its branch had MRs/PRs merged into it. If the merge is an MR/PR itself,
+ * those are added to its title; if not (a long-lived branch), it is replaced by the changes made on that branch (its
+ * MRs/PRs and direct commits, not merges of master into it).
  *
  * `docs/releases/<version>.md` is the source of truth for a release: `collect` drafts it, a person (or the
  * release-notes skill) edits it, and it's committed with the version bump. CI publishes it verbatim as the GitHub
@@ -162,6 +163,7 @@ const git = (args: string[], cwd?: string) => execFileSync("git", args, { cwd, e
 const lines = (s: string) => (s ? s.split("\n") : []);
 
 interface Commit extends Change {
+  hash: string;
   /** The first parent is the branch committed to; the rest are what a merge brought in. */
   parents: string[];
 }
@@ -169,15 +171,15 @@ interface Commit extends Change {
 /** First-parent history of `tips` that isn't reachable from any of `exclude`. Oldest first. */
 function readCommits(tips: string[], exclude: string[], cwd?: string): Commit[] {
   // Records end with RS (0x1e); the body follows US (0x1f)
-  return git(["log", "--first-parent", "--reverse", "--pretty=format:%P%x09%s%x1f%b%x1e", ...tips, "--not", ...exclude, "--"], cwd)
+  return git(["log", "--first-parent", "--reverse", "--pretty=format:%H%x09%P%x09%s%x1f%b%x1e", ...tips, "--not", ...exclude, "--"], cwd)
     .split("\x1e")
     .map((r) => r.replace(/^\n/, ""))
     .filter(Boolean)
     .map((record) => {
       const [head, body = ""] = record.split("\x1f");
-      const [parents, ...rest] = head.split("\t");
+      const [hash, parents, ...rest] = head.split("\t");
       const hashes = parents.split(" ").filter(Boolean);
-      return { subject: rest.join("\t"), isMerge: hashes.length > 1, body, parents: hashes };
+      return { hash, subject: rest.join("\t"), isMerge: hashes.length > 1, body, parents: hashes };
     });
 }
 
@@ -185,31 +187,32 @@ function readCommits(tips: string[], exclude: string[], cwd?: string): Commit[] 
 const isMergeRequest = (c: Change) => !!extractReleaseNotes(c.body ?? "") || /^Merge pull request #\d+/.test(c.subject) || /^See merge request \S*!\d+\s*$/m.test(c.body ?? "");
 
 /**
- * The changes a merge stands for: itself, or for a long-lived branch (a merge without release notes whose side has
- * MR/PR merges) the changes made on that branch, recursively. `exclude` is history that is accounted for elsewhere.
+ * The changes a merge stands for: itself, unless it has no release notes and MRs/PRs were merged into its branch. Then an
+ * MR/PR is those MRs/PRs and itself, and a merge of a long-lived branch is the changes made on that branch. Recursive.
+ * `exclude` is history that is accounted for elsewhere. May repeat commits that several of an octopus merge's branches have.
  */
-function expandMerge(merge: Commit, exclude: string[], cwd?: string): Change[] {
+function expandMerge(merge: Commit, exclude: string[], cwd?: string): Commit[] {
   if (!merge.isMerge || extractReleaseNotes(merge.body ?? "")) return [merge];
   const [base, ...merged] = merge.parents;
   const known = [...exclude, base];
-  let longLived = false;
   const changes = readCommits(merged, known, cwd).flatMap((commit) => {
     // Brought in nothing new: a merge of the receiving branch (master) back into this one
     if (commit.isMerge && !readCommits(commit.parents.slice(1), known, cwd).length) return [];
-    const expanded = expandMerge(commit, known, cwd);
-    longLived ||= expanded[0] !== commit || (commit.isMerge && isMergeRequest(commit));
-    return expanded;
+    return expandMerge(commit, known, cwd);
   });
-  return longLived ? changes : [merge];
+  const mergeRequests = changes.filter((c) => c.isMerge && isMergeRequest(c));
+  if (!mergeRequests.length) return [merge];
+  return isMergeRequest(merge) ? [...mergeRequests, merge] : changes;
 }
 
 /**
- * Reads first-parent history in `from..to` (everything reachable from `to` without `from`), with merges of long-lived
- * branches replaced by the changes made on them. Oldest first.
+ * Reads first-parent history in `from..to` (everything reachable from `to` without `from`), with merges expanded to the
+ * changes they stand for (see expandMerge), each commit once. Oldest first.
  */
 export function readChanges(from: string | undefined, to = "HEAD", cwd?: string): Change[] {
   const exclude = from ? [from] : [];
-  return readCommits([to], exclude, cwd).flatMap((c) => expandMerge(c, exclude, cwd));
+  const changes = readCommits([to], exclude, cwd).flatMap((c) => expandMerge(c, exclude, cwd));
+  return [...new Map(changes.map((c) => [c.hash, c])).values()];
 }
 
 export function generateReleaseNotes(opts: { from?: string; to?: string } = {}): string {

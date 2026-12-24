@@ -1,5 +1,4 @@
 import { execFileSync } from "child_process";
-import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
@@ -14,6 +13,7 @@ import {
   renderNotes,
   requiresNotesFile,
 } from "../script/release_notes";
+import { useTempDir } from "./helpers/fs";
 
 const merge = (subject: string, body = ""): Change => ({ subject, isMerge: true, body });
 const direct = (subject: string): Change => ({ subject, isMerge: false, body: "" });
@@ -191,10 +191,10 @@ describe("draftNotes", () => {
 });
 
 describe("readChanges", () => {
-  let repo: string;
+  const repo = useTempDir("td-release-notes-");
   const git = (...args: string[]) =>
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
-      cwd: repo,
+      cwd: repo.dir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -213,15 +213,13 @@ describe("readChanges", () => {
     const body = [title, notes && `## Release notes\n\n${notes}\n\n## Checks`, "See merge request g/p!1"].filter(Boolean).join("\n\n");
     mergeBranch(branch, into, `Merge branch '${branch}' into '${into}'\n\n${body}`);
   };
-  const notes = (from = "start") => renderNotes(readChanges(from, "master", repo));
+  const notes = (from = "start") => renderNotes(readChanges(from, "master", repo.dir));
 
   beforeEach(() => {
-    repo = fs.mkdtempSync(path.join(os.tmpdir(), "td-release-notes-"));
     git("init", "-q", "-b", "master");
     commit("init");
     git("tag", "start");
   });
-  afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
 
   it("reads the MRs and direct commits of a long-lived branch in place of its merge", () => {
     git("branch", "next");
@@ -283,6 +281,31 @@ describe("readChanges", () => {
     mergeMR("master", "feat", "Sync master");
     mergeMR("feat", "master", "Feature");
     expect(notes()).toBe("## Changes\n\n- a\n\n## Other Commits\n\n- Feature");
+  });
+
+  it("adds the MRs merged into the branch of an MR without release notes to its title, without the branch's direct commits", () => {
+    git("switch", "-q", "-c", "epic", "master");
+    commit("wip");
+    mergeMR("a", "epic", "A", "- a");
+    mergeMR("b", "epic", "B");
+    commit("fix lint");
+    mergeMR("epic", "master", "Epic");
+    expect(notes()).toBe("## Changes\n\n- a\n\n## Other Commits\n\n- B\n- Epic");
+  });
+
+  it("reads an MR once when an octopus merge's branches both have it", () => {
+    git("branch", "n1");
+    git("branch", "n2");
+    mergeMR("a", "n1", "A", "- a");
+    mergeBranch("n1", "n2");
+    mergeMR("b", "n2", "B", "- b");
+    git("switch", "-q", "n1");
+    commit("Tweak on n1");
+    git("switch", "-q", "master");
+    git("merge", "-q", "--no-ff", "-m", "Merge branches 'n1' and 'n2'", "n1", "n2");
+    expect(git("log", "-1", "--format=%P").trim().split(" ")).toHaveLength(3);
+    // The branches' commits interleave by date, so in any order
+    expect(notes().split("\n").filter((l) => l.startsWith("- ")).sort()).toEqual(["- Tweak on n1", "- a", "- b"]);
   });
 
   it("leaves out what `from` already has, when the long-lived branch was released from", () => {
