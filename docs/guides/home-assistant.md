@@ -154,9 +154,15 @@ The integration doesn't need updating with every TypeDaemon release. When TypeDa
 
 To install it:
 
-1. In the Marketplace, open the menu, choose **Custom repositories**, and add `https://github.com/Matchlighter/typedaemon` as type *Integration*. Then download *TypeDaemon*. (Or copy [`custom_components/typedaemon`](https://github.com/Matchlighter/typedaemon/tree/master/custom_components/typedaemon) into `custom_components/` in your HA config directory.)
+1. Download *TypeDaemon* from the Marketplace:
+
+   [![Open TypeDaemon in your Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Matchlighter&repository=typedaemon&category=integration)
+
+   Or add it there by hand: open the menu, choose **Custom repositories**, and add `https://github.com/Matchlighter/typedaemon` as type *Integration*. (Or copy [`custom_components/typedaemon`](https://github.com/Matchlighter/typedaemon/tree/master/custom_components/typedaemon) into `custom_components/` in your HA config directory.)
 2. Restart Home Assistant.
-3. Add the integration under **Settings > Devices & Services > Add Integration**.
+3. Add the integration (also under **Settings > Devices & Services > Add Integration**):
+
+   [![Add the TypeDaemon integration to your Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=typedaemon)
 
 ## Custom actions
 

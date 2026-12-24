@@ -6,14 +6,20 @@ TypeDaemon runs automation apps written in TypeScript alongside Home Assistant. 
 
 ### Home Assistant add-on (recommended)
 
+[![Open the TypeDaemon add-on in your Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=3c8781c6_typedaemon&repository_url=https%3A%2F%2Fgithub.com%2FMatchlighter%2Ftypedaemon%23hassio)
+
+The button offers to add the TypeDaemon repository, then opens the add-on so you can install it. To do it by hand instead:
+
 1. In Home Assistant, go to **Settings > Add-ons > Add-on Store**.
 2. Open the menu in the top right, pick **Repositories**, and add `https://github.com/Matchlighter/typedaemon#hassio`.
-3. Reload the page, open the **TypeDaemon** add-on and install it.
-4. Start the add-on.
+3. Reload the page, and open the **TypeDaemon** add-on.
+4. Install it.
+
+Then start the add-on.
 
 On first start TypeDaemon creates its config directory at `/config/typedaemon` (the `typedaemon/` folder in your HA config) with an example config and example apps. The add-on finds Home Assistant and the Mosquitto broker add-on through the Supervisor, so you don't need to enter URLs or tokens.
 
-An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: when MQTT is set up, every `ha.entity.*` entity is created through MQTT discovery by default. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Without MQTT, entities use the integration if it's set up. A future release will make the integration the default when it's set up. Install the Mosquitto broker add-on and set up Home Assistant's MQTT integration before you start TypeDaemon. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams (which use the integration) work without it. See [Entities](./entities#entity-backends) and [MQTT & HTTP](./mqtt-and-http).
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: when MQTT is set up, every `ha.entity.*` entity is created through MQTT discovery by default. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Without MQTT, entities use the integration if it's set up. A future release will make the integration the default when it's set up. Install the [Mosquitto broker add-on](https://my.home-assistant.io/redirect/supervisor_app/?app=core_mosquitto) and set up Home Assistant's [MQTT integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt) before you start TypeDaemon. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams (which use the integration) work without it. See [Entities](./entities#entity-backends) and [MQTT & HTTP](./mqtt-and-http).
 
 A few features also need the TypeDaemon companion integration in Home Assistant. See [Companion Integration](./home-assistant#companion-integration).
 
