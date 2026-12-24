@@ -10,6 +10,9 @@ import { EntityStore } from "./store";
 
 /** Options shared by every `ha.input.*` helper */
 export interface HelperOptions extends EntityOptions {
+    /** Display name in HA. Defaults to the helper's id */
+    name?: string;
+
     /**
      * By default (or `false`), TypeDaemon links the helper if it exists, or creates it, and then updates its settings to these options.
      * `true` only links an existing helper: it is never created or changed (a warning is logged if it is missing), and
@@ -226,6 +229,8 @@ class InputEntity<T> extends TDEntity<T> {
             await pl.request(`${domain}/update`, {
                 [`${domain}_id`]: helper_id,
                 ...pass,
+                // Required by HA
+                name: pass.name ?? helper_id,
             })
         }
     }
