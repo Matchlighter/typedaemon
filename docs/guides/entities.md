@@ -50,7 +50,7 @@ export default class Garage extends Application {
     @ha.input.boolean({ name: "Garage notifications" })
     accessor notifications: "on" | "off" = "on";
 
-    @ha.input.number({ name: "Garage light timeout", min: 1, max: 30, initial: 5 })
+    @ha.input.number({ name: "Garage light timeout", min: 1, max: 30 })
     accessor light_timeout = 5;
 }
 ```
@@ -60,13 +60,15 @@ How the kinds of member behave:
 - **Getters** (read-only domains, such as `sensor`) become MobX `computed` values. The entity updates whenever an observable the getter reads changes: here, `ha.states["cover.garage_door"]`. You can also decorate an `accessor` and assign to it.
 - **Accessors** on read/write domains (such as `switch`) are observable. Assign to the accessor to update HA. When HA changes the entity, the accessor is updated. Other code can react to it like any observable, for example with [`when`](./home-assistant#when).
 - **Methods** (such as `button`'s) become the entity's handler: they run when HA calls the entity's service (a press, an activation), with the service's arguments. `ha.button` (an `input_button` helper) works the same way.
-- **Helper accessors** (`ha.input.boolean`, `number`, `text`, `select`, `datetime`) read and write the helper's state in HA.
+- **Helper accessors** (`ha.input.boolean`, `number`, `text`, `select`, `datetime`) read and write the helper's state in HA. The accessor's default (`= 5`) is only set when TypeDaemon creates the helper; after that, HA keeps the value, including over restarts.
 
 Which form a domain takes is in the [domain table](#domains). A decorated value goes through the same checks as an assignment to the entity's `state`: a value the domain refuses is logged as the app's error and not sent.
 
 `id` defaults to the member name. For entities it is combined with the app's `uuid` to form the entity's unique ID, so ids only need to be unique within an app. `name` sets the friendly name and, unless you give an `object_id`, the entity ID that HA picks. With `object_id: "lamp"` on a switch, TypeDaemon asks HA for `switch.lamp` (sent as `default_entity_id`, plus `object_id` for older HA). This only applies when HA first creates the entity; HA may add a suffix on a clash.
 
 Helpers are different: the id becomes the entity ID directly (`input_boolean.notifications` above), so it has to be unique across HA. If a helper with that id already exists, TypeDaemon links to it and updates its settings; otherwise it creates one. Set `existing: true` to only link to an existing helper and never create one.
+
+A helper's `initial` option is HA's own setting: HA resets the helper to it each time HA starts, dropping the value picked since. Use it only if you want that; for a starting value, use the accessor's default. `input_number` is the exception: HA only uses its `initial` when the helper is created.
 
 ## Creating entities in code
 

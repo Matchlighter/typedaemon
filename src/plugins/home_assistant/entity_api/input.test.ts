@@ -69,6 +69,93 @@ describe("input helpers: existence is decided by HA's helper collection, not the
     });
 });
 
+/**
+ * Fake of HA's helper collections (home-assistant/core 2026.10.4, `components/input_*` and `helpers/collection.py`):
+ * `create` starts the helper at `initial`; `update` replaces the stored item and leaves the value alone; a restart
+ * starts it at the stored `initial`, else at its last value. `input_number` drops a stored `initial` when loading
+ */
+function fakeHelpers(domain: string, existing: { item: any, value: any }[] = []) {
+    const helpers = new Map(existing.map(h => [h.item.id, { ...h }]));
+    const plugin: any = {
+        [HyperWrapper]: { id: "ha" },
+        state: {},
+        entityEvents: { emit: () => { } },
+        request: async (type: string, payload: any) => {
+            const { [`${domain}_id`]: id, ...data } = JSON.parse(JSON.stringify(payload));
+            if (type == `${domain}/list`) return [...helpers.values()].map(h => h.item);
+            if (type == `${domain}/create`) {
+                helpers.set(data.name, { item: { ...data, id: data.name }, value: data.initial });
+                return helpers.get(data.name)!.item;
+            }
+            if (type == `${domain}/update`) return helpers.get(id)!.item = { ...data, id };
+            throw new Error(`unexpected ${type}`);
+        },
+    };
+    return {
+        plugin,
+        value: () => helpers.get("x")!.value,
+        item: () => helpers.get("x")!.item,
+        pick: (value: any) => { helpers.get("x")!.value = value },
+        restart: () => {
+            for (const h of helpers.values()) {
+                if (domain == "input_number") delete h.item.initial;
+                h.value = h.item.initial ?? h.value;
+            }
+        },
+    };
+}
+
+async function startWith(plugin: any, makeApp: (input: any) => new () => any) {
+    const application: any = { state: "starting", cleanups: new LifecycleHelper(), persistedStorage: { getValue: () => undefined, objectSet: vi.fn() } };
+    (current as any).application = application;
+    const store = Object.create(EntityStore.prototype);
+    Object.assign(store, { plugin, application, tracked_entities: new Set() });
+    vi.spyOn(EntityStore, "forApplication").mockReturnValue(store);
+    await flushPluginAnnotations(new (makeApp((_entitySubApi(() => plugin) as any).input))());
+}
+
+describe("input helpers: accessor default and `initial`", () => {
+    const domains: [string, any, any, (input: any) => any][] = [
+        ["input_select", "B", "C", input => input.select(["A", "B", "C"], { name: "X" })],
+        ["input_boolean", "on", "off", input => input.boolean({ name: "X" })],
+        ["input_number", 5, 7, input => input.number({ name: "X", min: 1, max: 9 })],
+        ["input_text", "b", "c", input => input.text({ name: "X" })],
+        ["input_datetime", "07:30:00", "08:45:00", input => input.datetime({ name: "X", has_time: true })],
+    ];
+
+    it.each(domains)("%s: the default is set once, and a value picked in HA survives HA and app restarts", async (domain, dflt, picked, decorate) => {
+        const ha = fakeHelpers(domain);
+        const App = (input: any) => class { @decorate(input) accessor x = dflt };
+        await startWith(ha.plugin, App);
+        expect(ha.value()).toBe(dflt);
+        expect(ha.item().name).toBe("X");
+
+        ha.pick(picked);
+        ha.restart();
+        expect(ha.value()).toBe(picked);
+        await startWith(ha.plugin, App);
+        ha.restart();
+        expect(ha.value()).toBe(picked);
+    });
+
+    it("clears the default an earlier version stored as `initial`, keeping the helper's value", async () => {
+        const ha = fakeHelpers("input_select", [{ item: { id: "x", name: "X", options: ["A", "B", "C"], initial: "B" }, value: "C" }]);
+        await startWith(ha.plugin, input => class { @input.select(["A", "B", "C"], { name: "X" }) accessor x = "B" });
+        expect(ha.value()).toBe("C");
+        ha.restart();
+        expect(ha.value()).toBe("C");
+    });
+
+    it("stores an explicit `initial`, which wins over the default: HA resets the helper to it on every start", async () => {
+        const ha = fakeHelpers("input_select");
+        await startWith(ha.plugin, input => class { @input.select(["A", "B", "C"], { initial: "A" }) accessor x = "B" });
+        expect(ha.value()).toBe("A");
+        ha.pick("C");
+        ha.restart();
+        expect(ha.value()).toBe("A");
+    });
+});
+
 describe("input helpers: assigning the value calls the domain's service", () => {
     const set = (domain: string, value: any) => {
         const callService = vi.fn(async (..._args: any[]) => { });

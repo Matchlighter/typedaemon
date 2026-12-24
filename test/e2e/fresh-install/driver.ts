@@ -271,8 +271,7 @@ async function main() {
     log(`Entities: ${Object.values(found).map(s => s.entity_id).join(", ")}`);
 
     // Two-way: HA changes the helper, TD's computed sensor follows
-    const selectC = () => json(`${ha}/api/services/input_select/select_option`, { method: "POST", token, body: JSON.stringify({ entity_id: found.select.entity_id, option: "C" }) });
-    await selectC();
+    await json(`${ha}/api/services/input_select/select_option`, { method: "POST", token, body: JSON.stringify({ entity_id: found.select.entity_id, option: "C" }) });
     await poll("sensor to follow the select", 30_000, async () => (await states())[found.sensor.entity_id]?.state === "67", 500);
     log("input_select -> TD -> sensor round-trip");
 
@@ -297,13 +296,14 @@ async function main() {
 
     // ---- TypeDaemon starting while HA does: the sensor stays on the integration ----
     haSocket.close();
-    compose(["restart", "homeassistant", "typedaemon"]);
+    // HA saves the states it restores while shutting down: give it longer than Docker's 10s before the kill
+    compose(["restart", "--timeout", "60", "homeassistant", "typedaemon"]);
     ha = `http://127.0.0.1:${servicePort("homeassistant", 8123)}`; // Published on a new port
     haSocket = await poll("Home Assistant after the restart", 180_000, () => haWebsocket(ha, token));
-    // HA resets the helper to its `initial` (B) when it starts: the sensor follows, then follows a new choice
-    await sensorOn("typedaemon", "66");
-    await selectC();
+    // The helper keeps the choice made in HA (C), not the accessor's default (B), and the sensor follows it
     await sensorOn("typedaemon", "67");
+    const restored = (await states())[found.select.entity_id].state;
+    assert(restored === "C", `select after the restart: ${restored}, not C`);
     log("Sensor still on the integration after HA and TypeDaemon restarted together");
 
     // ---- `entities: "mqtt"`: the sensor moves to MQTT discovery, keeping its entity_id ----

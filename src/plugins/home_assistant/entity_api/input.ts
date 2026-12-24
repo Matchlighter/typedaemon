@@ -25,8 +25,17 @@ export interface HelperOptions extends EntityOptions {
  * not per app: two apps using the same id share the helper.
  */
 export interface InputOptions<T> extends HelperOptions {
-    /** Initial value when HA creates the helper */
+    /**
+     * HA's own `initial` setting: HA resets the helper to this value each time HA starts, so a value picked in HA is lost.
+     * (Except `input_number`: HA only uses it when the helper is created.)
+     *
+     * To only give a new helper a starting value, leave this out and give the decorated accessor a default
+     * (`accessor mode = "home"`): it is set once, when TypeDaemon creates the helper. `initial` wins if both are given.
+     */
     initial?: T;
+
+    /** @internal The value a helper starts at when TypeDaemon creates it, not stored in HA (the decorated accessor's default) */
+    create_value?: T;
 
     icon?: string;
 
@@ -189,12 +198,10 @@ class InputEntity<T> extends TDEntity<T> {
         const helpers = await pl.request<{ id: string }[]>(`${domain}/list`, {});
         const exists = helpers.some(h => h.id == helper_id);
 
-        const { existing: assertExisting, id: _id, domain: _domain, optimistic, ...pass } = this.options;
+        const { existing: assertExisting, id: _id, domain: _domain, optimistic, create_value, ...options } = this.options;
 
-        for (let [k, v] of Object.entries(pass as any)) {
-            if (v instanceof Date) pass[k as any] = v.toISOString();
-            if (v instanceof RegExp) pass[k as any] = v.source;
-        }
+        const toHA = (v: unknown) => v instanceof Date ? v.toISOString() : v instanceof RegExp ? v.source : v;
+        const pass = Object.fromEntries(Object.entries(options).map(([k, v]) => [k, toHA(v)]));
 
         if (this.options.existing) {
             if (!exists) {
@@ -205,12 +212,16 @@ class InputEntity<T> extends TDEntity<T> {
                 // HA Doesn't allow creation by both id and name, so we create it using the id as the name, then update it with the name
 
                 // Create: {"type":"input_text/create","name":"test3","icon":"mdi:account","min":"5","max":"102","pattern":"\\d+","id":38}
+                // The helper starts at `initial`. The update below replaces all the stored settings but not the value, so a
+                // `create_value` isn't kept as `initial` (HA would reset the helper to it on each start)
                 await pl.request(`${domain}/create`, {
                     ...pass,
+                    initial: pass.initial ?? toHA(create_value),
                     name: helper_id,
                 })
             }
 
+            // Settings left out are cleared, including an `initial` stored by versions that sent the accessor's default as one
             // Update: {"type":"input_text/update","input_text_id":"test2","name":"test2","mode":"text","max":100,"min":0,"id":59}
             await pl.request(`${domain}/update`, {
                 [`${domain}_id`]: helper_id,
