@@ -1,9 +1,11 @@
 import { execFileSync } from "child_process";
+import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
 import {
   Change,
+  changesAfter,
   checkNotes,
   composeNotes,
   draftNotes,
@@ -190,7 +192,7 @@ describe("draftNotes", () => {
   });
 });
 
-describe("readChanges", () => {
+describe("readChanges and changesAfter", () => {
   const repo = useTempDir("td-release-notes-");
   const git = (...args: string[]) =>
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
@@ -219,6 +221,23 @@ describe("readChanges", () => {
     git("init", "-q", "-b", "master");
     commit("init");
     git("tag", "start");
+  });
+
+  it("counts changes merged after the notes, but not a branch the notes were stacked on", () => {
+    const file = "notes.md";
+    const stale = () => changesAfter(file, "master", repo.dir);
+    git("switch", "-q", "-c", "base");
+    commit("work on base");
+    git("switch", "-q", "-c", "release");
+    fs.writeFileSync(path.join(repo.dir, file), "# Notes");
+    git("add", file);
+    commit("Release");
+    mergeMR("base", "master", "Base", "- base");
+    mergeMR("release", "master", "Release");
+    expect(stale()).toEqual([]);
+
+    mergeMR("late", "master", "Late", "- late");
+    expect(stale()).toEqual(["Merge branch 'late' into 'master'"]);
   });
 
   it("reads the MRs and direct commits of a long-lived branch in place of its merge", () => {

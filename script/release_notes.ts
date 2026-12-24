@@ -247,9 +247,9 @@ export function previousTag(version?: string, to = "HEAD"): string | undefined {
   }
 }
 
-const isAncestor = (a: string, b: string) => {
+const isAncestor = (a: string, b: string, cwd?: string) => {
   try {
-    execFileSync("git", ["merge-base", "--is-ancestor", a, b], { stdio: "ignore" });
+    execFileSync("git", ["merge-base", "--is-ancestor", a, b], { cwd, stdio: "ignore" });
     return true;
   } catch {
     return false;
@@ -257,18 +257,22 @@ const isAncestor = (a: string, b: string) => {
 };
 
 /**
- * Subjects of first-parent changes after `file` was last committed, except the merge that brought that commit in and
- * version bumps: changes the notes may be missing. Empty while the file has uncommitted edits (it's being written).
+ * Subjects of first-parent changes after `file` was last committed, except version bumps, the merge that brought that
+ * commit in, and merges of branches it was built on: changes the notes may be missing. Empty while the file has
+ * uncommitted edits (it's being written).
  */
-export function changesAfter(file: string, to = "HEAD"): string[] {
-  if (git(["status", "--porcelain", "--", file])) return [];
-  const last = git(["log", "-1", "--format=%H", to, "--", file]);
+export function changesAfter(file: string, to = "HEAD", cwd?: string): string[] {
+  if (git(["status", "--porcelain", "--", file], cwd)) return [];
+  const last = git(["log", "-1", "--format=%H", to, "--", file], cwd);
   if (!last) return [];
-  return lines(git(["log", "--first-parent", "--format=%P%x09%s", `${last}..${to}`]))
+  return lines(git(["log", "--first-parent", "--format=%P%x09%s", `${last}..${to}`], cwd))
     .map((l) => l.split("\t"))
     .filter(([parents, subject]) => {
-      const [, ...merged] = parents.split(" ");
-      return merged.length ? !merged.some((p) => isAncestor(last, p)) : !IGNORED_SUBJECT.test(subject);
+      const [mainline, ...merged] = parents.split(" ");
+      if (!merged.length) return !IGNORED_SUBJECT.test(subject);
+      const broughtNotes = !isAncestor(last, mainline, cwd) && merged.some((p) => isAncestor(last, p, cwd));
+      const knownToNotes = merged.every((p) => isAncestor(p, last, cwd));
+      return !broughtNotes && !knownToNotes;
     })
     .map(([, subject]) => subject);
 }
