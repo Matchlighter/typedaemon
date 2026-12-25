@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { comparer } from "mobx";
+import { ERR_CONNECTION_LOST } from "home-assistant-js-websocket";
 
 import type { LogLevel } from "../../../../hypervisor/logging";
 import { logPluginClientMessage } from "../../../../hypervisor/logging";
@@ -19,6 +20,8 @@ export interface WebsocketEntityTransport {
     log(level: LogLevel, ...args: any[]): void;
     /** The instance's owner key (see `pluginOwnerKey`), if any */
     ownerKey(): string | undefined;
+    /** Called when HA has taken a registration: the integration works */
+    onRegistered?(): void;
 }
 
 /**
@@ -56,6 +59,8 @@ interface Registration {
     again: boolean;
     /** Failed re-registrations in a row, and the pending retry */
     failures: number;
+    /** Set when the first registration has to be retried; resolved once HA has the entity (see `whenCreated`) */
+    created?: { promise: Promise<void>, resolve: () => void };
     retry?: ReturnType<typeof setTimeout>;
     /** The last re-registration was too large to send: retried on the next property change, not on a timer */
     too_large?: boolean;
@@ -75,6 +80,9 @@ export function explainIntegrationError(err: any): any {
     if (!hint) return err;
     return Object.assign(new Error(`${hint} (${err.message ?? err.code})`, { cause: err }), { code: err.code });
 }
+
+/** Whether HA's error means the integration is missing, too old or not set up (perhaps because HA is still starting) */
+const integrationMissing = (err: any) => err?.code === "unknown_command" || err?.code === "not_loaded";
 
 /** Most bytes HA's websocket takes in one message (aiohttp's default `max_msg_size`): HA closes the connection on more */
 export const HA_WS_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
@@ -115,7 +123,8 @@ export const reregisterDelay = (failures: number) => backoffDelay(failures);
  *   Registering an entity whose MQTT entity is in HA's registry moves that entry to the integration.
  *
  * HA forgets registrations with the connection, so after a reconnect each entity registers afresh with its current config
- * (retried until it succeeds). Changes made while the entity isn't registered go with the registration.
+ * (retried until it succeeds). The first registration is retried the same way while the integration is missing or the
+ * connection drops (`whenCreated`), so an app may start before HA has loaded the integration. Changes made while the entity isn't registered go with the registration.
  *
  * HA closes the connection on a message over `HA_WS_MAX_MESSAGE_BYTES`, so a larger one fails instead of being sent. A
  * re-registration too large to send is tried again on the entity's next property change, not on a timer.
@@ -134,6 +143,7 @@ export class WebsocketEntityBackend implements EntityBackend {
             request: (type, params) => plugin.request(type, params),
             log: (level, ...args) => logPluginClientMessage(plugin, level, ...args),
             ownerKey: () => pluginOwnerKey(plugin),
+            onRegistered: () => plugin.rememberIntegration(),
         });
     }
 
@@ -189,6 +199,9 @@ export class WebsocketEntityBackend implements EntityBackend {
             reg.unsubscribe = unsubscribe;
             reg.registered = true;
             reg.sent = msg.ha_properties;
+            this.missing_logged = undefined;
+            this.transport.onRegistered?.();
+            reg.created?.resolve();
             // Changes made while registering
             const props = entity["ha_properties"]();
             if (!comparer.structural(props, msg.ha_properties)) this.pushState(entity, props);
@@ -206,18 +219,7 @@ export class WebsocketEntityBackend implements EntityBackend {
             reg.too_large = false;
             reg.subscribing = subscribe().then(() => {
                 reg.failures = 0;
-            }, (err) => {
-                if (err instanceof MessageTooLargeError) {
-                    // The same payload would fail again: wait for it to change
-                    reg.too_large = true;
-                    this.logError(entity, "re-registering (again on its next change)", err);
-                    return;
-                }
-                reg.failures++;
-                const delay = reregisterDelay(reg.failures);
-                this.logError(entity, `re-registering (retrying in ${delay / 1000} s)`, err);
-                reg.retry = setTimeout(reregister, delay);
-            }).finally(() => {
+            }, failed).finally(() => {
                 reg.subscribing = undefined;
                 if (reg.again) {
                     reg.again = false;
@@ -225,13 +227,33 @@ export class WebsocketEntityBackend implements EntityBackend {
                 }
             });
         };
+        const failed = (err: any) => {
+            if (err instanceof MessageTooLargeError) {
+                // The same payload would fail again: wait for it to change
+                reg.too_large = true;
+                this.logError(entity, "re-registering (again on its next change)", err);
+                return;
+            }
+            reg.failures++;
+            const delay = reregisterDelay(reg.failures);
+            if (integrationMissing(err)) this.logMissing(err);
+            else this.logError(entity, `${reg.created ? "registering" : "re-registering"} (retrying in ${delay / 1000} s)`, err);
+            if (reg.live) reg.retry = setTimeout(reregister, delay);
+        };
 
         try {
             await subscribe();
         } catch (err) {
-            reg.live = false;
-            this.registrations.delete(entity);
-            throw explainIntegrationError(err);
+            if (!integrationMissing(err) && err !== ERR_CONNECTION_LOST) {
+                reg.live = false;
+                this.registrations.delete(entity);
+                throw err;
+            }
+            if (!reg.live) return;
+            let resolve!: () => void;
+            const promise = new Promise<void>(r => { resolve = r });
+            reg.created = { promise, resolve };
+            failed(err);
         }
         if (!reg.live) return;
 
@@ -263,6 +285,19 @@ export class WebsocketEntityBackend implements EntityBackend {
         }, { equals: comparer.structural }));
     }
 
+    whenCreated(entity: TDAbstractEntity<any>) {
+        const reg = this.registrations.get(entity);
+        return reg?.registered ? undefined : reg?.created?.promise;
+    }
+
+    /** The missing-integration error last logged: one problem fails every entity's registration, on every retry */
+    private missing_logged?: string;
+    private logMissing(err: any) {
+        const repeated = this.missing_logged === err.code;
+        this.missing_logged = err.code;
+        this.transport.log(repeated ? "debug" : "error", "Entities can't be registered yet, and are retried until they can (to use MQTT instead, set the Home Assistant plugin's `entities` option to \"mqtt\"):", explainIntegrationError(err));
+    }
+
     /**
      * Run a service call from HA and answer it with the handler's result (as JSON: `Date`s become ISO 8601 strings); the
      * handler's error goes to the HA caller (and the app's log)
@@ -286,6 +321,8 @@ export class WebsocketEntityBackend implements EntityBackend {
     }
 
     async reconfigure(entity: TDAbstractEntity<any>) {
+        // Until (re-)registered, the registration carries the change
+        if (this.registrations.get(entity)?.registered === false) return;
         await this.updateProperties(entity, entity["ha_properties"]());
     }
 

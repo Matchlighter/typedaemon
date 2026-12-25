@@ -158,7 +158,7 @@ export default class E2EAction {
 
 async function main() {
     // ---- Home Assistant: onboarding ----
-    const ha = `http://127.0.0.1:${servicePort("homeassistant", 8123)}`;
+    let ha = `http://127.0.0.1:${servicePort("homeassistant", 8123)}`;
     log(`Home Assistant at ${ha}`);
     await poll("HA onboarding API", 180_000, async () => (await http(`${ha}/api/onboarding`)).ok);
 
@@ -179,7 +179,7 @@ async function main() {
     assert(steps.every(s => s.done), `onboarding incomplete: ${JSON.stringify(steps)}`);
     log("HA onboarded");
 
-    const haSocket = await haWebsocket(ha, token);
+    let haSocket = await haWebsocket(ha, token);
     const llat: string = await haWs(haSocket, { type: "auth/long_lived_access_token", client_name: "TypeDaemon e2e", lifespan: 1 });
 
     // ---- Home Assistant: integrations ----
@@ -247,10 +247,10 @@ async function main() {
     }
     log(`Apps started: ${expectedApps.join(", ")}`);
 
-    // ---- full_example's entities: an MQTT-discovered sensor, and helpers it creates over the HA websocket ----
+    // ---- full_example's entities: a sensor on the default backend (the integration, although MQTT is set up too), and helpers it creates over the HA websocket ----
     const states = async (): Promise<Record<string, any>> => Object.fromEntries((await json<any[]>(`${ha}/api/states`, { token })).map(s => [s.entity_id, s]));
     const wanted = {
-        sensor: { entity_id: "sensor.typedaemon_full_example_td_test_sensor", platform: "mqtt" },
+        sensor: { entity_id: "sensor.typedaemon_full_example_td_test_sensor", platform: "typedaemon" },
         select: { entity_id: "input_select.input_select_value", platform: "input_select" },
         button: { entity_id: "input_button.td_button", platform: "input_button" },
     };
@@ -270,10 +270,10 @@ async function main() {
     }
     log(`Entities: ${Object.values(found).map(s => s.entity_id).join(", ")}`);
 
-    // Two-way: HA changes the helper, TD's computed sensor follows over MQTT
+    // Two-way: HA changes the helper, TD's computed sensor follows
     await json(`${ha}/api/services/input_select/select_option`, { method: "POST", token, body: JSON.stringify({ entity_id: found.select.entity_id, option: "C" }) });
     await poll("sensor to follow the select", 30_000, async () => (await states())[found.sensor.entity_id]?.state === "67", 500);
-    log("input_select -> TD -> MQTT sensor round-trip");
+    log("input_select -> TD -> sensor round-trip");
 
     // ---- Companion integration: action round-trip ----
     await poll("typedaemon.e2e_echo registered", 60_000, async () => {
@@ -283,6 +283,34 @@ async function main() {
     const resp = await json(`${ha}/api/services/typedaemon/e2e_echo?return_response`, { method: "POST", token, body: JSON.stringify({ value: "ping" }) });
     assert(resp.service_response?.echo === "ping" && resp.service_response?.from === "typedaemon", `action response: ${JSON.stringify(resp)}`);
     log("Action round-trip via companion integration");
+
+    /** Wait until HA has the sensor on `platform`, under its entity_id only (no `_2`), with state `expected` */
+    const sensorOn = (platform: string, expected: string) => poll(`sensor on ${platform}`, 240_000, async () => {
+        const entries: any[] = await haWs(haSocket, { type: "config/entity_registry/list" });
+        const sensors = entries.filter(e => e.entity_id.startsWith(wanted.sensor.entity_id)).map(e => `${e.entity_id} (${e.platform})`);
+        assert(sensors.join() === `${wanted.sensor.entity_id} (${platform})`, `sensor's registry entries: ${sensors.join(", ")}`);
+        const { state } = (await states())[wanted.sensor.entity_id];
+        assert(state === expected, `sensor state ${state}, not ${expected}`);
+        return true;
+    });
+
+    // ---- TypeDaemon starting while HA does: the sensor stays on the integration ----
+    haSocket.close();
+    // HA saves the states it restores while shutting down: give it longer than Docker's 10s before the kill
+    compose(["restart", "--timeout", "60", "homeassistant", "typedaemon"]);
+    ha = `http://127.0.0.1:${servicePort("homeassistant", 8123)}`; // Published on a new port
+    haSocket = await poll("Home Assistant after the restart", 180_000, () => haWebsocket(ha, token));
+    // The helper keeps the choice made in HA (C), not the accessor's default (B), and the sensor follows it
+    await sensorOn("typedaemon", "67");
+    const restored = (await states())[found.select.entity_id].state;
+    assert(restored === "C", `select after the restart: ${restored}, not C`);
+    log("Sensor still on the integration after HA and TypeDaemon restarted together");
+
+    // ---- `entities: "mqtt"`: the sensor moves to MQTT discovery, keeping its entity_id ----
+    tdWrite(TD_CONFIG, replaceOnce(config, `type: "home_assistant",`, `type: "home_assistant",\n                entities: "mqtt",`));
+    compose(["restart", "typedaemon"]);
+    await sensorOn("mqtt", "67");
+    log("Sensor moved to MQTT, with its entity_id and state");
 
     haSocket.close();
     log("PASS");

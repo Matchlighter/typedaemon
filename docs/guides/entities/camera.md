@@ -2,7 +2,7 @@
 
 `ha.entity.camera`'s state is a still image: the image bytes (a `Buffer` or `Uint8Array`), or a base64 string with `image_encoding: "b64"`. HA shows the last image pushed. This works over both backends.
 
-With the integration backend (`entities: "integration"`), a camera also takes these options, including a live stream:
+With the integration backend, a camera also takes these options, including a live stream:
 
 - `stream_source`: a stream URL (RTSP, HLS, or anything HA's `stream` integration accepts), which HA serves to the frontend as HLS or WebRTC. Pass a function to have a URL that changes: it is read again whenever an observable it reads changes.
 - `still_image_url`: a URL HA fetches stills from.

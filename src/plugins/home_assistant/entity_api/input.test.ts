@@ -37,7 +37,8 @@ function fakeHA(opts: { collection: string[], state: string[] }) {
     return { plugin, collection, requests };
 }
 
-async function startApp(plugin: any, { auto_clean = false } = {}) {
+/** Starts an app made by `makeApp` (given `ha.input`), with its entities stored for `plugin` */
+async function startApp(plugin: any, makeApp: (input: any) => new () => any) {
     const objectSet = vi.fn();
     const application: any = { state: "starting", cleanups: new LifecycleHelper(), persistedStorage: { getValue: () => undefined, objectSet } };
     (current as any).application = application;
@@ -46,26 +47,117 @@ async function startApp(plugin: any, { auto_clean = false } = {}) {
     vi.spyOn(EntityStore, "forApplication").mockReturnValue(store);
 
     const { input } = _entitySubApi(() => plugin) as any;
-    class App {
-        @input.boolean({ name: "Enable Door Alerts", id: "enable_door_alerts", auto_clean })
-        accessor enabled;
-    }
-    await flushPluginAnnotations(new App());
+    await flushPluginAnnotations(new (makeApp(input))());
     return { objectSet };
 }
+
+const doorAlertsApp = ({ auto_clean = false } = {}) => (input: any) => class {
+    @input.boolean({ name: "Enable Door Alerts", id: "enable_door_alerts", auto_clean })
+    accessor enabled;
+};
 
 describe("input helpers: existence is decided by HA's helper collection, not the state machine", () => {
     it("creates the helper when HA still has a (restored) state for it but no helper", async () => {
         const ha = fakeHA({ collection: [], state: ["enable_door_alerts"] });
-        await startApp(ha.plugin);
+        await startApp(ha.plugin, doorAlertsApp());
         expect([...ha.collection]).toEqual(["enable_door_alerts"]);
     });
 
     it("does not create a duplicate when the helper exists but the state machine hasn't reported it", async () => {
         const ha = fakeHA({ collection: ["enable_door_alerts"], state: [] });
-        await startApp(ha.plugin);
+        await startApp(ha.plugin, doorAlertsApp());
         expect([...ha.collection]).toEqual(["enable_door_alerts"]);
         expect(ha.requests).not.toContain("input_boolean/create");
+    });
+});
+
+/**
+ * Fake of HA's helper collections (home-assistant/core 2026.10.4, `components/input_*` and `helpers/collection.py`):
+ * `create` starts the helper at `initial`; `update` replaces the stored item and leaves the value alone; a restart
+ * starts it at the stored `initial`, else at its last value. `input_number` drops a stored `initial` when loading.
+ * Both require a `name`
+ */
+function fakeHelpers(domain: string, existing: { item: any, value: any }[] = []) {
+    const helpers = new Map(existing.map(h => [h.item.id, { ...h }]));
+    const plugin: any = {
+        [HyperWrapper]: { id: "ha" },
+        state: {},
+        entityEvents: { emit: () => { } },
+        request: async (type: string, payload: any) => {
+            const { [`${domain}_id`]: id, ...data } = JSON.parse(JSON.stringify(payload));
+            if (type == `${domain}/list`) return [...helpers.values()].map(h => h.item);
+            if (!data.name) throw { code: "invalid_format", message: "required key not provided @ data['name']" };
+            if (type == `${domain}/create`) {
+                helpers.set(data.name, { item: { ...data, id: data.name }, value: data.initial });
+                return helpers.get(data.name)!.item;
+            }
+            if (type == `${domain}/update`) return helpers.get(id)!.item = { ...data, id };
+            throw new Error(`unexpected ${type}`);
+        },
+    };
+    return {
+        plugin,
+        value: () => helpers.get("x")!.value,
+        item: () => helpers.get("x")!.item,
+        pick: (value: any) => { helpers.get("x")!.value = value },
+        restart: () => {
+            for (const h of helpers.values()) {
+                if (domain == "input_number") delete h.item.initial;
+                h.value = h.item.initial ?? h.value;
+            }
+        },
+    };
+}
+
+describe("input helpers: accessor default and `initial`", () => {
+    const domains: [string, any, any, (input: any) => any][] = [
+        ["input_select", "B", "C", input => input.select(["A", "B", "C"], { name: "X" })],
+        ["input_boolean", "on", "off", input => input.boolean({ name: "X" })],
+        ["input_number", 5, 7, input => input.number({ name: "X", min: 1, max: 9 })],
+        ["input_text", "b", "c", input => input.text({ name: "X" })],
+        ["input_datetime", "07:30:00", "08:45:00", input => input.datetime({ name: "X", has_time: true })],
+    ];
+
+    it.each(domains)("%s: the default is set once, and a value picked in HA survives HA and app restarts", async (domain, dflt, picked, decorate) => {
+        const ha = fakeHelpers(domain);
+        const App = (input: any) => class { @decorate(input) accessor x = dflt };
+        await startApp(ha.plugin, App);
+        expect(ha.value()).toBe(dflt);
+        expect(ha.item().name).toBe("X");
+
+        ha.pick(picked);
+        ha.restart();
+        expect(ha.value()).toBe(picked);
+        await startApp(ha.plugin, App);
+        ha.restart();
+        expect(ha.value()).toBe(picked);
+    });
+
+    it("clears the default an earlier version stored as `initial`, keeping the helper's value", async () => {
+        const ha = fakeHelpers("input_select", [{ item: { id: "x", name: "X", options: ["A", "B", "C"], initial: "B" }, value: "C" }]);
+        await startApp(ha.plugin, input => class { @input.select(["A", "B", "C"], { name: "X" }) accessor x = "B" });
+        expect(ha.value()).toBe("C");
+        ha.restart();
+        expect(ha.value()).toBe("C");
+    });
+
+    it.each<[string, (input: any) => new () => any]>([
+        ["input_select", input => class { @input.select(["A", "B", "C"], {}) accessor x = "B" }],
+        ["input_button", input => class { @input.button({}) x() { } }],
+    ])("%s: a helper without a `name` option is named by its id", async (domain, App) => {
+        const ha = fakeHelpers(domain);
+        await startApp(ha.plugin, App);
+        expect(ha.item().name).toBe("x");
+        expect(ha.item().initial).toBeUndefined();
+    });
+
+    it("stores an explicit `initial`, which wins over the default: HA resets the helper to it on every start", async () => {
+        const ha = fakeHelpers("input_select");
+        await startApp(ha.plugin, input => class { @input.select(["A", "B", "C"], { initial: "A" }) accessor x = "B" });
+        expect(ha.value()).toBe("A");
+        ha.pick("C");
+        ha.restart();
+        expect(ha.value()).toBe("A");
     });
 });
 
@@ -133,7 +225,7 @@ describe("input helpers: auto-clean", () => {
 
     it("files decorator helpers under their domain's cleaner, with their id", async () => {
         const ha = fakeHA({ collection: ["enable_door_alerts"], state: [] });
-        const { objectSet } = await startApp(ha.plugin, { auto_clean: true });
+        const { objectSet } = await startApp(ha.plugin, doorAlertsApp({ auto_clean: true }));
         expect(objectSet).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
             cleaner_key: "td_input-input_boolean",
             cleaner_opts: { id: "enable_door_alerts", domain: "input_boolean" },

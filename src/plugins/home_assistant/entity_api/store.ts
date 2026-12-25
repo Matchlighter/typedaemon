@@ -5,9 +5,9 @@ import { logPluginClientMessage } from "../../../hypervisor/logging";
 import { HyperWrapper } from "../../../hypervisor/managed_apps";
 import { getOrCreateLocalData, peekLocalData } from "../../base";
 import { retrying } from "../../../util";
-import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, leftoversOf, recordEntityBackend, removeLeftover, trackAutocleanEntity, untrackAutocleanEntity } from "./auto_cleaning";
+import { type AutoCleanEntry, type Autocleaner, HAEntititesDestroyer, addLeftover, autocleanEntities, forgetLeftover, lastEntryOf, legacyEntryOf, leftoversOf, recordEntityBackend, removeLeftover, trackAutocleanEntity, untrackAutocleanEntity } from "./auto_cleaning";
 import { entityCuid } from "./inspect";
-import { EntityBackend, EntityBackendKind, backendKindForOption } from "./backends";
+import { EntityBackend, EntityBackendKind } from "./backends";
 import { MqttEntityBackend } from "./backends/mqtt";
 import { WebsocketEntityBackend } from "./backends/websocket";
 import { TDAbstractEntity } from "./general";
@@ -65,14 +65,11 @@ export class EntityStore {
     private default_backend_kind?: EntityBackendKind;
 
     /**
-     * Pick the backend of entities that don't need a specific one: the HA plugin's `entities` option, or what is set up
-     * when it's left out. Once per app run, so its entities stay on one backend. Throws if none is set up.
+     * Pick the backend of entities that don't need a specific one (see `HomeAssistantPlugin.entityBackendKind`). Once per
+     * app run, so its entities stay on one backend.
      */
     private async resolveDefaultBackend() {
-        if (this.default_backend_kind) return;
-        const option = this.plugin.config.entities;
-        const available = option === undefined ? await this.plugin.entityBackendAvailability() : undefined;
-        this.default_backend_kind ??= backendKindForOption(option, available);
+        this.default_backend_kind ??= await this.plugin.entityBackendKind();
     }
 
     /** Transport of entities that don't need a specific one (see `resolveDefaultBackend`, done on registering) */
@@ -138,17 +135,25 @@ export class EntityStore {
 
         await entity['_register_in_ha']();
 
-        if (switched_from) addLeftover(this, entity, switched_from.kind, switched_from.entry);
-        recordEntityBackend(this, entity);
-        this.removeLeftovers(entity);
+        const created = () => {
+            if (switched_from) addLeftover(this, entity, switched_from.kind, switched_from.entry);
+            recordEntityBackend(this, entity);
+            this.removeLeftovers(entity);
 
-        if (auto_clean == "unchanged") {
-            // Leave the auto-clean registry as it is
-        } else if (auto_clean) {
-            trackAutocleanEntity(this, entity);
-        } else {
-            untrackAutocleanEntity(this, entity);
-        }
+            if (auto_clean == "unchanged") {
+                // Leave the auto-clean registry as it is
+            } else if (auto_clean) {
+                trackAutocleanEntity(this, entity);
+            } else {
+                untrackAutocleanEntity(this, entity);
+            }
+        };
+
+        // Until HA has the entity, what is recorded about it stays: it's still on its old backend, and removing it from
+        // there now would delete the HA registry entry the new one is to take over
+        const pending = (entity['backend'] as EntityBackend | undefined)?.whenCreated?.(entity as any);
+        if (pending) void pending.then(() => { if (entity['_bound_store'] === this) created() });
+        else created();
     }
 
     private running_entity?: TDBinarySensor;
@@ -180,14 +185,15 @@ export class EntityStore {
 
     /**
      * The backend the entity was on before the app switched it to another one (`entities` option or its class), per the
-     * backend registry (see `lastEntryOf`). Switching keeps the entity's HA identity (entity_id, customizations,
+     * backend registry (see `lastEntryOf`). An entity nothing is recorded about may be from before the registry, on MQTT:
+     * it's taken as such while there's an MQTT plugin (clearing it there does nothing if it's new). Switching keeps the entity's HA identity (entity_id, customizations,
      * history): the old backend hands the HA registry entry over (or the new one takes it over when registering), and
      * only then is the entity removed from the old backend (a leftover till then, see `removeLeftovers`), which would
      * otherwise delete the entry (MQTT: clearing discovery).
      */
     private switchedFrom(entity: TDEntity<any>): BackendSwitch | undefined {
         const current: EntityBackend | undefined = entity['backend'];
-        const previous = current && lastEntryOf(this, entity);
+        const previous = current && (lastEntryOf(this, entity) ?? (this.plugin.mqttPlugin() ? legacyEntryOf(this, entity) : undefined));
         const kind = previous?.cleaner.backend_of?.(previous.entry.cleaner_opts) as EntityBackendKind | undefined;
         return kind && kind != current.kind ? { kind, ...previous } : undefined;
     }

@@ -148,7 +148,7 @@ Some features need the TypeDaemon integration installed in Home Assistant:
 - [custom actions](#custom-actions)
 - [webhooks](#webhooks)
 - [camera streams](./entities/camera)
-- [entities over the integration](./entities#entity-backends) (the `entities: "integration"` option), instead of MQTT
+- [entities](./entities#entity-backends), unless they use MQTT
 
 The integration doesn't need updating with every TypeDaemon release. When TypeDaemon connects to Home Assistant, it checks the integration's protocol version and logs a warning if the integration (or TypeDaemon) needs updating. The Home Assistant plugin's status shows the integration's version.
 

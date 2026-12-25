@@ -7,7 +7,9 @@
  * under `## Changes`, except items starting with a prefix such as `(breaking)`, `(feat)` or `(fix)`, which go under their
  * own sections above it, and `(internal)` ones, which are left out (see CATEGORIES). Merges without notes are listed by
  * MR/PR title, and commits made directly on the mainline by subject, under `## Other Commits`. Commits inside a merge
- * are not read.
+ * are not read, except when it has no notes and its branch had MRs/PRs merged into it. If the merge is an MR/PR itself,
+ * those are added to its title; if not (a long-lived branch), it is replaced by the changes made on that branch (its
+ * MRs/PRs and direct commits, not merges of master into it).
  *
  * `docs/releases/<version>.md` is the source of truth for a release: `collect` drafts it, a person (or the
  * release-notes skill) edits it, and it's committed with the version bump. CI publishes it verbatim as the GitHub
@@ -157,22 +159,60 @@ export function renderNotes(changes: Change[]): string {
   );
 }
 
-const git = (args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
+const git = (args: string[], cwd?: string) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 const lines = (s: string) => (s ? s.split("\n") : []);
 
-/** Reads first-parent history in `range` ("" = everything reachable from `to`). Oldest first. */
-export function readChanges(from: string | undefined, to = "HEAD"): Change[] {
-  const range = from ? `${from}..${to}` : to;
+interface Commit extends Change {
+  hash: string;
+  /** The first parent is the branch committed to; the rest are what a merge brought in. */
+  parents: string[];
+}
+
+/** First-parent history of `tips` that isn't reachable from any of `exclude`. Oldest first. */
+function readCommits(tips: string[], exclude: string[], cwd?: string): Commit[] {
   // Records end with RS (0x1e); the body follows US (0x1f)
-  return git(["log", "--first-parent", "--reverse", "--pretty=format:%P%x09%s%x1f%b%x1e", range])
+  return git(["log", "--first-parent", "--reverse", "--pretty=format:%H%x09%P%x09%s%x1f%b%x1e", ...tips, "--not", ...exclude, "--"], cwd)
     .split("\x1e")
     .map((r) => r.replace(/^\n/, ""))
     .filter(Boolean)
     .map((record) => {
       const [head, body = ""] = record.split("\x1f");
-      const [parents, ...rest] = head.split("\t");
-      return { subject: rest.join("\t"), isMerge: parents.trim().split(" ").length > 1, body };
+      const [hash, parents, ...rest] = head.split("\t");
+      const hashes = parents.split(" ").filter(Boolean);
+      return { hash, subject: rest.join("\t"), isMerge: hashes.length > 1, body, parents: hashes };
     });
+}
+
+/** Whether a merge is of an MR/PR: it has GitLab's or GitHub's default message, or release notes. */
+const isMergeRequest = (c: Change) => !!extractReleaseNotes(c.body ?? "") || /^Merge pull request #\d+/.test(c.subject) || /^See merge request \S*!\d+\s*$/m.test(c.body ?? "");
+
+/**
+ * The changes a merge stands for: itself, unless it has no release notes and MRs/PRs were merged into its branch. Then an
+ * MR/PR is those MRs/PRs and itself, and a merge of a long-lived branch is the changes made on that branch. Recursive.
+ * `exclude` is history that is accounted for elsewhere. May repeat commits that several of an octopus merge's branches have.
+ */
+function expandMerge(merge: Commit, exclude: string[], cwd?: string): Commit[] {
+  if (!merge.isMerge || extractReleaseNotes(merge.body ?? "")) return [merge];
+  const [base, ...merged] = merge.parents;
+  const known = [...exclude, base];
+  const changes = readCommits(merged, known, cwd).flatMap((commit) => {
+    // Brought in nothing new: a merge of the receiving branch (master) back into this one
+    if (commit.isMerge && !readCommits(commit.parents.slice(1), known, cwd).length) return [];
+    return expandMerge(commit, known, cwd);
+  });
+  const mergeRequests = changes.filter((c) => c.isMerge && isMergeRequest(c));
+  if (!mergeRequests.length) return [merge];
+  return isMergeRequest(merge) ? [...mergeRequests, merge] : changes;
+}
+
+/**
+ * Reads first-parent history in `from..to` (everything reachable from `to` without `from`), with merges expanded to the
+ * changes they stand for (see expandMerge), each commit once. Oldest first.
+ */
+export function readChanges(from: string | undefined, to = "HEAD", cwd?: string): Change[] {
+  const exclude = from ? [from] : [];
+  const changes = readCommits([to], exclude, cwd).flatMap((c) => expandMerge(c, exclude, cwd));
+  return [...new Map(changes.map((c) => [c.hash, c])).values()];
 }
 
 export function generateReleaseNotes(opts: { from?: string; to?: string } = {}): string {
@@ -207,9 +247,9 @@ export function previousTag(version?: string, to = "HEAD"): string | undefined {
   }
 }
 
-const isAncestor = (a: string, b: string) => {
+const isAncestor = (a: string, b: string, cwd?: string) => {
   try {
-    execFileSync("git", ["merge-base", "--is-ancestor", a, b], { stdio: "ignore" });
+    execFileSync("git", ["merge-base", "--is-ancestor", a, b], { cwd, stdio: "ignore" });
     return true;
   } catch {
     return false;
@@ -217,18 +257,22 @@ const isAncestor = (a: string, b: string) => {
 };
 
 /**
- * Subjects of first-parent changes after `file` was last committed, except the merge that brought that commit in and
- * version bumps: changes the notes may be missing. Empty while the file has uncommitted edits (it's being written).
+ * Subjects of first-parent changes after `file` was last committed, except version bumps, the merge that brought that
+ * commit in, and merges of branches it was built on: changes the notes may be missing. Empty while the file has
+ * uncommitted edits (it's being written).
  */
-export function changesAfter(file: string, to = "HEAD"): string[] {
-  if (git(["status", "--porcelain", "--", file])) return [];
-  const last = git(["log", "-1", "--format=%H", to, "--", file]);
+export function changesAfter(file: string, to = "HEAD", cwd?: string): string[] {
+  if (git(["status", "--porcelain", "--", file], cwd)) return [];
+  const last = git(["log", "-1", "--format=%H", to, "--", file], cwd);
   if (!last) return [];
-  return lines(git(["log", "--first-parent", "--format=%P%x09%s", `${last}..${to}`]))
+  return lines(git(["log", "--first-parent", "--format=%P%x09%s", `${last}..${to}`], cwd))
     .map((l) => l.split("\t"))
     .filter(([parents, subject]) => {
-      const [, ...merged] = parents.split(" ");
-      return merged.length ? !merged.some((p) => isAncestor(last, p)) : !IGNORED_SUBJECT.test(subject);
+      const [mainline, ...merged] = parents.split(" ");
+      if (!merged.length) return !IGNORED_SUBJECT.test(subject);
+      const broughtNotes = !isAncestor(last, mainline, cwd) && merged.some((p) => isAncestor(last, p, cwd));
+      const knownToNotes = merged.every((p) => isAncestor(p, last, cwd));
+      return !broughtNotes && !knownToNotes;
     })
     .map(([, subject]) => subject);
 }

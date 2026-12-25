@@ -50,7 +50,7 @@ export default class Garage extends Application {
     @ha.input.boolean({ name: "Garage notifications" })
     accessor notifications: "on" | "off" = "on";
 
-    @ha.input.number({ name: "Garage light timeout", min: 1, max: 30, initial: 5 })
+    @ha.input.number({ name: "Garage light timeout", min: 1, max: 30 })
     accessor light_timeout = 5;
 }
 ```
@@ -60,13 +60,15 @@ How the kinds of member behave:
 - **Getters** (read-only domains, such as `sensor`) become MobX `computed` values. The entity updates whenever an observable the getter reads changes: here, `ha.states["cover.garage_door"]`. You can also decorate an `accessor` and assign to it.
 - **Accessors** on read/write domains (such as `switch`) are observable. Assign to the accessor to update HA. When HA changes the entity, the accessor is updated. Other code can react to it like any observable, for example with [`when`](./home-assistant#when).
 - **Methods** (such as `button`'s) become the entity's handler: they run when HA calls the entity's service (a press, an activation), with the service's arguments. `ha.button` (an `input_button` helper) works the same way.
-- **Helper accessors** (`ha.input.boolean`, `number`, `text`, `select`, `datetime`) read and write the helper's state in HA.
+- **Helper accessors** (`ha.input.boolean`, `number`, `text`, `select`, `datetime`) read and write the helper's state in HA. The accessor's default (`= 5`) is only set when TypeDaemon creates the helper; after that, HA keeps the value, including over restarts.
 
 Which form a domain takes is in the [domain table](#domains). A decorated value goes through the same checks as an assignment to the entity's `state`: a value the domain refuses is logged as the app's error and not sent.
 
 `id` defaults to the member name. For entities it is combined with the app's `uuid` to form the entity's unique ID, so ids only need to be unique within an app. `name` sets the friendly name and, unless you give an `object_id`, the entity ID that HA picks. With `object_id: "lamp"` on a switch, TypeDaemon asks HA for `switch.lamp` (sent as `default_entity_id`, plus `object_id` for older HA). This only applies when HA first creates the entity; HA may add a suffix on a clash.
 
 Helpers are different: the id becomes the entity ID directly (`input_boolean.notifications` above), so it has to be unique across HA. If a helper with that id already exists, TypeDaemon links to it and updates its settings; otherwise it creates one. Set `existing: true` to only link to an existing helper and never create one.
+
+A helper's `initial` option is HA's own setting: HA resets the helper to it each time HA starts, dropping the value picked since. Use it only if you want that; for a starting value, use the accessor's default. `input_number` is the exception: HA only uses its `initial` when the helper is created.
 
 ## Creating entities in code
 
@@ -171,10 +173,12 @@ plugins: {
 | `mqtt` options (`qos`, `retain`, `optimistic`, `encoding`, `expire_after`, `off_delay`, `command_template`, ...) | Used | Ignored, with a warning in the log |
 | Integration-only options (an update's `specific_version` and `backup`) | Ignored, with a warning in the log | Used |
 
-Without the `entities` option, TypeDaemon picks the backend as each app registers its first entity: MQTT if TypeDaemon has the `mqtt` plugin and HA has the MQTT integration loaded, else the integration if it's set up in HA. If neither is set up, registering fails with an error in the app's log. An app keeps the backend it picked until it restarts.
+Without the `entities` option, TypeDaemon uses the integration once it has seen it set up in HA, in a version this TypeDaemon can use. It remembers that: from then on entities stay on the integration, also when HA hasn't loaded it (HA is still starting, for example). Until then it uses MQTT, if TypeDaemon has the `mqtt` plugin and HA has the MQTT integration. The backend is picked once per TypeDaemon start, the same for all apps, so restart TypeDaemon after setting up the integration.
 
-::: info The integration will become the default
-For now the integration is opt-in: with both set up, entities use MQTT unless you set `entities: "integration"`. A future release will pick the integration first when it's set up. To stay on MQTT after that, set `entities: "mqtt"`.
+An app doesn't have to wait for the integration. If it's missing or not loaded when an entity registers, the app carries on, its log says why, and TypeDaemon keeps retrying until the entity is in HA. If you remove the integration for good, set `entities: "mqtt"` to move the entities to MQTT.
+
+::: warning Changed in 0.9
+Before 0.9, entities always used MQTT. If you have both set up, they now move to the integration, keeping their `entity_id` (see [Switching backends](#switching-backends)). To stay on MQTT, set `entities: "mqtt"`.
 :::
 
 Options that only HA's MQTT discovery reads go under the entity's `mqtt` option:
@@ -197,25 +201,23 @@ These checks are stricter than in earlier releases. Commands that TypeDaemon use
 
 Classes marked "integration" in the [domain table](#domains) always use the integration, whatever the `entities` option says. A camera's live stream also needs the integration (see [Cameras](./entities/camera)).
 
-If an app's other entities use MQTT, its integration-only entities end up on a second app device: HA doesn't share a device between the MQTT integration and TypeDaemon's. The app's ["Running" sensor](#devices) is only on the MQTT one. Set `entities: "integration"` to keep them on one device.
+If an app's other entities use MQTT (`entities: "mqtt"`), its integration-only entities end up on a second app device: HA doesn't share a device between the MQTT integration and TypeDaemon's. The app's ["Running" sensor](#devices) is only on the MQTT one. Use the integration for all of them to keep them on one device.
 
-Everything else works over both, including [`custom`](./entities/custom), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with `entities: "integration"`, you can leave the MQTT plugin out. Registering an entity whose transport isn't set up fails with an error in the app's log.
+Everything else works over both, including [`custom`](./entities/custom), `device_trigger` and `tag`. A device's triggers are told apart by `type` and `subtype`, so registering a second `device_trigger` with the same pair on one device (the app's by default) fails with an error naming the clash, instead of both firing together. This holds on both backends. MQTT is only required when an app uses an MQTT entity: with the integration, you can leave the MQTT plugin out. Registering an MQTT entity without the MQTT plugin fails with an error in the app's log.
 
 ### Upgrading
 
-With `entities: "integration"`, TypeDaemon and the companion integration must be the same release. Upgrade both together and restart HA after updating the integration. The old `typedaemon/camera/*` websocket commands are gone, so a new TypeDaemon with an old integration (or the reverse) can't register stream cameras.
-
-Snapshot cameras (`ha.entity.camera`) used to stay on MQTT whatever the `entities` option said. They now follow it, so with `entities: "integration"` they move to the integration on upgrade, keeping their `entity_id` like any other entity switching backend.
+Entities over the integration need the companion integration from 0.9 or later. When upgrading from 0.8, update it along with TypeDaemon and restart HA. After that the two don't have to be the same release: TypeDaemon [checks the integration's protocol version](./home-assistant#companion-integration) and warns if either needs updating.
 
 ### Switching backends
 
 Change `entities` and restart TypeDaemon. Each entity moves to the other backend and keeps its `entity_id` and your customizations in HA (name, area, labels, disabled/hidden state, history). The two backends use different HA devices; your customizations of the old device (name, area, labels, disabled) are copied to the new one, unless it already has its own. Some limits:
 
-- TypeDaemon remembers which backend each entity was created on, auto-cleaned or not. An entity you register by hand without `auto_clean` only moves once the app has registered it on TypeDaemon 0.9 or later. Switch before that and HA keeps the old entity and creates a duplicate (`_2`).
+- TypeDaemon remembers which backend each entity was created on, auto-cleaned or not. Before 0.9 it only recorded auto-cleaned ones, so when you upgrade with the `mqtt` plugin configured, it takes an entity it has no record of as one from MQTT and moves it too. Keep the plugin until the app has started once on 0.9; without it, the old MQTT discovery stays on the broker.
 - MQTT discovery has no service devices, so switching from the integration to MQTT turns the app's device (and any device you made a service) back into a regular device. Switching back makes it a service again.
 - If TypeDaemon can't remove an entity from the old backend after moving it (eg MQTT is unreachable), it retries for about half a minute, then again at each app start until it works, even if you switch again in the meantime. Until then, HA may pick up the old MQTT discovery again and show a duplicate, which goes away once the removal succeeds.
 
-With `entities: "integration"`, HA lets only the TypeDaemon instance that registered an entity change or remove it. The instance proves this with an owner key, a file per HA plugin in `.typedaemon/instance_keys/`. Whoever holds that key can manage every entity the instance registered through that HA plugin, so keep it private and don't copy it to another TypeDaemon instance.
+With the integration, HA lets only the TypeDaemon instance that registered an entity change or remove it. The instance proves this with an owner key, a file per HA plugin in `.typedaemon/instance_keys/`. Whoever holds that key can manage every entity the instance registered through that HA plugin, so keep it private and don't copy it to another TypeDaemon instance.
 
 ## Registration options
 

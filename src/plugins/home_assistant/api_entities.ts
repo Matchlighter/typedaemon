@@ -274,12 +274,12 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
                 registration_options.auto_clean = false;
             }
 
-            const initialValues = new WeakMap<any, any>();
+            const defaultValues = new WeakMap<any, any>();
 
             const { get_linked } = _linkFieldEntityBase(
                 (self) => new entCls(entity_options.id || String(context.name), {
                     domain,
-                    initial: initialValues.get(self),
+                    create_value: defaultValues.get(self),
                     ...entity_options,
                 }),
                 context,
@@ -288,7 +288,7 @@ export const _entitySubApi = (_plugin: () => HomeAssistantPlugin) => {
 
             return {
                 init(v) {
-                    initialValues.set(this, v);
+                    defaultValues.set(this, v);
                     return v;
                 },
                 get() {

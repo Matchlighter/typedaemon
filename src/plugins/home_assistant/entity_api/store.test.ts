@@ -8,10 +8,10 @@ import { TDSwitch } from "./domains/switch";
 import { TDDeviceTrigger } from "./domains/device_trigger";
 import { TDTag } from "./domains/tag";
 
-function makeStore(config: any, mqtt?: any, { systemEntities = false, appConfig = undefined as any, available = { mqtt: false, integration: false } } = {}) {
+function makeStore(config: any, mqtt?: any, { systemEntities = false, appConfig = undefined as any } = {}) {
     const plugin: any = {
         config,
-        entityBackendAvailability: vi.fn(async () => available),
+        entityBackendKind: vi.fn(async () => config.entities == "integration" ? "websocket" : "mqtt"),
         appConfig: () => appConfig,
         mqttPlugin: () => mqtt,
         mqttApi: () => mqtt?.api,
@@ -128,27 +128,14 @@ describe("EntityStore backend routing", () => {
         expect((ent as any).backend.kind).toBe("websocket");
     });
 
-    it.each([
-        [{ mqtt: true, integration: true }, "mqtt"],
-        [{ mqtt: false, integration: true }, "websocket"],
-    ])("without the `entities` option, picks the backend from what is set up (%o), once", async (available, kind) => {
-        const store = makeStore({}, undefined, { available });
-        const register = async (uuid: string) => {
+    it("asks for the default backend once, so the app's entities stay on one", async () => {
+        const store = makeStore({ entities: "integration" });
+        for (const uuid of ["sw1", "sw2"]) {
             const ent = new TDSwitch(uuid);
             (ent as any)._register_in_ha = async () => { };
-            (store as any).backends = { [kind]: { kind } };
             await store.registerEntity(ent);
-            return ent;
-        };
-        expect((await register("sw1") as any).backend.kind).toBe(kind);
-        await register("sw2");
-        expect(store.plugin.entityBackendAvailability).toHaveBeenCalledTimes(1);
-    });
-
-    it("without the `entities` option, refuses to register when no backend is set up", async () => {
-        const store = makeStore({});
-        await expect(store.registerEntity(new TDSwitch("sw"))).rejects.toThrow(/No entity backend is set up/);
-        expect(store.tracked_entities.size).toBe(0);
+        }
+        expect(store.plugin.entityBackendKind).toHaveBeenCalledTimes(1);
     });
 
     it("names the missing MQTT plugin when a class needs MQTT and there is none", async () => {
@@ -241,6 +228,36 @@ describe("EntityStore backend switch", () => {
         expect(log).toEqual(["typedaemon/entity/register"]);
     });
 
+    describe("an entity nothing is recorded about (registered without auto_clean before 0.9)", () => {
+        it("is cleared from MQTT once on the integration, when there's an MQTT plugin", async () => {
+            const { store, log, recorded, leftovers } = switchingStore("integration", undefined);
+            (store.plugin as any).mqttPlugin = () => ({});
+            await register(store);
+            await flush();
+            expect(log[0]).toBe("typedaemon/entity/register");
+            expect(log).toContain(`publish ${DISCOVERY} null`);
+            expect(recorded()).toBe("websocket");
+            expect(leftovers()).toEqual([]);
+        });
+
+        it("is left alone when it stays on MQTT", async () => {
+            const { store, log } = switchingStore("mqtt", undefined);
+            (store.plugin as any).mqttPlugin = () => ({});
+            await register(store);
+            await flush();
+            expect(log).not.toContain(`publish ${DISCOVERY} null`);
+            expect(log.some(l => l.startsWith("typedaemon/"))).toBe(false);
+        });
+
+        it("isn't looked for on MQTT when its class never was there", async () => {
+            const { store, log } = switchingStore("integration", undefined);
+            (store.plugin as any).mqttPlugin = () => ({});
+            await store.registerEntity(new TDRemote("uuid:rem"));
+            await flush();
+            expect(log).toEqual(["typedaemon/entity/register"]);
+        });
+    });
+
     it("takes an old entry without a backend from a class with a fixed one as that backend", async () => {
         const { store, log } = switchingStore("mqtt", undefined);
         (store.application.persistedStorage as any).kv[autoCleanEntitiesKey(store.plugin)] = {
@@ -281,6 +298,22 @@ describe("EntityStore backend switch", () => {
     describe("when the old backend fails", () => {
         beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
         afterEach(() => vi.useRealTimers());
+
+        it("leaves the MQTT copy (and what is recorded) alone until the integration has the entity", async () => {
+            const { store, ws, log, recorded, leftovers, storage } = switchingStore("integration", { backend: "mqtt" });
+            const autoclean = () => storage.kv[autoCleanEntitiesKey(store.plugin)]["ent1-switch"].cleaner_opts.backend;
+            ws.conn.subscribeMessage.mockReset();
+            ws.conn.subscribeMessage.mockRejectedValueOnce({ code: "not_loaded", message: "Not loaded" });
+            ws.conn.subscribeMessage.mockImplementation(async (_cb: any, msg: any) => { log.push(msg.type); return async () => { } });
+
+            await store.registerEntity(new TDSwitch(UUID, { name: "Pump" }), { auto_clean: true });
+            expect(log).toEqual([]);
+            expect([recorded(), autoclean(), leftovers()]).toEqual([undefined, "mqtt", []]);
+
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(log.slice(0, 2)).toEqual(["typedaemon/entity/register", `publish ${DISCOVERY} null`]);
+            expect([recorded(), autoclean(), leftovers()]).toEqual(["websocket", "websocket", []]);
+        });
 
         it("still registers, and retries removing it in the background until it works", async () => {
             const { store, log, mqtt, recorded, leftovers } = switchingStore("integration", { backend: "mqtt" }, "switch", "backends");
