@@ -46,7 +46,7 @@ The admin dashboard listens on port `8099` and is only reachable through Home As
 
 ## MQTT
 
-An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: by default every `ha.entity.*` entity is created through MQTT discovery. Set the HA plugin's `entities` option to `integration` to create entities through the TypeDaemon integration instead; MQTT is then only needed by the `mqtt` API. Install the [Mosquitto broker add-on](https://my.home-assistant.io/redirect/supervisor_app/?app=core_mosquitto) and set up Home Assistant's [MQTT integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt); this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it.
+An MQTT broker is needed for the `mqtt` API and for entities that use MQTT: `ha.entity.*` entities use it when the TypeDaemon integration isn't set up in Home Assistant, or when the HA plugin's `entities` option is `mqtt`. With the integration set up, only the `mqtt` API needs MQTT. Install the [Mosquitto broker add-on](https://my.home-assistant.io/redirect/supervisor_app/?app=core_mosquitto) and set up Home Assistant's [MQTT integration](https://my.home-assistant.io/redirect/config_flow_start/?domain=mqtt); this add-on picks up the broker from the Supervisor. Reading state, calling services, helpers (`ha.input.*`), custom actions and camera streams work without it.
 
 ## Companion integration
 

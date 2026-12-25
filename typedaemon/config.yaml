@@ -36,4 +36,4 @@ schema:
   tailcat: bool
 name: TypeDaemon
 slug: typedaemon
-version: 0.8.1
+version: 0.9.0
