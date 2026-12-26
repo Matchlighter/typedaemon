@@ -106,6 +106,26 @@ Commands from HA go to the entity's handlers. Most domains (switch, fan, climate
 
 A lock with a `code_format` passes the code the user entered to `on_lock`, `on_unlock` and `on_open`, on both backends. A scene's `on_pressed(transition?)` gets the activation's transition (in seconds) over the integration only, since HA's MQTT scene doesn't send it. An event's `fire(type, attributes?)` puts `attributes` on the event entity's state. An update's `on_install(options?)` gets HA's chosen `version` and `backup` over the integration, when the `specific_version` / `backup` options are set; over MQTT those options are ignored with a warning (HA's MQTT update can't carry them) and `options` is not passed.
 
+To change a select's options after creating it, call `set_options()`. Once the entity is registered, it updates HA too, on both backends:
+
+```ts
+await select.set_options(["low", "high"]);
+```
+
+The classes can be extended, to give an entity methods and handlers of its own:
+
+```ts
+class SceneSelect extends ha.entity.select {
+    on_select_option = (option: string) => {
+        this.state = option;
+        ha.callService("scene.turn_on", {}, { entity_id: `scene.${option}` });
+    };
+}
+
+const scenes = new SceneSelect("scenes", { options: ["evening", "movie"] });
+await ha.registerEntity(scenes);
+```
+
 ### Domains
 
 Each `ha.entity.*` class, which [backends](#entity-backends) it works over, and its [decorator](#decorators) form, if it has one. A class with more to say links to its own page:

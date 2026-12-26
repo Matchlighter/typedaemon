@@ -182,7 +182,15 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         await this.backend.reconfigure(this);
     }
 
+    /**
+     * Whether the entity's config has gone (or is going) to HA, so changes to it need `reconfigure()`. Until then the
+     * registration carries them: sent earlier (eg while the entity moves from another backend) they'd create it too soon
+     */
+    protected registered_in_ha = false;
+
     protected async _register_in_ha() {
+        this.registered_in_ha = true;
+        this._disposers.append(() => { this.registered_in_ha = false });
         await this.backend.register(this);
     }
 
