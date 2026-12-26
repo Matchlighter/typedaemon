@@ -11,6 +11,7 @@ import { homeAssistantApi } from './api';
 import { _entitySubApi } from './api_entities';
 import { EntityStore } from './entity_api/store';
 import { TDScene } from './entity_api/domains/scene';
+import { TDSelect } from './entity_api/domains/select';
 import { TDSensor } from './entity_api/domains/sensor';
 import { TDSwitch } from './entity_api/domains/switch';
 import type { WeatherState } from './entity_api/domains/weather';
@@ -356,6 +357,44 @@ describe("ha.entity decorators", () => {
         await flushPluginAnnotations(app);
         await registered[0].invoke("send_command", [["power"], { device: "tv" }]);
         expect(calls).toEqual([[app, ["power"], { device: "tv" }]]);
+    });
+});
+
+describe("ha.entity classes", () => {
+    it("can be subclassed, and register as the subclass", async () => {
+        const { api, published } = setup();
+        class Mode extends api.entity.select {
+            label = "Mode";
+            pick(option: string) { this.state = option; return this.label }
+            protected getStateFields() { return { label: this.label } }
+        }
+        const mode = new Mode("uuid:ent1", { options: ["a", "b"] });
+        expect(mode).toBeInstanceOf(Mode);
+        expect(mode).toBeInstanceOf(api.entity.select);
+        expect(mode).toBeInstanceOf(TDSelect);
+        expect(mode.domain).toBe("select");
+
+        await api.registerEntity(mode);
+        expect(mode.pick("b")).toBe("Mode");
+        expect(lastState(published)).toMatchObject({ state: "b", label: "Mode" });
+
+        class Hall extends Mode { pick(option: string) { return `hall ${super.pick(option)}` } }
+        expect(new Hall("ent2", { options: ["a"] }).pick("a")).toBe("hall Mode");
+    });
+
+    it("created directly are plain entities", () => {
+        const { api } = setup();
+        const select = new api.entity.select("ent1", { options: ["a"] });
+        expect(select).toBeInstanceOf(api.entity.select);
+        expect(select.constructor).toBe(TDSelect);
+    });
+
+    it("helpers can be subclassed", () => {
+        const { api } = setup();
+        class Flag extends api.input.boolean { flip() { return "flipped" } }
+        const flag = new Flag("flag", { domain: "input_boolean" });
+        expect(flag).toBeInstanceOf(Flag);
+        expect(flag.flip()).toBe("flipped");
     });
 });
 
