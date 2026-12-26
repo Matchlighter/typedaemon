@@ -321,8 +321,8 @@ export class WebsocketEntityBackend implements EntityBackend {
     }
 
     async reconfigure(entity: TDAbstractEntity<any>) {
-        // Until (re-)registered, the registration carries the change
-        if (this.registrations.get(entity)?.registered === false) return;
+        // Until (re-)registered, the registration carries the change. Without one HA doesn't have the entity (refused, or unlinking)
+        if (!this.registrations.get(entity)?.registered) return;
         await this.updateProperties(entity, entity["ha_properties"]());
     }
 

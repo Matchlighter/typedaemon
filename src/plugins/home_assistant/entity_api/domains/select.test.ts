@@ -95,4 +95,35 @@ describe("TDSelect.set_options", () => {
         await select.set_options(next); // changed in place since
         expect(requests).toHaveLength(1);
     });
+
+    it("sends the options again after a failed update", async () => {
+        const select = make();
+        const { store, requests } = await wsRegistered(select);
+        const update = vi.spyOn(store.backend as any, "request").mockRejectedValueOnce({ code: "timeout", message: "" });
+        await expect(select.set_options(["c"])).rejects.toMatchObject({ code: "timeout" });
+        update.mockRestore();
+        await select.set_options(["c"]);
+        expect(requests.map(r => r.ha_properties.options)).toEqual([["c"]]);
+        await select.set_options(["c"]);
+        expect(requests).toHaveLength(1);
+    });
+
+    it("sends nothing when HA refused the registration, or while unlinking", async () => {
+        const refused = make();
+        const ctx = fakeWsStore();
+        (refused as any)._bound_store = ctx.store;
+        ctx.conn.failNext = { code: "unsupported_domain", message: "" };
+        await expect((refused as any)._register_in_ha()).rejects.toMatchObject({ code: "unsupported_domain" });
+        await refused.set_options(["c"]);
+        expect(ctx.requests).toEqual([]);
+
+        const select = make();
+        const { requests, conn } = await wsRegistered(select);
+        const unlinked = select.unlink();
+        await vi.waitFor(() => expect(conn.listenerCount()).toBe(0));
+        requests.length = 0;
+        await select.set_options(["c"]);
+        await unlinked;
+        expect(requests).toEqual([]);
+    });
 });

@@ -21,14 +21,23 @@ export class TDSelect extends EntityClass<string, SelectServices, SelectOptions>
 
     static { this._defaultAutocleaner(); }
 
+    /** The last `set_options()` didn't reach HA */
+    private options_unsent = false;
+
     /**
      * Change the options that can be selected. HA is updated if the entity is registered, unless they're the same.
      * `state` is left as it is: assign it too if it's no longer one of them.
      */
     async set_options(options: string[]) {
-        if (comparer.structural(this.options.options, options)) return;
+        if (!this.options_unsent && comparer.structural(this.options.options, options)) return;
         (this as { options: TDSelect["options"] }).options = { ...this.options, options: [...options] };
-        if (this.registered_in_ha) await this.reconfigure();
+        this.options_unsent = false;
+        try {
+            await this.reconfigure();
+        } catch (ex) {
+            this.options_unsent = true;
+            throw ex;
+        }
     }
 
     protected optimistic_updates(): OptimisticUpdates<SelectServices> {

@@ -177,16 +177,14 @@ abstract class TDAbstractEntity<T> extends TDEntity<T> {
         }
     }
 
-    /** Send the entity's config to HA again (eg after changing options) */
+    /** Send the entity's config to HA again (eg after changing options). Until it's registered, the registration carries it */
     async reconfigure() {
+        if (!this.registered_in_ha) return;
         await this.backend.reconfigure(this);
     }
 
-    /**
-     * Whether the entity's config has gone (or is going) to HA, so changes to it need `reconfigure()`. Until then the
-     * registration carries them: sent earlier (eg while the entity moves from another backend) they'd create it too soon
-     */
-    protected registered_in_ha = false;
+    /** Whether registering in HA has begun. Config sent before (eg while the entity moves from another backend) would create it too soon */
+    private registered_in_ha = false;
 
     protected async _register_in_ha() {
         this.registered_in_ha = true;
