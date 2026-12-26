@@ -1,7 +1,7 @@
 
 import * as babel from "@babel/core"
 import { MacroAttachment, attachableMacrosPlugin } from "./attachable_macros";
-import { stripTypeOnlyFieldsPlugin } from "./strip_type_only_fields";
+import { stripTypeOnlyMembersPlugin } from "./strip_type_only_members";
 
 import { default as resumableMacro } from "./resumable_transformer"
 
@@ -18,7 +18,7 @@ export const APP_BABEL_CONFIG: babel.TransformOptions = {
         ['@babel/preset-typescript'],
     ],
     plugins: [
-        stripTypeOnlyFieldsPlugin,
+        stripTypeOnlyMembersPlugin,
         ['babel-plugin-macros', {}],
         ["@babel/plugin-proposal-decorators", { version: "2023-05" }],
         [attachableMacrosPlugin, {

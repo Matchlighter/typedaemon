@@ -4,7 +4,7 @@ import { SourceMapConsumer } from "source-map";
 import { compileApp, useResumableHarness } from "../../test/helpers/resumable";
 import { APP_BABEL_CONFIG } from ".";
 
-describe("type-only fields next to decorated accessors (td-hy4)", () => {
+describe("type-only members next to decorated accessors (td-hy4)", () => {
     const h = useResumableHarness();
 
     /** Like `persistence.property`: a member-expression decorator, which Babel hoists out of the class */
@@ -16,11 +16,14 @@ describe("type-only fields next to decorated accessors (td-hy4)", () => {
         ["declare", `declare show: any;`],
         ["static declare", `static declare show: any;`],
         ["definite", `show!: any;`],
-    ])("a class with an %s field before them runs", (_kind, field) => {
+        ["definite private", `#show!: any;`],
+        ["abstract computed method", `abstract [KEY](): any;`],
+        ["abstract computed accessor", `abstract accessor [KEY]: any;`],
+    ])("a class with an %s member before them runs", (kind, member) => {
         const { B } = compileApp(`
             const KEY = "show";
             abstract class A {
-                ${field}
+                ${member}
                 @persistence.property accessor a = 1;
                 @persistence.property accessor b = 2;
             }
@@ -28,7 +31,7 @@ describe("type-only fields next to decorated accessors (td-hy4)", () => {
         `, { persistence });
         const b = new B();
         expect([b.a, b.b]).toEqual([1, 2]);
-        expect("show" in b).toBe(false);
+        if (!kind.includes("accessor")) expect("show" in b).toBe(false); // Babel emits abstract accessors
     });
 
     it("an anonymous default-exported class runs", () => {
