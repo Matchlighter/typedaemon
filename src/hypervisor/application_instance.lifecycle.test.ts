@@ -6,7 +6,7 @@ import { EventEmitter } from 'events';
 vi.mock('./logging', () => ({ createDomainLogger: () => ({ logMessage() { }, close() { } }), NUMERIC_LOG_LEVELS: {}, logMessage: vi.fn(), logPluginClientMessage: vi.fn(), CONSOLE_METHODS: ['log', 'info', 'warn', 'error', 'debug'] }));
 vi.mock('./sentry', () => ({ captureExceptionWithSourceMaps: vi.fn() }));
 // No real package installs
-vi.mock('./packages', () => ({ installDependencies: vi.fn(async () => { }) }));
+vi.mock('./packages', () => ({ installChangedDependencies: vi.fn(async () => { }) }));
 
 import { PluginNotStartedError } from '../plugins/base';
 import { ApplicationInstance } from './application_instance';
