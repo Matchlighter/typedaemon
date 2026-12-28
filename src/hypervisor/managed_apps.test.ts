@@ -44,6 +44,31 @@ describe('AppNamespace runtime stop override', () => {
         expect(overrides).toEqual(['a']);
     });
 
+    it("stops an app without waiting for another app's start", async () => {
+        const { ns } = setup({ a: {} });
+        await Promise.all(ns.sync({ a: {} }));
+        vi.spyOn(FakeInstance.prototype, '_start').mockReturnValue(new Promise(() => { }));
+        ns.sync({ a: {}, b: {} });
+        const a = ns.getInstance('a');
+        const outcome = await Promise.race([ns.stopInstance('a').then(() => 'stopped'), new Promise(r => setTimeout(r, 500, 'waiting'))]);
+        expect(outcome).toBe('stopped');
+        expect(a.state).toBe('stopped');
+    });
+
+    it('waits for the own start of an app before shutting it down', async () => {
+        const { ns } = setup({ a: {} });
+        let finish: () => void;
+        vi.spyOn(FakeInstance.prototype, '_start').mockReturnValue(new Promise<void>(r => { finish = r }));
+        ns.sync({ a: {} });
+        const a = ns.getInstance('a');
+        const stopped = ns.stopInstance('a');
+        await new Promise(r => setTimeout(r, 20));
+        expect(a.state).toBe('stopping');
+        finish();
+        await stopped;
+        expect(a.state).toBe('stopped');
+    });
+
     it('sync does not restart an overridden app', async () => {
         const { ns } = setup();
         await Promise.all(ns.sync({ a: {}, b: {} }));
