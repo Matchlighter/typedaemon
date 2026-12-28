@@ -1,5 +1,6 @@
 
 import { mapStackTrace } from "../app_transformer/source_maps";
+import { appTranspiler } from "../app_transformer/transpiler";
 import chalk from 'chalk';
 import type { AppLifecycle } from '../common/shared_types';
 import deepEqual from 'deep-eql';
@@ -485,6 +486,10 @@ export class ApplicationInstance extends BaseInstance<AppConfiguration, Applicat
     }
 
     private async compileModule() {
+        // Off the main thread, which other apps are running on
+        await appTranspiler.prepare(this.entrypoint);
+        this.assert_not_shutdown();
+
         return await this.invoke(async () => {
             const vm = await this.vm();
             return vm.runFile(this.entrypoint);
