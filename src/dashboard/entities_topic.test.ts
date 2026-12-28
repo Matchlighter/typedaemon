@@ -11,9 +11,9 @@ function setup(initial: GlobalEntityRow[] = [row('a', 'x')]) {
         list: async () => current,
         onChange: f => { cb = f; return () => { cb = undefined } },
     };
-    return { topic: entitiesTopic(source), fire: () => cb?.(), set: (r: GlobalEntityRow[]) => { current = r } };
+    return { topic: entitiesTopic(source, { coalesceMs: 0 }), source, fire: () => cb?.(), set: (r: GlobalEntityRow[]) => { current = r } };
 }
-const flush = () => new Promise(r => setImmediate(r));
+const flush = () => new Promise(r => setTimeout(r, 5));
 
 describe('entities topic', () => {
     it('snapshots the entities of every app', async () => {
@@ -41,5 +41,15 @@ describe('entities topic', () => {
         off();
         set([]); fire(); await flush();
         expect(emitted).toEqual([]);
+    });
+
+    it('re-reads once for a burst of changes', async () => {
+        const { topic, source, fire } = setup();
+        topic.subscribe(undefined, () => { });
+        await flush();
+        const list = vi.spyOn(source, 'list');
+        for (let i = 0; i < 20; i++) fire();
+        await flush();
+        expect(list).toHaveBeenCalledTimes(1);
     });
 });

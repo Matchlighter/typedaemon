@@ -7,9 +7,9 @@ function setup(initial = 2) {
         entities: { count: async () => n, onChange: f => { cb = f; return () => { cb = undefined } } },
         broken: { count: () => { throw new Error('x') }, onChange: () => () => { } },
     };
-    return { topic: countsTopic(sources), fire: () => cb?.(), set: (v: number) => { n = v }, subscribed: () => !!cb };
+    return { topic: countsTopic(sources, { coalesceMs: 0 }), sources, fire: () => cb?.(), set: (v: number) => { n = v }, subscribed: () => !!cb };
 }
-const flush = () => new Promise(r => setImmediate(r));
+const flush = () => new Promise(r => setTimeout(r, 5));
 
 describe('counts topic', () => {
     it('snapshots totals, omitting failed ones', async () => {
@@ -33,5 +33,15 @@ describe('counts topic', () => {
         expect(subscribed()).toBe(true);
         off();
         expect(subscribed()).toBe(false);
+    });
+
+    it('re-counts once for a burst of changes', async () => {
+        const { topic, sources, fire } = setup();
+        topic.subscribe(undefined, () => { });
+        await flush();
+        const count = vi.spyOn(sources.entities, 'count');
+        for (let i = 0; i < 20; i++) fire();
+        await flush();
+        expect(count).toHaveBeenCalledTimes(1);
     });
 });
