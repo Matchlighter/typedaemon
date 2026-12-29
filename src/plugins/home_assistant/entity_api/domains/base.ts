@@ -17,7 +17,7 @@ export class EntityClass<T, S extends Record<string, any[]>, O = {}> extends TDA
         super(id, options);
     }
 
-    /** The options the entity was created with */
+    /** The entity's options */
     declare readonly options: Readonly<TDAbstractEntityOptions & O>;
 
     @observable private accessor _state: T;
