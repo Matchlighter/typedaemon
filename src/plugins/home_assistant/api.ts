@@ -12,7 +12,7 @@ import { TDDevice } from "./entity_api";
 import { applicationDevice } from "./entity_api/device";
 import { EventDataFilter, matchEventData } from "./event_filter";
 import { domain_entities } from "./entity_api/domains";
-import type { HassEntityIdLike, HassEntityRecord, HassServiceName, ServiceCallArgs, StringLike } from "./entity_ids";
+import type { HassEntityIdLike, HassEntityRecord, HassServiceName, ActionCallArgs, StringLike } from "./entity_ids";
 import { EntityClassOptions } from "./entity_api/domains/base";
 import { toStoreSearch, type HassEntitySearch } from "./entity_search";
 import { HomeAssistantPlugin } from "./plugin";
@@ -93,11 +93,19 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
     // ========= Service Helpers ========= //
 
     /**
-     * Call a Home Assistant action (service): `ha.callService("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })`.
+     * Call a Home Assistant action (service): `ha.callAction("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })`.
      * Resolves once HA has handled the call.
      */
-    function callService<S extends StringLike<HassServiceName>>(...params: ServiceCallArgs<S>) {
-        return _plugin().callService<S>(...params);
+    function callAction<S extends StringLike<HassServiceName>>(...params: ActionCallArgs<S>) {
+        return _plugin().callAction<S>(...params);
+    }
+
+    /**
+     * Call a Home Assistant action and get its response data: `await ha.queryAction("weather.get_forecasts", { type: "daily" }, { entity_id: "weather.home" })`.
+     * Rejects if the action doesn't return any.
+     */
+    function queryAction<S extends StringLike<HassServiceName>>(...params: ActionCallArgs<S>) {
+        return _plugin().queryAction<S>(...params);
     }
 
     /** Turn a `switch`, `light`, `fan` (or other `homeassistant.*` domain) entity off if it is on, else on */
@@ -117,7 +125,7 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
             service = 'turn_off';
         }
 
-        return await _plugin().callService(`${domain}.${service}`, { entity_id: ent.entity_id })
+        return await _plugin().callAction(`${domain}.${service}`, { entity_id: ent.entity_id })
     }
 
     // async function findRelatedDevices(entity: HassEntity) {
@@ -405,8 +413,15 @@ export function homeAssistantApi(plugin_instace: HomeAssistantPlugin) {
         input,
         /** Same as `ha.input.button` */
         button: input.button,
-        /** Call a Home Assistant action (service): `ha.callService("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })` */
-        callService,
+        /** Call a Home Assistant action (service): `ha.callAction("light.turn_on", { brightness: 255 }, { entity_id: "light.kitchen" })` */
+        callAction,
+        /**
+         * Call a Home Assistant action and get its response data. Rejects if the action doesn't return any:
+         * `await ha.queryAction("weather.get_forecasts", { type: "daily" }, { entity_id: "weather.home" })`
+         */
+        queryAction,
+        /** @deprecated Renamed to `callAction` */
+        callService: callAction,
         /** Ids of the entities related to an entity (by HA's `search/related`) */
         findRelatedEntities,
         // findRelatedDevices,

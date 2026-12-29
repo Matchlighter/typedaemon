@@ -68,7 +68,7 @@ export default class Laundry extends Application {
     @resumable
     async remind(machine: string, attempt: number) {
         for (; attempt < 3; attempt++) {
-            await ha.callService("notify.notify", { message: `The ${machine} is done` });
+            await ha.callAction("notify.notify", { message: `The ${machine} is done` });
             // Done once the door opens; otherwise remind again in 30 minutes
             if (await wait.within(() => ha.states["binary_sensor.laundry_door"]?.state == "on", "30m")) return;
         }
@@ -80,7 +80,7 @@ Mark an async method of your app class with [`@resumable`](/api/functions/_td.re
 
 Things to know:
 
-- **Await resumable things.** A resumable can only be saved while it waits on something resumable: `sleep`, `sleep_until`, `wait`, or another `@resumable` method (including one on another app via [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`). While it waits on an ordinary promise, such as `ha.callService`, it keeps running until it reaches such a point. At shutdown, TypeDaemon waits up to 5 seconds for that.
+- **Await resumable things.** A resumable can only be saved while it waits on something resumable: `sleep`, `sleep_until`, `wait`, or another `@resumable` method (including one on another app via [`get_app`](/api/functions/_td.get_app)`(id).callMethod(...)`). While it waits on an ordinary promise, such as `ha.callAction`, it keeps running until it reaches such a point. At shutdown, TypeDaemon waits up to 5 seconds for that.
 - **Keep the state serializable.** Everything the method can reach must be JSON-serializable when it is saved. Errors are kept as their name, message and stack. A resumable that holds anything else at shutdown, such as a function or a class instance, can't be saved. It is given up on: the shutdown log says why, and the dashboard lists it as failed.
   - Home Assistant objects from the plugin's store, such as `ha.states["light.kitchen"]` or a device, are the exception: they are saved as a reference and come back as the live object after the restart. If it no longer exists then, the resume fails (and is retried at the next start).
   - An object with getters is saved as the values its getters return at shutdown, and comes back as a plain object without them.
@@ -104,7 +104,7 @@ export default class Laundry extends Application {
     // Only one run at a time; calling again restarts it. Saved at shutdown like a @resumable.
     @script({ mode: "restart", shutdown: "suspend" })
     async night_mode() {
-        await ha.callService("light.turn_off", {}, { area_id: "laundry" });
+        await ha.callAction("light.turn_off", {}, { area_id: "laundry" });
         await sleep(8 * 60 * 60 * 1000);
     }
 }

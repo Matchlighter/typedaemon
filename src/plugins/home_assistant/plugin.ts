@@ -38,7 +38,7 @@ import { internal_sleep } from '../../util';
 import { Plugin, get_plugin, handle_client_error, type PluginConnectionState } from '../base';
 import { MqttPlugin } from '../mqtt/plugin';
 import { HomeAssistantApi, homeAssistantApi } from './api';
-import { syncEntityTypes, type EntityTypesConfig, type HassServiceName, type ServiceCallArgs, type StringLike } from './entity_ids';
+import { syncEntityTypes, type EntityTypesConfig, type HassServiceName, type ActionCallArgs, type StringLike } from './entity_ids';
 import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_cleaning';
 import { pickHaBaseUrl } from './base_url';
 import { checkIntegration, describeIntegrationStatus, integrationStatusRow, sameIntegrationStatus, type IntegrationStatus } from './integration_compat';
@@ -163,7 +163,7 @@ export interface HomeAssistantPluginConfig {
 
     /**
      * Generate types of the entity IDs in Home Assistant (`HassEntityIds`, `HassSensorIds`, ...), its areas, floors and
-     * labels (`HassAreaRef`, ...) and its services (typing `callService`), via ha-typegen. Enabled (for all entities and
+     * labels (`HassAreaRef`, ...) and its services (typing `callAction`), via ha-typegen. Enabled (for all entities and
      * services) by default; set to `false` to disable.
      */
     entity_types?: EntityTypesConfig | false;
@@ -239,13 +239,25 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeA
     }
 
     /**
-     * Call a Home Assistant service (`"domain.service"`). With generated service types (see `entity_types`), the name
-     * suggests known services, and data and target are typed from each service's fields. Other service names (unknown,
+     * Call a Home Assistant action (`"domain.action"`). With generated action types (see `entity_types`), the name
+     * suggests known actions, and data and target are typed from each action's fields. Other action names (unknown,
      * or a plain `string`) take untyped data and target.
      */
-    async callService<S extends StringLike<HassServiceName>>(...[serviceStr, data, target]: ServiceCallArgs<S>): Promise<unknown> {
-        const [domain, service] = serviceStr.split('.')
+    async callAction<S extends StringLike<HassServiceName>>(...[action, data, target]: ActionCallArgs<S>): Promise<unknown> {
+        const [domain, service] = action.split('.')
         return await callService(this._ha_api, domain, service, data, target);
+    }
+
+    /** Like {@link callAction}, but resolves with the action's response data. Rejects if the action doesn't return any */
+    async queryAction<S extends StringLike<HassServiceName>>(...[action, data, target]: ActionCallArgs<S>): Promise<any> {
+        const [domain, service] = action.split('.')
+        const { response } = await callService(this._ha_api, domain, service, data, target, true) as { response: unknown };
+        return response;
+    }
+
+    /** @deprecated Renamed to {@link callAction} */
+    async callService<S extends StringLike<HassServiceName>>(...params: ActionCallArgs<S>): Promise<unknown> {
+        return await this.callAction<S>(...params);
     }
 
     /** Subscribe to HA's services (re-notified as services are registered/removed). Returns an unsubscriber. */

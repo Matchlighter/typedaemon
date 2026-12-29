@@ -63,7 +63,7 @@ export default class Hello extends Application {
     @ha.subscribe_state("binary_sensor.front_door")
     async door_changed(new_state: HassEntity) {
         if (new_state?.state == "on") {
-            await ha.callService("notify.notify", { message: "Front door opened" });
+            await ha.callAction("notify.notify", { message: "Front door opened" });
         }
     }
 }

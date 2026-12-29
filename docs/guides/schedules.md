@@ -11,12 +11,12 @@ export default class Routines extends Application {
 
     @schedule.schedule("MON-FRI 7:30 AM")
     open_blinds() {
-        ha.callService("cover.open_cover", {}, { area_id: "bedroom" });
+        ha.callAction("cover.open_cover", {}, { area_id: "bedroom" });
     }
 
     @schedule.schedule("sunset-0:30")
     porch_light_on() {
-        ha.callService("light.turn_on", {}, { entity_id: "light.porch" });
+        ha.callAction("light.turn_on", {}, { entity_id: "light.porch" });
     }
 
     // Cron syntax works too
@@ -96,7 +96,7 @@ To branch on a timeout instead of catching an error, use [`wait.within(condition
 
 ```ts
 if (!await wait.within(() => ha.states["binary_sensor.front_door"]?.state == "off", "10m")) {
-    await ha.callService("notify.notify", { message: "The front door has been open for 10 minutes" });
+    await ha.callAction("notify.notify", { message: "The front door has been open for 10 minutes" });
 }
 ```
 
@@ -107,7 +107,7 @@ export default class Doorbell extends Application {
     @resumable
     async flash_porch() {
         for (let i = 0; i < 3; i++) {
-            await ha.callService("light.toggle", {}, { entity_id: "light.porch" });
+            await ha.callAction("light.toggle", {}, { entity_id: "light.porch" });
             await sleep(1000);
         }
         await wait("5m");

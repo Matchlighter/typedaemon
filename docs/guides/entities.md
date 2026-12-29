@@ -43,7 +43,7 @@ export default class Garage extends Application {
     // A button that calls the method when pressed
     @ha.entity.button({ id: "close", name: "Close garage" })
     close() {
-        ha.callService("cover.close_cover", {}, { entity_id: "cover.garage_door" });
+        ha.callAction("cover.close_cover", {}, { entity_id: "cover.garage_door" });
     }
 
     // Helpers are created in HA directly and need neither MQTT nor the integration

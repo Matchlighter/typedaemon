@@ -14,12 +14,15 @@ import type { HomeAssistantPlugin } from "./plugin";
 export type * from "ha-typegen";
 
 /**
- * Args of `callService` for service `S`: typed (see `HassServiceCall`) for generated services; untyped data and target
- * for any other service name, including a plain `string` (eg computed) or before service types are generated.
+ * Args of `callAction`/`queryAction` for action `S`: typed (see `HassServiceCall`) for generated actions; untyped data
+ * and target for any other action name, including a plain `string` (eg computed) or before action types are generated.
  */
-export type ServiceCallArgs<S extends string> = S extends keyof HassServiceRegistry
+export type ActionCallArgs<S extends string> = S extends keyof HassServiceRegistry
     ? HassServiceCall<S>
-    : [service: S, data?: Record<string, unknown>, target?: HassEntityServiceTarget];
+    : [action: S, data?: Record<string, unknown>, target?: HassEntityServiceTarget];
+
+/** @deprecated Renamed to `ActionCallArgs` */
+export type ServiceCallArgs<S extends string> = ActionCallArgs<S>;
 
 /** `entity_types` options of the `home_assistant` plugin config */
 export interface EntityTypesConfig {
@@ -44,7 +47,7 @@ export interface EntityTypesConfig {
     notify?: boolean;
 
     /**
-     * Generate service types (`HassServiceRegistry`), which type `callService`'s service name, data and target.
+     * Generate service types (`HassServiceRegistry`), which type `callAction`'s action name, data and target.
      * Default `true`
      */
     services?: boolean;
@@ -156,12 +159,12 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, user_config: Entity
     let paused = false;
     let resume_timer: ReturnType<typeof setTimeout>;
 
-    const callService = (service: string, data: any) => plugin.callService(service, data).catch((ex) => {
-        instance.logMessage("warn", `Failed to call ${service}:`, ex);
+    const callAction = (action: string, data: any) => plugin.callAction(action, data).catch((ex) => {
+        instance.logMessage("warn", `Failed to call ${action}:`, ex);
     });
 
     instance.clearIssue(ISSUE_KEY);
-    if (notify) callService("persistent_notification.dismiss", { notification_id });
+    if (notify) callAction("persistent_notification.dismiss", { notification_id });
 
     /** Write the latest entities, unless regenerations are over the rate limit */
     const flush = async () => {
@@ -173,7 +176,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, user_config: Entity
                 const message = `Home Assistant entities changed more than ${max_count} times within ${window}; entity type generation (plugin "${instance.id}") is paused until the rate drops`;
                 instance.logMessage("warn", message);
                 instance.raiseIssue(ISSUE_KEY, "warn", message);
-                if (notify) callService("persistent_notification.create", { notification_id, title: "TypeDaemon", message });
+                if (notify) callAction("persistent_notification.create", { notification_id, title: "TypeDaemon", message });
             }
             resume_timer = setTimeout(flush, counter.timeUntilAtMost(max_count));
             return;
@@ -183,7 +186,7 @@ export function syncEntityTypes(plugin: HomeAssistantPlugin, user_config: Entity
             paused = false;
             instance.logMessage("info", `Entity change rate has dropped; resuming entity type generation`);
             instance.clearIssue(ISSUE_KEY);
-            if (notify) callService("persistent_notification.dismiss", { notification_id });
+            if (notify) callAction("persistent_notification.dismiss", { notification_id });
         }
 
         if (!pending) return;
