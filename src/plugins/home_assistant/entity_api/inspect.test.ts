@@ -1,18 +1,18 @@
 import type { AutoCleanEntry } from "./auto_cleaning";
-import { listEntityRows, type EntityInspection } from "./inspect";
+import { entityIdsByUniqueId, listEntityRows, type EntityInspection } from "./inspect";
 
 const entry = (uuid: string, domain: string, name?: string): AutoCleanEntry =>
     ({ uuid, name, cleaner_key: `k-${domain}`, cleaner_opts: { id: uuid, domain } });
 
 const input = (over: Partial<EntityInspection> = {}): EntityInspection => ({
-    pluginId: 'ha', tracked: [], registry: {}, haEntities: {}, haStates: {}, persistedStateUuids: new Set(), ...over,
+    pluginId: 'ha', tracked: [], registry: {}, entityIds: new Map(), haStates: {}, persistedStateUuids: new Set(), ...over,
 });
 
 describe('listEntityRows', () => {
     it('lists tracked entities as linked, resolving the HA entity_id and state by unique id', () => {
         const rows = listEntityRows(input({
             tracked: [{ uuid: 'td-1-sensor-temp', domain: 'sensor', name: 'Temp' }],
-            haEntities: { 'sensor.temp': { entity_id: 'sensor.temp', unique_id: 'td-1-sensor-temp' } },
+            entityIds: entityIdsByUniqueId({ 'sensor.temp': { entity_id: 'sensor.temp', unique_id: 'td-1-sensor-temp' } }),
             haStates: { 'sensor.temp': { state: 21.4 } },
         }));
         expect(rows).toEqual([{
@@ -42,7 +42,7 @@ describe('listEntityRows', () => {
         const rows = listEntityRows(input({
             tracked: [{ uuid: 'a', domain: 'sensor' }],
             registry: { 'a-sensor': entry('a', 'sensor'), 'gone-switch': entry('gone', 'switch', 'Old') },
-            haEntities: { 'switch.old': { entity_id: 'switch.old', unique_id: 'gone' } },
+            entityIds: entityIdsByUniqueId({ 'switch.old': { entity_id: 'switch.old', unique_id: 'gone' } }),
             haStates: { 'switch.old': { state: 'unavailable' } },
         }));
         expect(rows.find(r => !r.linked)).toEqual({

@@ -27,8 +27,8 @@ export interface EntityInspection {
     tracked: Iterable<{ uuid: string; domain: string; entity_kind?: string; name?: string }>;
     /** The app's autoclean registry (`cuid` -> entry) */
     registry: Record<string, AutoCleanEntry>;
-    /** HA entity registry, by entity_id */
-    haEntities: Record<string, { entity_id: string; unique_id?: string }>;
+    /** See `entityIdsByUniqueId` */
+    entityIds: ReadonlyMap<string, string>;
     haStates: Record<string, { state: unknown }>;
     /** Uuids of entities registered with `persist_state` */
     persistedStateUuids: Set<string>;
@@ -37,14 +37,18 @@ export interface EntityInspection {
 /** Key of an entity in the autoclean registry. Keep in sync with `cleanerUUID` (auto_cleaning.ts) */
 export const entityCuid = (e: { uuid: string; domain: string; entity_kind?: string }) => `${e.uuid}-${e.entity_kind ?? e.domain}`;
 
+/** Entity_id by unique_id, of the entities in HA's registry. Reads all of them, so share the result between apps */
+export function entityIdsByUniqueId(haEntities: Record<string, { entity_id: string; unique_id?: string }>): ReadonlyMap<string, string> {
+    const ids = new Map<string, string>();
+    for (const e of Object.values(haEntities)) if (e.unique_id) ids.set(e.unique_id, e.entity_id);
+    return ids;
+}
+
 /** Merge tracked entities and the autoclean registry into rows: registry entries nobody tracks are the unlinked ones */
 export function listEntityRows(i: EntityInspection): AppEntityInfo[] {
-    const entityIdByUuid = new Map<string, string>();
-    for (const e of Object.values(i.haEntities)) if (e.unique_id) entityIdByUuid.set(e.unique_id, e.entity_id);
-
     const build = (uuid: string, domain: string, name: string | undefined, cuid: string, linked: boolean): AppEntityInfo => {
         // Input helpers use their HA entity_id as uuid
-        const entityId = entityIdByUuid.get(uuid) ?? (uuid.startsWith(`${domain}.`) ? uuid : undefined);
+        const entityId = i.entityIds.get(uuid) ?? (uuid.startsWith(`${domain}.`) ? uuid : undefined);
         const state = entityId !== undefined ? i.haStates[entityId]?.state : undefined;
         const row: AppEntityInfo = {
             key: `${i.pluginId}:${cuid}`, plugin: i.pluginId, domain,

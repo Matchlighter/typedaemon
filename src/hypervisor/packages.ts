@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import execa from "execa";
+import md5 from "md5";
 import * as path from "path";
 import { TD_MODULES_PATH } from "../common/util";
 import { LogLevel, logMessage } from "./logging";
@@ -78,6 +79,50 @@ export async function installDependencies({ dir, ...opts }: InstallOpts, depende
     if (dependencies) {
         await fs.promises.unlink(pkgjsonFile);
     }
+}
+
+/** Written into `node_modules` after a successful install, so removing that directory forces the next one */
+const INSTALLED_MARKER = ".typedaemon_installed";
+
+/** Hash of what an install in `dir` depends on; `undefined` if that can't be told from files in `dir` alone */
+async function installFingerprint({ dir, ...opts }: InstallOpts): Promise<string | undefined> {
+    const read = (file: string) => fs.promises.readFile(path.join(dir, file), "utf8").catch(() => null);
+
+    const pkgjson = await read("package.json");
+    if (pkgjson === null) return undefined;
+    const { dependencies, devDependencies, optionalDependencies, workspaces, scripts } = JSON.parse(pkgjson);
+    const versions = Object.values({ ...dependencies, ...devDependencies, ...optionalDependencies }) as string[];
+    // Local packages change without package.json changing, and install scripts may do anything
+    if (workspaces || versions.some(v => /^(file:|link:|portal:|\.{0,2}\/|~\/)/.test(v))) return undefined;
+    if (["preinstall", "install", "postinstall", "prepare"].some(s => scripts?.[s])) return undefined;
+
+    const patches = (await fs.promises.readdir(path.join(dir, "patches")).catch(() => [] as string[])).sort();
+    return md5(JSON.stringify([
+        process.version, // Native addons are built for it
+        opts, pkgjson,
+        await Promise.all(["yarn.lock", ".yarnrc", ".npmrc"].map(read)),
+        await Promise.all(patches.map(async p => [p, await read(path.join("patches", p))])),
+    ]));
+}
+
+/** `installDependencies` of `dir`'s package.json, unless nothing it depends on changed since the last successful one */
+export async function installChangedDependencies(opts: InstallOpts) {
+    const marker = path.join(opts.dir, "node_modules", INSTALLED_MARKER);
+    const installed = await fs.promises.readFile(marker, "utf8").catch(() => null);
+    if (installed !== null && installed === await installFingerprint(opts)) {
+        logMessage("debug", `Packages in ${opts.dir} are up to date`);
+        return;
+    }
+
+    logMessage("info", `Installing packages in ${opts.dir}`);
+    await fs.promises.rm(marker, { force: true });
+    await installDependencies(opts);
+
+    // Of the result: the install may have written yarn.lock
+    const fingerprint = await installFingerprint(opts);
+    if (!fingerprint) return;
+    await fs.promises.mkdir(path.dirname(marker), { recursive: true });
+    await fs.promises.writeFile(marker, fingerprint);
 }
 
 /**

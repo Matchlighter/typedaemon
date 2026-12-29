@@ -15,7 +15,7 @@ vi.mock("./logging", () => ({ logMessage: vi.fn() }));
 
 import execa from "execa";
 import { logMessage } from "./logging";
-import { installConfigDependencies, YARN_BIN } from "./packages";
+import { installChangedDependencies, installConfigDependencies, YARN_BIN } from "./packages";
 
 const yarnInstalls = () => (execa as any as Mock).mock.calls.filter(c => c[0] == YARN_BIN);
 
@@ -115,5 +115,63 @@ describe("installConfigDependencies", () => {
 
         expect(await readPkg()).toEqual(userPkg);
         expect(fs.existsSync(path.join(dir, "node_modules"))).toBe(true);
+    });
+});
+
+describe("installChangedDependencies", () => {
+    let dir: string;
+    const write = (file: string, content: string) => {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, file), content);
+    };
+    const pkg = (extra: any) => write("package.json", JSON.stringify({ name: "app", ...extra }));
+    const install = () => installChangedDependencies({ dir, devPackages: true });
+
+    beforeEach(() => {
+        (execa as any as Mock).mockClear();
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "td-install-"));
+    });
+    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    test.each([["no dependencies", {}], ["dependencies", { lodash: "^4.17.0" }]])("skips an unchanged install (%s)", async (_, dependencies) => {
+        pkg({ dependencies });
+        await install();
+        await install();
+        expect(yarnInstalls()).toHaveLength(1);
+    });
+
+    test.each<[string, () => void]>([
+        ["package.json", () => pkg({ dependencies: { lodash: "^4.0.0" } })],
+        ["yarn.lock", () => write("yarn.lock", "changed")],
+        ["a patch", () => write("patches/lodash+4.17.21.patch", "changed")],
+        ["node_modules (removed)", () => fs.rmSync(path.join(dir, "node_modules"), { recursive: true })],
+    ])("installs again after a change of %s", async (_, change) => {
+        pkg({ dependencies: { lodash: "^4.17.0" } });
+        await install();
+        change();
+        await install();
+        expect(yarnInstalls()).toHaveLength(2);
+    });
+
+    test.each([
+        ["local packages", { dependencies: { mine: "file:../mine" } }],
+        ["relative paths", { dependencies: { mine: "../mine" } }],
+        ["install scripts", { scripts: { postinstall: "node build.js" } }],
+    ])("always installs with %s", async (_, extra) => {
+        pkg(extra);
+        await install();
+        await install();
+        expect(yarnInstalls()).toHaveLength(2);
+    });
+
+    test("installs again after a failure", async () => {
+        pkg({ dependencies: { lodash: "^4.17.0" } });
+        await install();
+        pkg({ dependencies: { lodash: "^3.0.0" } });
+        (execa as any as Mock).mockImplementationOnce(() => Object.assign(Promise.resolve({ exitCode: 1, failed: true }), { stdout: { on() { } }, stderr: { on() { } } }));
+        await expect(install()).rejects.toThrow();
+        pkg({ dependencies: { lodash: "^4.17.0" } });
+        await install();
+        expect(yarnInstalls()).toHaveLength(3);
     });
 });

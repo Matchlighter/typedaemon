@@ -1,6 +1,5 @@
 
 
-import * as babel from "@babel/core";
 import * as fs from "fs";
 import * as json5 from 'json5';
 import * as Module from "module";
@@ -10,8 +9,8 @@ import * as path from "path";
 import { loadTsConfig } from "load-tsconfig";
 import { createMatchPath } from 'tsconfig-paths';
 
-import { APP_BABEL_CONFIG } from "../app_transformer";
 import { registerSourceMap } from "../app_transformer/source_maps";
+import { APP_SOURCE_EXTENSIONS, appTranspiler } from "../app_transformer/transpiler";
 import { toMs, type Duration } from "../common/duration";
 import { PATH_ALIASES } from "../common/daemon_modules";
 import { parseYaml } from "../common/ha_yaml";
@@ -88,7 +87,6 @@ const SYSTEM_MODULES: (string | RegExp)[] = [
     'typedaemon',
     'axios',
 ]
-const EXTENSIONS = ["js", "ts", "jsx", "tsx"];
 
 function isSystemModule(x: string) {
     let matched = false;
@@ -249,7 +247,7 @@ export async function createApplicationVM(app: ApplicationInstance) {
     app.cleanups.append(() => sandboxTimers.clearAll());
 
     const vm = new VM.NodeVM({
-        sourceExtensions: EXTENSIONS,
+        sourceExtensions: APP_SOURCE_EXTENSIONS,
 
         sandbox: {
             ...sandboxTimers.globals,
@@ -263,10 +261,7 @@ export async function createApplicationVM(app: ApplicationInstance) {
         compiler: (code, filename) => {
             if (filename.includes("node_modules")) return code;
 
-            const result = babel.transformSync(code, {
-                ...APP_BABEL_CONFIG,
-                filename,
-            })
+            const result = appTranspiler.transpile(code, filename);
 
             const sourceMapCleanup = registerSourceMap(filename, result.map);
             app.cleanups.append(sourceMapCleanup);

@@ -478,7 +478,8 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
         await this._restart(instance.id, instance, cause, undefined, changed);
     }
 
-    private _startupPromise: Promise<any>;
+    /** Starts in flight, by instance */
+    private readonly startups = new Map<T, Promise<void>>();
 
     // Tail of the queue of exclusive-access work per id; starts wait for it
     private exclusive = new Map<string, Promise<void>>();
@@ -539,7 +540,7 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
 
         this.instances[id] = instance;
 
-        const prom = this._startupPromise = (async () => {
+        const prom = (async () => {
             await this.waitForExclusiveAccess(id);
             let markDone: () => void;
             this.pastGate.set(id, { instance, done: new Promise<void>(r => { markDone = r }) });
@@ -549,10 +550,11 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
                 this.logMessage("error", `${this.name} '${id}' failed while starting up: `, ex.message);
                 // We're intentionally forgoing immediate shutdown and cleanup - this allows the app's config watcher to remain active and restart the app
             }
-            this._startupPromise = null;
             if (this.pastGate.get(id)?.instance === instance) this.pastGate.delete(id);
             markDone!();
+            this.startups.delete(instance);
         })();
+        this.startups.set(instance, prom);
 
         return prom;
     }
@@ -579,11 +581,12 @@ export class AppNamespace<C extends BaseInstanceConfig = BaseInstanceConfig, A e
                 await this.waitForExclusiveAccess(id);
                 // Show (and enforce) `stopping` now: a start still in flight aborts at its next checkpoint instead of running on for up to the wait below
                 instance.beginShutdown();
-                // Handle starting state (should probably wait for it to finish and then stop it)
-                if (this._startupPromise) {
+                // Let its own start finish (or abort) first. Other instances' starts don't matter here
+                const startup = this.startups.get(instance);
+                if (startup) {
                     try {
-                        await timeoutPromise(5000, this._startupPromise, () => {
-                            this.logMessage("warn", `Shutting down an app that never finished startup`);
+                        await timeoutPromise(5000, startup, () => {
+                            this.logMessage("warn", `Shutting down ${this.name} '${id}', which never finished startup`);
                         })
                     } catch (ex) { }
                 }

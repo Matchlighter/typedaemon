@@ -21,7 +21,7 @@ import * as ws from "ws";
 import objectHash from 'object-hash';
 
 import { HAMobXStore } from 'ha-mobx-store';
-import { comparer, reaction, toJS, when } from 'mobx';
+import { comparer, computed, reaction, toJS, when, type IComputedValue } from 'mobx';
 import { TypedEmitter } from 'tiny-typed-emitter';
 
 import type { ApplicationInstance } from '../../hypervisor/application_instance';
@@ -43,7 +43,7 @@ import { autoCleanEntitiesKey, destroyUnlinkedEntity } from './entity_api/auto_c
 import { pickHaBaseUrl } from './base_url';
 import { checkIntegration, describeIntegrationStatus, integrationStatusRow, sameIntegrationStatus, type IntegrationStatus } from './integration_compat';
 import { partialHaConnection, resolveHaConnection } from './connection';
-import { listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
+import { entityIdsByUniqueId, listEntityRows, type AppEntityInfo, type EntityStateInfo } from './entity_api/inspect';
 import { EntityStore, systemEntitiesMode, type SystemEntitiesMode } from './entity_api/store';
 import { type EntitiesOption, type EntityBackendKind, backendKindForOption } from './entity_api/backends';
 
@@ -275,7 +275,7 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeA
             pluginId: this[HyperWrapper].id,
             tracked,
             registry: storage.getValue(autoCleanEntitiesKey(this)) ?? {},
-            haEntities: (this._synced_store?.get("entity") ?? {}) as any,
+            entityIds: this._entity_ids?.get() ?? new Map(),
             haStates: (this._synced_store?.get("state") ?? {}) as any,
             persistedStateUuids: new Set(storage.keys.filter(k => k.startsWith(ENTITY_STATE_KEY_PREFIX)).map(k => k.slice(ENTITY_STATE_KEY_PREFIX.length))),
         });
@@ -415,6 +415,8 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeA
     // }
 
     _synced_store: HAMobXStore;
+    /** Shared by every app's entity rows, so a registry change is indexed once rather than once per app and reader */
+    private _entity_ids?: IComputedValue<ReadonlyMap<string, string>>;
 
     get ha_config() { return this._synced_store.ha_config }
 
@@ -515,7 +517,8 @@ export class HomeAssistantPlugin extends Plugin<HomeAssistantPluginConfig, HomeA
             },
         });
 
-        this._synced_store = new HAMobXStore(this._ha_api);
+        const store = this._synced_store = new HAMobXStore(this._ha_api);
+        this._entity_ids = computed(() => entityIdsByUniqueId((store.get("entity") ?? {}) as any), { keepAlive: true, equals: comparer.structural });
         this._synced_store.enableEntityIndex();
         this.startEntityTypes();
         this.addCleanup(reaction(() => Object.keys(this.entities ?? {}).length, () => this.connectionChanged()));
