@@ -132,7 +132,7 @@ class InputEntity<T> extends TDEntity<T> {
         }
 
         const [service, data] = this.serviceForValue(value);
-        this.plugin.callService(service, { entity_id: this.uuid, ...data }).catch(ex => {
+        this.plugin.callAction(service, { entity_id: this.uuid, ...data }).catch(ex => {
             this.application?.logMessage("error", `Couldn't set ${this.uuid} in HA:`, ex);
         });
     }

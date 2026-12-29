@@ -163,11 +163,11 @@ describe("input helpers: accessor default and `initial`", () => {
 
 describe("input helpers: assigning the value calls the domain's service", () => {
     const set = (domain: string, value: any) => {
-        const callService = vi.fn(async (..._args: any[]) => { });
+        const callAction = vi.fn(async (..._args: any[]) => { });
         const e = new InputEntity<any>("x", { domain });
-        (e as any)._bound_store = { plugin: { callService } };
+        (e as any)._bound_store = { plugin: { callAction } };
         e.state = value;
-        return callService.mock.calls[0];
+        return callAction.mock.calls[0];
     };
 
     it.each<[string, any, string, Record<string, any>]>([

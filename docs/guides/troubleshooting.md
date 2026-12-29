@@ -76,7 +76,7 @@ The model is the same: long-running apps, configured in one place, with access t
 | `self.get_state("light.x")` | `ha.states["light.x"]?.state` |
 | `self.listen_state(cb, "light.x")` | `@ha.subscribe_state("light.x")` |
 | `self.listen_event(cb, "zha_event", device_id=...)` | `@ha.subscribe_events("zha_event", { device_id: ... })` |
-| `self.call_service("light/turn_on", entity_id=...)` | `ha.callService("light.turn_on", {}, { entity_id: ... })` |
+| `self.call_service("light/turn_on", entity_id=...)` | `ha.callAction("light.turn_on", {}, { entity_id: ... })` |
 | `self.run_daily(cb, "07:00:00")` | `@schedule.schedule("7:00 AM")` |
 | `self.run_at_sunset(cb, offset=...)` | `@schedule.schedule("sunset+0:30")` |
 | `self.run_in(cb, 300)` | `schedule.run_in("5m")(cb)` |

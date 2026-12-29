@@ -96,7 +96,7 @@ door_changed(new_state: HassEntity, old_state: HassEntity, entity_id: string) {
 ```ts
 @ha.subscribe_events("zha_event", { device_id: "abc123", command: "on" })
 remote_on(event: HassEvent) {
-    ha.callService("light.turn_on", { brightness_pct: 100 }, { entity_id: "light.living_room" });
+    ha.callAction("light.turn_on", { brightness_pct: 100 }, { entity_id: "light.living_room" });
 }
 ```
 
@@ -107,7 +107,7 @@ remote_on(event: HassEvent) {
 ```ts
 @when<House>(self => !self.anyone_home && ha.states["light.living_room"]?.state == "on", { for: "10m" })
 lights_left_on() {
-    ha.callService("light.turn_off", {}, { area_id: "living_room" });
+    ha.callAction("light.turn_off", {}, { area_id: "living_room" });
 }
 ```
 
@@ -123,21 +123,32 @@ const stop = ha.subscribe_state("sensor.outdoor_temperature")((new_state) => {
 });
 
 const dispose = when(() => Number(ha.states["sensor.outdoor_temperature"]?.state) < 0, { repeat: { interval: "1h" } })(() => {
-    ha.callService("notify.notify", { message: "It's freezing outside" });
+    ha.callAction("notify.notify", { message: "It's freezing outside" });
 });
 ```
 
-## Calling services
+## Calling actions
 
-`ha.callService(service, data, target?)` calls an HA service (an "action" in current HA terms) and returns a promise:
+`ha.callAction(action, data, target?)` calls an HA action (formerly called a "service") and returns a promise:
 
 ```ts
-await ha.callService("light.turn_on", { brightness_pct: 40, transition: 2 }, { entity_id: ["light.kitchen", "light.hallway"] });
-await ha.callService("climate.set_temperature", { temperature: 20 }, { area_id: "bedroom" });
-await ha.callService("notify.mobile_app_phone", { message: "Washer is done" });
+await ha.callAction("light.turn_on", { brightness_pct: 40, transition: 2 }, { entity_id: ["light.kitchen", "light.hallway"] });
+await ha.callAction("climate.set_temperature", { temperature: 20 }, { area_id: "bedroom" });
+await ha.callAction("notify.mobile_app_phone", { message: "Washer is done" });
 ```
 
-With service types generated, the service name suggests known services, and data and target are typed from each service's fields (target only where the service takes one). Other names (unknown services, or a plain `string` such as a computed name) take untyped data and target. The result is untyped (`Promise<unknown>`). If two HA plugins generate different fields for the same service, TypeScript reports a conflicting declaration (TS2717); exclude it from one with `entity_types.service_domains` or `services: false`.
+`ha.queryAction` takes the same arguments and resolves with the action's response data, for actions that return some:
+
+```ts
+const forecasts = await ha.queryAction("weather.get_forecasts", { type: "daily" }, { entity_id: "weather.home" });
+console.log(forecasts["weather.home"].forecast[0].temperature);
+```
+
+HA rejects the call if the action doesn't return a response. The response is untyped (`any`).
+
+With action types generated, the action name suggests known actions, and data and target are typed from each action's fields (target only where the action takes one). Other names (unknown actions, or a plain `string` such as a computed name) take untyped data and target. If two HA plugins generate different fields for the same action, TypeScript reports a conflicting declaration (TS2717); exclude it from one with `entity_types.service_domains` or `services: false`.
+
+`ha.callService` is the deprecated name of `ha.callAction`.
 
 `ha.toggleSwitch(state)` toggles a switch, light or fan from its state object. `ha.findRelatedEntities(entity)` returns the other entities on the same device.
 
@@ -174,7 +185,7 @@ To install it:
     fields: { message: { required: true, selector: { text: {} } } },
 })
 async announce(data: { message: string }) {
-    await ha.callService("tts.speak", { message: data.message }, { entity_id: "tts.piper" });
+    await ha.callAction("tts.speak", { message: data.message }, { entity_id: "tts.piper" });
 }
 ```
 
